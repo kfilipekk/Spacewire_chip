@@ -1,5 +1,5 @@
 #make test      rtl tests and the bus model self checks
-#make gl        gate level on the last local harden (TAG=base)
+#make gl        gate level on a local harden, the nl netlist like ci (TAG=x)
 #make formal    every proof in formal/
 #make area      quick yosys area estimate
 #make harden    full local harden, same as ci (TAG=x)
@@ -14,7 +14,7 @@ test:
 	$(ENV) cd test && $$(cocotb-config --python-bin) -m cocotb_tools.check_results results.xml
 
 gl:
-	cp "$${TT_HOME:-$$HOME/Code/tt/ihp}/build-$(TAG)/runs/wokwi/final/pnl/"*.pnl.v test/gate_level_netlist.v
+	cp "$${TT_HOME:-$$HOME/Code/tt/ihp}/build-$(TAG)/runs/wokwi/final/nl/"*.nl.v test/gate_level_netlist.v
 	$(ENV) $(MAKE) -C test -B GATES=yes PDK_ROOT=$$(ls -d $$PDK_ROOT/ciel/ihp-sg13/versions/*/ | head -1)
 
 formal:
