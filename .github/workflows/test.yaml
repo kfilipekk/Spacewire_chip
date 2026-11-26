@@ -16,6 +16,9 @@ jobs:
           version: '2026-07-19'
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Model and assembler
+        run: $(cocotb-config --python-bin) -m pytest -q tools
+
       - name: Run tests
         run: |
           cd test

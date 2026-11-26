@@ -1,0 +1,444 @@
+#cycle exact model of the chip's engines, the reference the rtl is checked
+#against. one call to step() is one clock.
+#
+#pins live in a 32 wide index space, 18 of them real. outside signals come
+#in as a Waveform of transitions at fractional clock times, so the same
+#stimulus can drive the rtl. what the engines see goes through the SYNC
+#clock synchroniser, as in the rtl. pin state is shared and the highest
+#numbered engine wins a pin two engines write in the same clock, as in pio.
+#
+#time is one format everywhere: 24.8 fixed point clocks. tb, stamps and the
+#deadline T all compare and subtract directly
+
+import bisect
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "isa"))
+import isa  # noqa: E402
+
+M32 = 0xFFFFFFFF
+TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
+NENG = 4
+DEPTH = 32
+
+
+class Waveform:
+    #outside signals: transitions at fractional clock times per pin
+    def __init__(self, init=0):
+        self.init = init
+        self.tr = {}
+
+    def edge(self, pin, t, level):
+        lst = self.tr.setdefault(pin, [])
+        bisect.insort(lst, (t, level))
+
+    def level(self, pin, t):
+        lst = self.tr.get(pin, [])
+        i = bisect.bisect_right(lst, (t, 2))
+        return lst[i - 1][1] if i else (self.init >> pin) & 1
+
+    def word(self, t):
+        v = 0
+        for p in range(isa.PINS):
+            v |= self.level(p, t) << p
+        return v
+
+    def edges(self, pin, t0, t1):
+        lst = self.tr.get(pin, [])
+        i = bisect.bisect_right(lst, (t0, 2))
+        j = bisect.bisect_right(lst, (t1, 2))
+        return lst[i:j]
+
+
+def sx32(v):
+    v &= M32
+    return v - (1 << 32) if v >> 31 else v
+
+
+class Engine:
+    def __init__(self, idx):
+        self.idx = idx
+        self.cfg = dict(in_base=0, out_base=0, out_count=1, set_base=0,
+                        set_count=1, side_base=0, side_n=0, side_opt=False,
+                        jmp_pin=0, wrap_top=31, wrap_bottom=0, in_right=True,
+                        out_right=True, push_thresh=32, pull_thresh=32,
+                        pair=False, nco_inc=0)
+        self.reset()
+
+    def reset(self):
+        self.enabled = False
+        self.pc = 0
+        self.x = self.y = 0
+        self.isr = self.isr_cnt = 0
+        self.osr = 0
+        self.osr_cnt = 32
+        self.t = 0
+        self.to = 0
+        self.to_cnt = 0
+        self.f = 0
+        self.delay = 0
+        self.irq_wait = None
+        self.tx = []
+        self.rx = []
+        self.nco = 0
+        self.tick = False
+        #stamp unit
+        self.stsel = 0
+        self.edge = isa.EDGE_RISE
+        self.st_val = 0
+        self.st_ready = False
+        self.st_due = None
+
+
+class Chip:
+    FIFO = 4
+
+    def __init__(self, wave=None):
+        self.wave = wave or Waveform()
+        self.mem = [[0] * DEPTH for _ in range(NENG)]
+        self.eng = [Engine(i) for i in range(NENG)]
+        self.n = 0
+        self.out = 0
+        self.dirs = 0
+        self.od = 0
+        self.irq = 0
+        self.tdc_pin = [0, 1, 2]
+        self.hist = []
+        self.trace = []
+        #devices answer the chip: each has drive(n, pad) giving (mask, value)
+        #for the pins it holds, from what the chip put out a clock before
+        self.devices = []
+
+    #host side
+    def load(self, e, words, base=0):
+        for i, w in enumerate(words):
+            a = base + i
+            bank = (e + a // DEPTH) % NENG
+            self.mem[bank][a % DEPTH] = w
+
+    def config(self, e, **kw):
+        for k in kw:
+            assert k in self.eng[e].cfg, k
+        self.eng[e].cfg.update(kw)
+
+    def start(self, e, pc=0):
+        self.eng[e].enabled = True
+        self.eng[e].pc = pc
+
+    def push_tx(self, e, v):
+        q = self.eng[e].tx
+        if len(q) >= self.FIFO:
+            return False
+        q.append(v & M32)
+        return True
+
+    def pop_rx(self, e):
+        q = self.eng[e].rx
+        return q.pop(0) if q else None
+
+    #pins
+    def pad(self, ext):
+        #what is on each wire: an output wins over the outside unless the
+        #pin is open drain, where a low beats everything
+        drive = self.dirs
+        pp = drive & ~self.od
+        v = (self.out & pp) | (ext & ~pp)
+        od_low = drive & self.od & ~self.out
+        v &= ~od_low
+        return v & ((1 << isa.PINS) - 1)
+
+    def tb24(self):
+        return ((self.n & 0xFFFFFF) << isa.STAMP_FRAC) & M32
+
+    def run(self, clocks):
+        for _ in range(clocks):
+            self.step()
+
+    def step(self):
+        n = self.n
+        ext = self.wave.word(n)
+        last = self.trace[-1] if self.trace else 0
+        for dev in self.devices:
+            m, v = dev.drive(n, last)
+            ext = (ext & ~m) | (v & m)
+        pad = self.pad(ext)
+        self.hist.append(pad)
+        self.trace.append(pad)
+        #before the synchroniser has filled, it shows the first level seen
+        vis = self.hist[max(0, n - isa.SYNC)]
+        prev = self.hist[max(0, n - isa.SYNC - 1)]
+        writes = []
+        irq_set, irq_clr = 0, 0
+        for e in self.eng:
+            self._stamp(e, vis, prev)
+            e.tick = False
+            if e.cfg["nco_inc"]:
+                e.nco += e.cfg["nco_inc"]
+                if e.nco >> 32:
+                    e.tick = True
+                    e.nco &= M32
+            if e.enabled:
+                w, s, c = self._exec(e, vis)
+                writes += w
+                irq_set |= s
+                irq_clr |= c
+        for mask, val, is_dir in writes:
+            if is_dir:
+                self.dirs = (self.dirs & ~mask) | (val & mask)
+            else:
+                self.out = (self.out & ~mask) | (val & mask)
+        self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
+        self.n += 1
+
+    def _stamp(self, e, vis, prev):
+        n = self.n
+        if e.st_due is not None and n >= e.st_due[0]:
+            e.st_val, e.st_ready, e.st_due = e.st_due[1], True, None
+        if e.st_ready or e.st_due is not None:
+            return
+        if e.stsel >= isa.STSEL_TDC:
+            pin = self.tdc_pin[e.stsel - isa.STSEL_TDC]
+            for t, lvl in self.wave.edges(pin, n - 1, n):
+                if (lvl and e.edge & isa.EDGE_RISE) or (not lvl and e.edge & isa.EDGE_FALL):
+                    val = int(t * (1 << isa.STAMP_FRAC)) & M32
+                    e.st_due = (n + TDC_LAT, val)
+                    return
+        else:
+            b = e.stsel & 31
+            now, was = (vis >> b) & 1, (prev >> b) & 1
+            if now != was and ((now and e.edge & isa.EDGE_RISE) or (not now and e.edge & isa.EDGE_FALL)):
+                e.st_val = (((n - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
+                e.st_ready = True
+
+    def _read_stamp(self, e):
+        v = e.st_val
+        e.st_ready = False
+        e.st_due = None
+        return v
+
+    def _fetch(self, e):
+        a = e.pc
+        bank = e.idx
+        if e.cfg["pair"] and a >= DEPTH:
+            bank = (e.idx + 1) % NENG
+        return self.mem[bank][a % DEPTH]
+
+    def _pins_field(self, base, count, val):
+        mask = val_out = 0
+        for i in range(count):
+            p = (base + i) % 32
+            mask |= 1 << p
+            val_out |= ((val >> i) & 1) << p
+        return mask, val_out
+
+    def _exec(self, e, vis):
+        c = e.cfg
+        writes = []
+        irq_set = irq_clr = 0
+        #a delay idles after an instruction, before the next one is fetched
+        if e.delay:
+            e.delay -= 1
+            return writes, 0, 0
+        w = self._fetch(e)
+        op, d, arg = isa.split(w)
+        side_en, side, delay = isa.side_delay(d, c["side_n"], c["side_opt"])
+        if side_en and c["side_n"]:
+            m, v = self._pins_field(c["side_base"], c["side_n"], side)
+            writes.append((m, v, False))
+
+        rot = ((vis >> c["in_base"]) | (vis << (32 - c["in_base"]))) & M32
+        nxt = None
+        stall = False
+
+        def src_val(sel):
+            return [rot, e.x, e.y, 0, None, self.tb24(), e.isr, e.osr][sel]
+
+        if op == isa.OP_JMP:
+            cond, addr = arg >> 6, arg & 63
+            if cond == 0:
+                take = True
+            elif cond == 1:
+                take = e.x == 0
+            elif cond == 2:
+                take = e.x != 0
+                e.x = (e.x - 1) & M32
+            elif cond == 3:
+                take = e.y == 0
+            elif cond == 4:
+                take = e.y != 0
+                e.y = (e.y - 1) & M32
+            elif cond == 5:
+                take = e.x != e.y
+            elif cond == 6:
+                take = bool((vis >> c["jmp_pin"]) & 1)
+            else:
+                take = bool(e.f)
+                e.f = 0
+            if take:
+                nxt = addr
+        elif op == isa.OP_WAIT:
+            pol, src, idx = arg >> 8, (arg >> 6) & 3, arg & 63
+            if src == 0:
+                ok = ((vis >> (idx & 31)) & 1) == pol
+            elif src == 1:
+                ok = ((rot >> (idx & 31)) & 1) == pol
+            elif src == 2:
+                ok = ((self.irq >> (idx & 7)) & 1) == pol
+                if ok and pol:
+                    irq_clr |= 1 << (idx & 7)
+            else:
+                ev = isa.WAIT_EVENT[idx] if idx < len(isa.WAIT_EVENT) else None
+                ok = {"tick": e.tick,
+                      "time": sx32(self.tb24() - e.t) >= 0,
+                      "stamp": e.st_ready,
+                      "txne": bool(e.tx),
+                      "rxnf": len(e.rx) < self.FIFO}.get(ev, True)
+            stall = not ok
+        elif op == isa.OP_IN:
+            src, cnt = arg >> 6, (arg & 31) or 32
+            v = self._read_stamp(e) if src == 4 else src_val(src)
+            v &= (1 << cnt) - 1
+            if c["in_right"]:
+                e.isr = ((e.isr >> cnt) | (v << (32 - cnt))) & M32 if cnt < 32 else v
+            else:
+                e.isr = ((e.isr << cnt) | v) & M32 if cnt < 32 else v
+            e.isr_cnt = min(32, e.isr_cnt + cnt)
+        elif op == isa.OP_OUT:
+            dst, cnt = arg >> 6, (arg & 31) or 32
+            mask = (1 << cnt) - 1
+            if c["out_right"]:
+                v = e.osr & mask
+                e.osr = (e.osr >> cnt) if cnt < 32 else 0
+            else:
+                v = (e.osr >> (32 - cnt)) & mask
+                e.osr = (e.osr << cnt) & M32 if cnt < 32 else 0
+            e.osr_cnt = min(32, e.osr_cnt + cnt)
+            if dst == 0:
+                writes.append((*self._pins_field(c["out_base"], cnt, v), False))
+            elif dst == 1:
+                e.x = v
+            elif dst == 2:
+                e.y = v
+            elif dst == 4:
+                writes.append((*self._pins_field(c["out_base"], cnt, v), True))
+            elif dst == 5:
+                nxt = v & 63
+            elif dst == 6:
+                e.t = v
+            elif dst == 7:
+                e.isr, e.isr_cnt = v, cnt
+        elif op == isa.OP_FIFO:
+            sub = arg >> 7
+            if sub == 0:
+                iff, block = (arg >> 6) & 1, (arg >> 5) & 1
+                if not (iff and e.isr_cnt < c["push_thresh"]):
+                    if len(e.rx) >= self.FIFO:
+                        if block:
+                            stall = True
+                        else:
+                            e.f = 1
+                            e.isr, e.isr_cnt = 0, 0
+                    else:
+                        e.rx.append(e.isr)
+                        e.isr, e.isr_cnt = 0, 0
+            elif sub == 1:
+                ife, block = (arg >> 6) & 1, (arg >> 5) & 1
+                if not (ife and e.osr_cnt < c["pull_thresh"]):
+                    if not e.tx:
+                        if block:
+                            stall = True
+                        else:
+                            e.osr, e.osr_cnt = e.x, 0
+                    else:
+                        e.osr, e.osr_cnt = e.tx.pop(0), 0
+            elif sub == 2:
+                clear, wait, idx = (arg >> 6) & 1, (arg >> 5) & 1, arg & 7
+                if clear:
+                    irq_clr |= 1 << idx
+                elif e.irq_wait is None:
+                    irq_set |= 1 << idx
+                    if wait:
+                        e.irq_wait = idx
+                        stall = True
+                else:
+                    stall = bool((self.irq >> idx) & 1)
+                    if not stall:
+                        e.irq_wait = None
+        elif op == isa.OP_MOV:
+            dst, mop, src = arg >> 6, (arg >> 4) & 3, arg & 7
+            v = self._read_stamp(e) if src == 4 else src_val(src)
+            ob = c["out_base"]
+            pins_now = ((self.out >> ob) | (self.out << (32 - ob))) & M32
+            cur = [pins_now, e.x, e.y, e.t, e.pc, e.isr, e.osr, e.to][dst]
+            if mop == 0:
+                r = v
+            elif mop == 1:
+                r = ~v & M32
+            elif mop == 2:
+                r = (cur + v) & M32
+            else:
+                r = (cur - v) & M32
+                e.f = int((cur & M32) < (v & M32))
+            if dst == 0:
+                writes.append((*self._pins_field(c["out_base"], c["out_count"], r), False))
+            elif dst == 1:
+                e.x = r
+            elif dst == 2:
+                e.y = r
+            elif dst == 3:
+                e.t = r
+            elif dst == 4:
+                nxt = r & 63
+            elif dst == 5:
+                e.isr, e.isr_cnt = r, 0
+            elif dst == 6:
+                e.osr, e.osr_cnt = r, 0
+            else:
+                e.to, e.to_cnt = r, 0
+        elif op == isa.OP_SET:
+            dst, imm = arg >> 6, arg & 63
+            if dst == 0:
+                writes.append((*self._pins_field(c["set_base"], c["set_count"], imm), False))
+            elif dst == 1:
+                e.x = imm
+            elif dst == 2:
+                e.y = imm
+            elif dst == 3:
+                writes.append((*self._pins_field(c["set_base"], c["set_count"], imm), True))
+            elif dst == 4:
+                e.to, e.to_cnt = imm, 0
+            elif dst == 5:
+                e.stsel, e.st_ready, e.st_due = imm, False, None
+            elif dst == 6:
+                e.edge, e.st_ready, e.st_due = imm & 3, False, None
+            else:
+                e.f = imm & 1
+        elif op == isa.OP_EXT:
+            sub = arg >> 6
+            if sub == 0:
+                #nco sync: arg bit 0 starts the phase at half way, so the
+                #first tick lands half a period on, mid bit after an edge
+                e.nco = (1 << 31) if arg & 1 else 0
+
+        if stall:
+            if e.to:
+                e.to_cnt += 1
+                if e.to_cnt >= e.to:
+                    #gave up: flag it and move on
+                    e.to_cnt = 0
+                    e.f = 1
+                    e.irq_wait = None
+                    e.pc = self._advance(e)
+            return writes, irq_set, irq_clr
+
+        e.to_cnt = 0
+        e.pc = nxt if nxt is not None else self._advance(e)
+        e.delay = delay
+        return writes, irq_set, irq_clr
+
+    def _advance(self, e):
+        c = e.cfg
+        if e.pc == c["wrap_top"]:
+            return c["wrap_bottom"]
+        return (e.pc + 1) % 64

@@ -1,3 +1,4 @@
+#make model     the python model and assembler tests
 #make test      rtl tests and the bus model self checks
 #make gl        gate level on a local harden, the nl netlist like ci (TAG=x)
 #make formal    every proof in formal/
@@ -8,7 +9,10 @@ SHELL := /bin/bash
 ENV   := . scripts/env.sh >/dev/null &&
 TAG   ?= x
 
-.PHONY: test gl formal area harden setup clean
+.PHONY: model test gl formal area harden setup clean
+model:
+	$(ENV) python3 -m pytest -q tools
+
 test:
 	$(ENV) $(MAKE) -C test -B
 	$(ENV) cd test && $$(cocotb-config --python-bin) -m cocotb_tools.check_results results.xml
