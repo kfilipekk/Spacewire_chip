@@ -1,0 +1,488 @@
+--one engine. a line for line copy of tools/iss.py, so a lockstep mismatch
+--points at the same place in both. it reads its instruction straight from
+--program memory at pc, works out the next state in one process and
+--registers it in another. pin and irq writes go out to the top, which
+--merges the engines, the highest numbered one winning a pin
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use work.pemu_pkg.all;
+
+entity engine is
+    port (
+        clk      : in  std_logic;
+        rst_n    : in  std_logic;
+        cfg      : in  cfg_t;
+        enable   : in  std_logic;
+        restart  : in  std_logic;              --pc to start_pc, state cleared
+        start_pc : in  unsigned(5 downto 0);
+        pc_out   : out paddr_t;
+        instr    : in  word_t;
+        vis      : in  u32;                    --synchronised pins
+        prev     : in  u32;                    --the same a clock earlier
+        pins_now : in  u32;                    --the shared pin out register
+        tb24     : in  u32;
+        irq_in   : in  std_logic_vector(7 downto 0);
+        out_mask, out_val : out u32;
+        dir_mask, dir_val : out u32;
+        irq_set, irq_clr  : out std_logic_vector(7 downto 0);
+        tx_push  : in  std_logic;
+        tx_data  : in  u32;
+        tx_level : out unsigned(2 downto 0);
+        rx_pop   : in  std_logic;
+        rx_data  : out u32;
+        rx_level : out unsigned(2 downto 0);
+        pc_dbg   : out unsigned(5 downto 0);
+        f_dbg    : out std_logic
+    );
+end entity;
+
+architecture rtl of engine is
+    type st_t is record
+        pc       : unsigned(5 downto 0);
+        x, y     : u32;
+        isr, osr : u32;
+        isr_cnt  : unsigned(5 downto 0);
+        osr_cnt  : unsigned(5 downto 0);
+        t, to_r  : u32;
+        to_cnt   : u32;
+        f        : std_logic;
+        delay    : unsigned(3 downto 0);
+        irq_wait : std_logic;
+        nco      : u32;
+        stsel    : unsigned(5 downto 0);
+        edge     : std_logic_vector(1 downto 0);
+        st_val   : u32;
+        st_ready : std_logic;
+        tx, rx   : u32_arr(0 to FIFO_N - 1);
+        tx_n, rx_n : unsigned(2 downto 0);
+    end record;
+
+    constant ST_RESET : st_t := (
+        pc => (others => '0'), x => (others => '0'), y => (others => '0'),
+        isr => (others => '0'), osr => (others => '0'),
+        isr_cnt => (others => '0'), osr_cnt => to_unsigned(32, 6),
+        t => (others => '0'), to_r => (others => '0'),
+        to_cnt => (others => '0'), f => '0', delay => (others => '0'),
+        irq_wait => '0', nco => (others => '0'), stsel => (others => '0'),
+        edge => "01", st_val => (others => '0'), st_ready => '0',
+        tx => (others => (others => '0')), rx => (others => (others => '0')),
+        tx_n => (others => '0'), rx_n => (others => '0'));
+
+    signal r, rin : st_t;
+
+    function field(base : unsigned(4 downto 0); count : natural; v : u32;
+                   want_mask : boolean) return u32 is
+        variable m : u32 := (others => '0');
+    begin
+        if count >= 32 then
+            m := (others => '1');
+        elsif count > 0 then
+            m := shift_left(to_unsigned(1, 32), count) - 1;
+        end if;
+        if want_mask then
+            return rotate_left(m, to_integer(base));
+        end if;
+        return rotate_left(v and m, to_integer(base));
+    end function;
+begin
+    pc_out <= r.pc;
+    pc_dbg <= r.pc;
+    f_dbg  <= r.f;
+    tx_level <= r.tx_n;
+    rx_level <= r.rx_n;
+    rx_data  <= r.rx(0);
+
+    comb : process (all)
+        variable v : st_t;
+        variable op : natural range 0 to 7;
+        variable d  : unsigned(3 downto 0);
+        variable arg : unsigned(8 downto 0);
+        variable field_w : natural range 0 to 4;
+        variable side_en : boolean;
+        variable side_v  : unsigned(3 downto 0);
+        variable dly     : unsigned(3 downto 0);
+        variable rot     : u32;
+        variable nxt     : unsigned(5 downto 0);
+        variable jump    : boolean;
+        variable stall   : boolean;
+        variable tick    : boolean;
+        variable sum33   : unsigned(32 downto 0);
+        variable sval, src_v, cur, res : u32;
+        variable cnt     : natural range 1 to 32;
+        variable msk     : u32;
+        variable ok      : boolean;
+        variable b       : natural range 0 to 31;
+        variable st_now  : std_logic;
+        variable st_v    : u32;
+        variable om, ov, dm, dv : u32;
+        variable iset_v, iclr_v : std_logic_vector(7 downto 0);
+        variable popped  : boolean;
+        variable pushed  : boolean;
+        variable push_v  : u32;
+        variable sxd     : signed(31 downto 0);
+        variable idx     : natural range 0 to 7;
+        variable dsel    : natural range 0 to 7;
+        variable mop     : natural range 0 to 3;
+        variable ssel    : natural range 0 to 7;
+
+        procedure write_pins(base : unsigned(4 downto 0); count : natural;
+                             value : u32; dirs : boolean) is
+            variable fm, fv : u32;
+        begin
+            fm := field(base, count, value, true);
+            fv := field(base, count, value, false);
+            if dirs then
+                dm := dm or fm;
+                dv := (dv and not fm) or fv;
+            else
+                om := om or fm;
+                ov := (ov and not fm) or fv;
+            end if;
+        end procedure;
+
+        function sel_src(s : natural; rot_v, xv, yv, tbv, isrv, osrv, stv : u32) return u32 is
+        begin
+            case s is
+                when 0 => return rot_v;
+                when 1 => return xv;
+                when 2 => return yv;
+                when 3 => return (others => '0');
+                when 4 => return stv;
+                when 5 => return tbv;
+                when 6 => return isrv;
+                when others => return osrv;
+            end case;
+        end function;
+    begin
+        v  := r;
+        om := (others => '0'); ov := (others => '0');
+        dm := (others => '0'); dv := (others => '0');
+        iset_v := (others => '0'); iclr_v := (others => '0');
+        popped := false; pushed := false; push_v := (others => '0');
+
+        --stamp unit, a pin edge, ready the same clock it is seen
+        st_now := r.st_ready;
+        st_v   := r.st_val;
+        if r.st_ready = '0' and r.stsel < 32 then
+            b := to_integer(r.stsel(4 downto 0));
+            if vis(b) /= prev(b) and
+               ((vis(b) = '1' and r.edge(0) = '1') or (vis(b) = '0' and r.edge(1) = '1')) then
+                st_now := '1';
+                st_v   := tb24 - to_unsigned(SYNC * 2 ** STAMP_FRAC, 32);
+            end if;
+        end if;
+        v.st_ready := st_now;
+        v.st_val   := st_v;
+
+        --nco tick, running only while the engine does so its phase is
+        --known from the start
+        tick := false;
+        if cfg.nco_inc /= 0 and enable = '1' then
+            sum33 := ('0' & r.nco) + ('0' & cfg.nco_inc);
+            tick  := sum33(32) = '1';
+            v.nco := sum33(31 downto 0);
+        end if;
+
+        op  := to_integer(unsigned(instr(15 downto 13)));
+        d   := unsigned(instr(12 downto 9));
+        arg := unsigned(instr(8 downto 0));
+
+        if enable = '1' then
+            if r.delay /= 0 then
+                v.delay := r.delay - 1;
+            else
+                --side set and delay split the d field
+                field_w := to_integer(cfg.side_n);
+                if cfg.side_opt = '1' then
+                    field_w := field_w + 1;
+                end if;
+                dly     := d and shift_right(to_unsigned(15, 4), field_w);
+                side_v  := shift_right(d, 4 - field_w);
+                side_en := field_w /= 0;
+                if cfg.side_opt = '1' and field_w /= 0 then
+                    side_en := side_v(to_integer(cfg.side_n)) = '1';
+                    side_v(to_integer(cfg.side_n)) := '0';
+                end if;
+                if side_en and cfg.side_n /= 0 then
+                    write_pins(cfg.side_base, to_integer(cfg.side_n), resize(side_v, 32), false);
+                end if;
+
+                rot   := rotate_right(vis, to_integer(cfg.in_base));
+                jump  := false;
+                stall := false;
+                nxt   := r.pc;
+
+                case op is
+                    when 0 =>  --jmp
+                        nxt := arg(5 downto 0);
+                        case to_integer(arg(8 downto 6)) is
+                            when 0 => jump := true;
+                            when 1 => jump := r.x = 0;
+                            when 2 => jump := r.x /= 0; v.x := r.x - 1;
+                            when 3 => jump := r.y = 0;
+                            when 4 => jump := r.y /= 0; v.y := r.y - 1;
+                            when 5 => jump := r.x /= r.y;
+                            when 6 => jump := vis(to_integer(cfg.jmp_pin)) = '1';
+                            when others => jump := r.f = '1'; v.f := '0';
+                        end case;
+
+                    when 1 =>  --wait
+                        idx := to_integer(arg(2 downto 0));
+                        case to_integer(arg(7 downto 6)) is
+                            when 0 => ok := vis(to_integer(arg(4 downto 0))) = arg(8);
+                            when 1 => ok := rot(to_integer(arg(4 downto 0))) = arg(8);
+                            when 2 =>
+                                ok := irq_in(idx) = arg(8);
+                                if ok and arg(8) = '1' then
+                                    iclr_v(idx) := '1';
+                                end if;
+                            when others =>
+                                case to_integer(arg(5 downto 0)) is
+                                    when 0 => ok := tick;
+                                    when 1 =>
+                                        sxd := signed(tb24 - r.t);
+                                        ok  := sxd >= 0;
+                                    when 2 => ok := st_now = '1';
+                                    when 3 => ok := r.tx_n /= 0;
+                                    when 4 => ok := r.rx_n < FIFO_N;
+                                    when others => ok := true;
+                                end case;
+                        end case;
+                        stall := not ok;
+
+                    when 2 =>  --in
+                        cnt := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
+                        ssel := to_integer(arg(8 downto 6));
+                        src_v := sel_src(ssel, rot, r.x, r.y, tb24, r.isr, r.osr, st_v);
+                        if ssel = 4 then
+                            v.st_ready := '0';
+                        end if;
+                        if cnt < 32 then
+                            src_v := src_v and (shift_left(to_unsigned(1, 32), cnt) - 1);
+                            if cfg.in_right = '1' then
+                                v.isr := shift_right(r.isr, cnt) or shift_left(src_v, 32 - cnt);
+                            else
+                                v.isr := shift_left(r.isr, cnt) or src_v;
+                            end if;
+                        else
+                            v.isr := src_v;
+                        end if;
+                        if r.isr_cnt + cnt > 32 then
+                            v.isr_cnt := to_unsigned(32, 6);
+                        else
+                            v.isr_cnt := r.isr_cnt + cnt;
+                        end if;
+
+                    when 3 =>  --out
+                        cnt := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
+                        if cnt < 32 then
+                            msk := shift_left(to_unsigned(1, 32), cnt) - 1;
+                            if cfg.out_right = '1' then
+                                src_v := r.osr and msk;
+                                v.osr := shift_right(r.osr, cnt);
+                            else
+                                src_v := shift_right(r.osr, 32 - cnt) and msk;
+                                v.osr := shift_left(r.osr, cnt);
+                            end if;
+                        else
+                            src_v := r.osr;
+                            v.osr := (others => '0');
+                        end if;
+                        if r.osr_cnt + cnt > 32 then
+                            v.osr_cnt := to_unsigned(32, 6);
+                        else
+                            v.osr_cnt := r.osr_cnt + cnt;
+                        end if;
+                        case to_integer(arg(8 downto 6)) is
+                            when 0 => write_pins(cfg.out_base, cnt, src_v, false);
+                            when 1 => v.x := src_v;
+                            when 2 => v.y := src_v;
+                            when 4 => write_pins(cfg.out_base, cnt, src_v, true);
+                            when 5 => nxt := src_v(5 downto 0); jump := true;
+                            when 6 => v.t := src_v;
+                            when 7 => v.isr := src_v; v.isr_cnt := to_unsigned(cnt, 6);
+                            when others => null;
+                        end case;
+
+                    when 4 =>  --push, pull, irq
+                        case to_integer(arg(8 downto 7)) is
+                            when 0 =>
+                                if not (arg(6) = '1' and r.isr_cnt < cfg.push_thresh) then
+                                    if r.rx_n >= FIFO_N then
+                                        if arg(5) = '1' then
+                                            stall := true;
+                                        else
+                                            v.f := '1';
+                                            v.isr := (others => '0');
+                                            v.isr_cnt := (others => '0');
+                                        end if;
+                                    else
+                                        pushed := true;
+                                        push_v := r.isr;
+                                        v.isr := (others => '0');
+                                        v.isr_cnt := (others => '0');
+                                    end if;
+                                end if;
+                            when 1 =>
+                                if not (arg(6) = '1' and r.osr_cnt < cfg.pull_thresh) then
+                                    if r.tx_n = 0 then
+                                        if arg(5) = '1' then
+                                            stall := true;
+                                        else
+                                            v.osr := r.x;
+                                            v.osr_cnt := (others => '0');
+                                        end if;
+                                    else
+                                        popped := true;
+                                        v.osr := r.tx(0);
+                                        v.osr_cnt := (others => '0');
+                                    end if;
+                                end if;
+                            when 2 =>
+                                idx := to_integer(arg(2 downto 0));
+                                if arg(6) = '1' then
+                                    iclr_v(idx) := '1';
+                                elsif r.irq_wait = '0' then
+                                    iset_v(idx) := '1';
+                                    if arg(5) = '1' then
+                                        v.irq_wait := '1';
+                                        stall := true;
+                                    end if;
+                                else
+                                    stall := irq_in(idx) = '1';
+                                    if not stall then
+                                        v.irq_wait := '0';
+                                    end if;
+                                end if;
+                            when others => null;
+                        end case;
+
+                    when 5 =>  --mov
+                        dsel := to_integer(arg(8 downto 6));
+                        mop  := to_integer(arg(5 downto 4));
+                        ssel := to_integer(arg(2 downto 0));
+                        src_v := sel_src(ssel, rot, r.x, r.y, tb24, r.isr, r.osr, st_v);
+                        if ssel = 4 then
+                            v.st_ready := '0';
+                        end if;
+                        case dsel is
+                            when 0 => cur := rotate_right(pins_now, to_integer(cfg.out_base));
+                            when 1 => cur := r.x;
+                            when 2 => cur := r.y;
+                            when 3 => cur := r.t;
+                            when 4 => cur := resize(r.pc, 32);
+                            when 5 => cur := r.isr;
+                            when 6 => cur := r.osr;
+                            when others => cur := r.to_r;
+                        end case;
+                        case mop is
+                            when 0 => res := src_v;
+                            when 1 => res := not src_v;
+                            when 2 => res := cur + src_v;
+                            when others =>
+                                res := cur - src_v;
+                                v.f := '1' when cur < src_v else '0';
+                        end case;
+                        case dsel is
+                            when 0 => write_pins(cfg.out_base, to_integer(cfg.out_count), res, false);
+                            when 1 => v.x := res;
+                            when 2 => v.y := res;
+                            when 3 => v.t := res;
+                            when 4 => nxt := res(5 downto 0); jump := true;
+                            when 5 => v.isr := res; v.isr_cnt := (others => '0');
+                            when 6 => v.osr := res; v.osr_cnt := (others => '0');
+                            when others => v.to_r := res; v.to_cnt := (others => '0');
+                        end case;
+
+                    when 6 =>  --set
+                        res := resize(arg(5 downto 0), 32);
+                        case to_integer(arg(8 downto 6)) is
+                            when 0 => write_pins(cfg.set_base, to_integer(cfg.set_count), res, false);
+                            when 1 => v.x := res;
+                            when 2 => v.y := res;
+                            when 3 => write_pins(cfg.set_base, to_integer(cfg.set_count), res, true);
+                            when 4 => v.to_r := res; v.to_cnt := (others => '0');
+                            when 5 => v.stsel := arg(5 downto 0); v.st_ready := '0';
+                            when 6 => v.edge := std_logic_vector(arg(1 downto 0)); v.st_ready := '0';
+                            when others => v.f := arg(0);
+                        end case;
+
+                    when others =>  --ext
+                        if arg(8 downto 6) = 0 then
+                            --nco sync, bit 0 starts the phase half way
+                            v.nco := (31 => arg(0), others => '0');
+                        end if;
+                end case;
+
+                if stall then
+                    if r.to_r /= 0 then
+                        v.to_cnt := r.to_cnt + 1;
+                        if r.to_cnt + 1 >= r.to_r then
+                            v.to_cnt   := (others => '0');
+                            v.f        := '1';
+                            v.irq_wait := '0';
+                            v.pc       := r.pc + 1 when r.pc /= cfg.wrap_top else cfg.wrap_bottom;
+                        end if;
+                    end if;
+                else
+                    v.to_cnt := (others => '0');
+                    if jump then
+                        v.pc := nxt;
+                    elsif r.pc = cfg.wrap_top then
+                        v.pc := cfg.wrap_bottom;
+                    else
+                        v.pc := r.pc + 1;
+                    end if;
+                    v.delay := dly;
+                end if;
+            end if;
+        end if;
+
+        --fifos: the engine sees them as they were at the start of the clock,
+        --the host's push lands after the engine's pull
+        if popped then
+            for i in 0 to FIFO_N - 2 loop
+                v.tx(i) := r.tx(i + 1);
+            end loop;
+            v.tx_n := r.tx_n - 1;
+        end if;
+        if tx_push = '1' and v.tx_n < FIFO_N then
+            v.tx(to_integer(v.tx_n)) := tx_data;
+            v.tx_n := v.tx_n + 1;
+        end if;
+        if rx_pop = '1' and r.rx_n /= 0 then
+            for i in 0 to FIFO_N - 2 loop
+                v.rx(i) := r.rx(i + 1);
+            end loop;
+            v.rx_n := r.rx_n - 1;
+        end if;
+        if pushed then
+            v.rx(to_integer(v.rx_n)) := push_v;
+            v.rx_n := v.rx_n + 1;
+        end if;
+
+        if restart = '1' then
+            v := ST_RESET;
+            v.pc := start_pc;
+            v.tx := r.tx; v.tx_n := r.tx_n;
+            v.rx := r.rx; v.rx_n := r.rx_n;
+        end if;
+
+        rin <= v;
+        out_mask <= om; out_val <= ov;
+        dir_mask <= dm; dir_val <= dv;
+        irq_set <= iset_v; irq_clr <= iclr_v;
+    end process;
+
+    regs : process (clk)
+    begin
+        if rising_edge(clk) then
+            if rst_n = '0' then
+                r <= ST_RESET;
+            else
+                r <= rin;
+            end if;
+        end if;
+    end process;
+end architecture;

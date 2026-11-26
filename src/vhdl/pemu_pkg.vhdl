@@ -13,4 +13,39 @@ package pemu_pkg is
     subtype paddr_t is unsigned(PCBITS - 1 downto 0);
     type word_arr  is array (natural range <>) of word_t;
     type paddr_arr is array (natural range <>) of paddr_t;
+
+    constant FIFO_N  : natural := 4;
+    subtype u32 is unsigned(31 downto 0);
+    type u32_arr is array (natural range <>) of u32;
+
+    --what the host sets per engine
+    type cfg_t is record
+        in_base, out_base, set_base, side_base, jmp_pin : unsigned(4 downto 0);
+        out_count   : unsigned(5 downto 0);
+        set_count   : unsigned(2 downto 0);
+        side_n      : unsigned(1 downto 0);
+        side_opt    : std_logic;
+        in_right    : std_logic;
+        out_right   : std_logic;
+        pair        : std_logic;
+        wrap_top    : unsigned(5 downto 0);
+        wrap_bottom : unsigned(5 downto 0);
+        push_thresh : unsigned(5 downto 0);
+        pull_thresh : unsigned(5 downto 0);
+        nco_inc     : u32;
+    end record;
+    type cfg_arr is array (natural range <>) of cfg_t;
+
+    constant CFG_RESET : cfg_t := (
+        in_base => (others => '0'), out_base => (others => '0'),
+        set_base => (others => '0'), side_base => (others => '0'),
+        jmp_pin => (others => '0'), out_count => to_unsigned(1, 6),
+        set_count => to_unsigned(1, 3), side_n => (others => '0'),
+        side_opt => '0', in_right => '1', out_right => '1', pair => '0',
+        wrap_top => to_unsigned(31, 6), wrap_bottom => (others => '0'),
+        push_thresh => to_unsigned(32, 6), pull_thresh => to_unsigned(32, 6),
+        nco_inc => (others => '0'));
+
+    constant STAMP_FRAC : natural := 8;
+    constant SYNC       : natural := 1;
 end package;
