@@ -71,12 +71,12 @@ begin
     prog_sel <= '1' when addr(15 downto 8) = x"00" else '0';
 
     --until the engines exist every bank reads at the host address
-    praddr <= (others => addr(5 downto 0));
+    praddr <= (others => addr(PCBITS - 1 downto 0));
 
     u_prog : entity work.prog_mem
         port map (
             clk => clk, we => we and prog_sel, waddr => addr(7 downto 0),
-            wdata => wdat, raddr => praddr, rdata => prdata
+            wdata => wdat, pair => (others => '0'), raddr => praddr, rdata => prdata
         );
 
     u_tdc : tdc_line
