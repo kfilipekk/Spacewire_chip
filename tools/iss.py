@@ -103,6 +103,7 @@ class Chip:
         self.dirs = 0
         self.od = 0
         self.irq = 0
+        self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [0, 1, 2]
         self.hist = []
         self.trace = []
@@ -142,6 +143,8 @@ class Chip:
         #what is on each wire: an output wins over the outside unless the
         #pin is open drain, where a low beats everything
         drive = self.dirs
+        for p in isa.OUT_ONLY:
+            drive |= 1 << p
         pp = drive & ~self.od
         v = (self.out & pp) | (ext & ~pp)
         od_low = drive & self.od & ~self.out
@@ -149,7 +152,7 @@ class Chip:
         return v & ((1 << isa.PINS) - 1)
 
     def tb24(self):
-        return ((self.n & 0xFFFFFF) << isa.STAMP_FRAC) & M32
+        return (((self.n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
 
     def run(self, clocks):
         for _ in range(clocks):
@@ -173,7 +176,7 @@ class Chip:
         for e in self.eng:
             self._stamp(e, vis, prev)
             e.tick = False
-            if e.cfg["nco_inc"]:
+            if e.cfg["nco_inc"] and e.enabled:
                 e.nco += e.cfg["nco_inc"]
                 if e.nco >> 32:
                     e.tick = True
@@ -208,7 +211,7 @@ class Chip:
             b = e.stsel & 31
             now, was = (vis >> b) & 1, (prev >> b) & 1
             if now != was and ((now and e.edge & isa.EDGE_RISE) or (not now and e.edge & isa.EDGE_FALL)):
-                e.st_val = (((n - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
+                e.st_val = (((n + self.tb0 - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
                 e.st_ready = True
 
     def _read_stamp(self, e):

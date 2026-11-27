@@ -1,7 +1,25 @@
---top level. for now the host bus reaches the program memory and the tdc on
---ui[3], enough to prove the vhdl and delay line flow end to end.
---host map: 0x0000-0x00ff program, engine in the top two bits, 0x8000 id,
---0x8001 scratch, 0x8002 last tdc code, 0x8003 tdc hits
+--top level: four engines on shared pins, the host bus and the tdc.
+--
+--pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both).
+--ui[2:0] and uo[0] are the host's spi, ui[3] the pps, uo[1] is high while
+--any engine has something in its rx fifo.
+--
+--host map, 16 bit words:
+--  0x0000-0x00ff  program, bank b at 64 * b
+--  0x8000 id, 0x8001 scratch, 0x8002 tdc code, 0x8003 tdc hits
+--  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
+--  0x8016 engine enables, one bit each, so engines start on one clock
+--  0x8100 + 0x20 * e, engine e:
+--    +0 ctrl: 0 enable, 1 restart, 13:8 start pc (reads 15:10 pc)
+--    +1 in_base 4:0, out_base 9:5, out_count 15:10
+--    +2 set_base 4:0, set_count 7:5, side_base 12:8, side_n 14:13
+--    +3 side_opt 0, in_right 1, out_right 2, pair 3, jmp_pin 8:4
+--    +4 wrap_bottom 5:0, wrap_top 13:8
+--    +5 push_thresh 5:0, pull_thresh 13:8
+--    +6/7 nco increment lo/hi
+--    +8/9 tx lo/hi, writing hi pushes
+--    +10/11 rx lo/hi, reading lo pops and holds hi
+--    +12 status: tx level 2:0, rx level 6:4, f 8, pc 15:10
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -36,13 +54,38 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal wdat, rdat    : std_logic_vector(15 downto 0);
     signal we, re        : std_logic;
     signal miso          : std_logic;
-    signal prog_sel      : std_logic;
-    signal from_prog     : std_logic;
-    signal bank          : natural range 0 to ENGINES - 1;
-    signal praddr        : paddr_arr(0 to ENGINES - 1);
-    signal prdata        : word_arr(0 to ENGINES - 1);
     signal reg_dat       : std_logic_vector(15 downto 0);
     signal scratch       : std_logic_vector(15 downto 0);
+
+    signal prog_sel      : std_logic;
+    signal pc_arr        : paddr_arr(0 to ENGINES - 1);
+    signal instr_arr     : word_arr(0 to ENGINES - 1);
+    signal prog_raddr    : paddr_arr(0 to ENGINES - 1);
+    signal pair_v        : std_logic_vector(ENGINES - 1 downto 0);
+
+    signal pin_out, pin_dir, pin_od : u32;
+    signal pad, s1, s2, s3 : u32;
+    signal tb            : unsigned(47 downto 0);
+    signal tb24          : u32;
+    signal irq           : std_logic_vector(7 downto 0);
+
+    signal cfg           : cfg_arr(0 to ENGINES - 1);
+    signal enable, restart : std_logic_vector(ENGINES - 1 downto 0);
+    type pc6_arr is array (natural range <>) of unsigned(5 downto 0);
+    signal start_pc      : pc6_arr(0 to ENGINES - 1);
+    signal om, ov, dm, dv : u32_arr(0 to ENGINES - 1);
+    type irq_arr is array (natural range <>) of std_logic_vector(7 downto 0);
+    signal iset, iclr    : irq_arr(0 to ENGINES - 1);
+    signal tx_push, rx_pop : std_logic_vector(ENGINES - 1 downto 0);
+    signal tx_lo         : word_arr(0 to ENGINES - 1);
+    signal tx_word       : u32;
+    signal rx_data       : u32_arr(0 to ENGINES - 1);
+    type lvl_arr is array (natural range <>) of unsigned(2 downto 0);
+    signal tx_lvl, rx_lvl : lvl_arr(0 to ENGINES - 1);
+    signal pc_dbg        : pc6_arr(0 to ENGINES - 1);
+    signal f_dbg         : std_logic_vector(ENGINES - 1 downto 0);
+    signal rx_hold       : word_arr(0 to ENGINES - 1);
+
     signal snap          : std_logic_vector(TAPS - 1 downto 0);
     signal code, hits    : unsigned(15 downto 0);
     signal armed, ev     : std_logic;
@@ -59,6 +102,15 @@ architecture rtl of tt_um_kfilipekk_pemu is
         end loop;
         return n;
     end function;
+
+    --the engine a host address points at, -1 if none
+    function eng_of(a : unsigned(15 downto 0)) return integer is
+    begin
+        if a(15 downto 8) = x"81" and a(7) = '0' then
+            return to_integer(a(6 downto 5));
+        end if;
+        return -1;
+    end function;
 begin
     u_host : entity work.host_spi
         port map (
@@ -70,20 +122,76 @@ begin
 
     prog_sel <= '1' when addr(15 downto 8) = x"00" else '0';
 
-    --until the engines exist every bank reads at the host address
-    praddr <= (others => addr(PCBITS - 1 downto 0));
+    --the host reads a bank through that engine's port while it is stopped
+    rd_mux : for e in 0 to ENGINES - 1 generate
+        prog_raddr(e) <= addr(PCBITS - 1 downto 0) when enable(e) = '0' and re = '1'
+                         and prog_sel = '1' and to_integer(addr(7 downto 6)) = e
+                         else pc_arr(e);
+        pair_v(e) <= cfg(e).pair;
+    end generate;
 
     u_prog : entity work.prog_mem
         port map (
             clk => clk, we => we and prog_sel, waddr => addr(7 downto 0),
-            wdata => wdat, pair => (others => '0'), raddr => praddr, rdata => prdata
+            wdata => wdat, pair => pair_v, raddr => prog_raddr, rdata => instr_arr
         );
 
-    u_tdc : tdc_line
-        generic map (N => TAPS)
-        port map (clk => clk, din => ui_in(3), snap => snap);
+    --pins as they are on the wires, then the synchroniser
+    pad_p : process (all)
+        variable p : u32;
+    begin
+        p := (others => '0');
+        p(3 downto 0)   := unsigned(ui_in(7 downto 4));
+        p(9 downto 4)   := pin_out(9 downto 4);
+        p(17 downto 10) := unsigned(uio_in);
+        pad <= p;
+    end process;
 
-    process (clk)
+    tb24 <= tb(23 downto 0) & x"00";
+
+    eng_g : for e in 0 to ENGINES - 1 generate
+        u_eng : entity work.engine
+            port map (
+                clk => clk, rst_n => rst_n, cfg => cfg(e),
+                enable => enable(e), restart => restart(e), start_pc => start_pc(e),
+                pc_out => pc_arr(e), instr => instr_arr(e),
+                vis => s2, prev => s3, pins_now => pin_out, tb24 => tb24,
+                irq_in => irq,
+                out_mask => om(e), out_val => ov(e), dir_mask => dm(e), dir_val => dv(e),
+                irq_set => iset(e), irq_clr => iclr(e),
+                tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
+                rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
+                pc_dbg => pc_dbg(e), f_dbg => f_dbg(e)
+            );
+    end generate;
+
+    tx_word <= unsigned(wdat) & unsigned(tx_lo(to_integer(addr(6 downto 5))));
+
+    host_strobes : process (all)
+        variable e : integer;
+    begin
+        tx_push <= (others => '0');
+        rx_pop  <= (others => '0');
+        restart <= (others => '0');
+        e := eng_of(addr);
+        if e >= 0 then
+            if we = '1' and addr(4 downto 0) = 9 then
+                tx_push(e) <= '1';
+            end if;
+            if re = '1' and addr(4 downto 0) = 10 then
+                rx_pop(e) <= '1';
+            end if;
+            if we = '1' and addr(4 downto 0) = 0 then
+                restart(e) <= wdat(1);
+            end if;
+        end if;
+    end process;
+
+    main : process (clk)
+        variable o, dr : u32;
+        variable irqv : std_logic_vector(7 downto 0);
+        variable e : integer;
+        variable w : unsigned(15 downto 0);
     begin
         if rising_edge(clk) then
             if rst_n = '0' then
@@ -92,13 +200,82 @@ begin
                 hits    <= (others => '0');
                 armed   <= '0';
                 ev      <= '0';
-                from_prog <= '0';
+                pin_out <= (others => '0');
+                pin_dir <= (others => '0');
+                pin_od  <= (others => '0');
+                irq     <= (others => '0');
+                tb      <= (others => '0');
+                enable  <= (others => '0');
+                cfg     <= (others => CFG_RESET);
+                s1 <= (others => '0'); s2 <= (others => '0'); s3 <= (others => '0');
             else
-                if we = '1' and addr = x"8001" then
-                    scratch <= wdat;
+                tb <= tb + 1;
+                s1 <= pad; s2 <= s1; s3 <= s2;
+
+                --pins: engines in order, the highest wins, then the host
+                o := pin_out; dr := pin_dir;
+                irqv := irq;
+                for k in 0 to ENGINES - 1 loop
+                    o  := (o and not om(k)) or (ov(k) and om(k));
+                    dr := (dr and not dm(k)) or (dv(k) and dm(k));
+                    irqv := irqv or iset(k);
+                end loop;
+                for k in 0 to ENGINES - 1 loop
+                    irqv := irqv and not iclr(k);
+                end loop;
+                w := unsigned(wdat);
+                if we = '1' then
+                    case to_integer(addr) is
+                        when 16#8001# => scratch <= wdat;
+                        when 16#8010# => o(15 downto 0) := w;
+                        when 16#8011# => o(17 downto 16) := w(1 downto 0);
+                        when 16#8012# => dr(15 downto 0) := w;
+                        when 16#8013# => dr(17 downto 16) := w(1 downto 0);
+                        when 16#8014# => pin_od(15 downto 0) <= w;
+                        when 16#8015# => pin_od(17 downto 16) <= w(1 downto 0);
+                        when 16#8016# => enable <= wdat(ENGINES - 1 downto 0);
+                        when others => null;
+                    end case;
+                    e := eng_of(addr);
+                    if e >= 0 then
+                        case to_integer(addr(4 downto 0)) is
+                            when 0 =>
+                                enable(e)   <= wdat(0);
+                                start_pc(e) <= w(13 downto 8);
+                            when 1 =>
+                                cfg(e).in_base   <= w(4 downto 0);
+                                cfg(e).out_base  <= w(9 downto 5);
+                                cfg(e).out_count <= w(15 downto 10);
+                            when 2 =>
+                                cfg(e).set_base  <= w(4 downto 0);
+                                cfg(e).set_count <= w(7 downto 5);
+                                cfg(e).side_base <= w(12 downto 8);
+                                cfg(e).side_n    <= w(14 downto 13);
+                            when 3 =>
+                                cfg(e).side_opt  <= wdat(0);
+                                cfg(e).in_right  <= wdat(1);
+                                cfg(e).out_right <= wdat(2);
+                                cfg(e).pair      <= wdat(3);
+                                cfg(e).jmp_pin   <= w(8 downto 4);
+                            when 4 =>
+                                cfg(e).wrap_bottom <= w(5 downto 0);
+                                cfg(e).wrap_top    <= w(13 downto 8);
+                            when 5 =>
+                                cfg(e).push_thresh <= w(5 downto 0);
+                                cfg(e).pull_thresh <= w(13 downto 8);
+                            when 6 => cfg(e).nco_inc(15 downto 0)  <= w;
+                            when 7 => cfg(e).nco_inc(31 downto 16) <= w;
+                            when 8 => tx_lo(e) <= wdat;
+                            when others => null;
+                        end case;
+                    end if;
                 end if;
-                --the first snap with the edge in it is the code, counted in
-                --two steps so the adders stay short
+                pin_out <= o;
+                pin_dir <= dr;
+                irq <= irqv;
+
+                --tdc on the pps pin, kept from the flow check until the
+                --time unit replaces it
                 ev <= '0';
                 if unsigned(snap) = 0 then
                     armed <= '1';
@@ -114,24 +291,67 @@ begin
                           + grp(4) + grp(5) + grp(6) + grp(7);
                     hits <= hits + 1;
                 end if;
+
                 if re = '1' then
-                    from_prog <= prog_sel;
-                    bank      <= to_integer(addr(7 downto 6));
+                    reg_dat <= (others => '0');
+                    if prog_sel = '1' then
+                        reg_dat <= instr_arr(to_integer(addr(7 downto 6)));
+                    end if;
                     case to_integer(addr) is
                         when 16#8000# => reg_dat <= x"c10c";
                         when 16#8001# => reg_dat <= scratch;
                         when 16#8002# => reg_dat <= std_logic_vector(code);
                         when 16#8003# => reg_dat <= std_logic_vector(hits);
-                        when others   => reg_dat <= (others => '0');
+                        when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
+                        when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
+                        when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
+                        when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
+                        when 16#8016# => reg_dat <= x"000" & enable;
+                        when others => null;
                     end case;
+                    e := eng_of(addr);
+                    if e >= 0 then
+                        case to_integer(addr(4 downto 0)) is
+                            when 0 =>
+                                reg_dat <= std_logic_vector(pc_dbg(e)) & "000000000" & enable(e);
+                            when 10 =>
+                                reg_dat    <= std_logic_vector(rx_data(e)(15 downto 0));
+                                rx_hold(e) <= std_logic_vector(rx_data(e)(31 downto 16));
+                            when 11 => reg_dat <= rx_hold(e);
+                            when 12 =>
+                                reg_dat <= std_logic_vector(pc_dbg(e)) & "0" & f_dbg(e)
+                                         & "0" & std_logic_vector(rx_lvl(e)) & "0"
+                                         & std_logic_vector(tx_lvl(e));
+                            when others => null;
+                        end case;
+                    end if;
                 end if;
             end if;
         end if;
     end process;
 
-    rdat <= prdata(bank) when from_prog = '1' else reg_dat;
+    rdat <= reg_dat;
 
-    uo_out  <= "0000000" & miso;
-    uio_out <= (others => '0');
-    uio_oe  <= (others => '0');
+    u_tdc : tdc_line
+        generic map (N => TAPS)
+        port map (clk => clk, din => ui_in(3), snap => snap);
+
+    --outputs
+    uo_out(0) <= miso;
+    irq_out : process (all)
+        variable any : std_logic;
+    begin
+        any := '0';
+        for k in 0 to ENGINES - 1 loop
+            if rx_lvl(k) /= 0 then
+                any := '1';
+            end if;
+        end loop;
+        uo_out(1) <= any;
+    end process;
+    uo_out(7 downto 2) <= std_logic_vector(pin_out(9 downto 4));
+    uio_g : for i in 0 to 7 generate
+        uio_out(i) <= '0' when pin_od(10 + i) = '1' else pin_out(10 + i);
+        uio_oe(i)  <= pin_dir(10 + i) and (not pin_od(10 + i) or not pin_out(10 + i));
+    end generate;
 end architecture;

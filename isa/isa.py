@@ -28,7 +28,8 @@ STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 
 PINS = 18        #real pins, the index space is 32
 STAMP_FRAC = 8   #stamps are 24.8 fixed point clock cycles
-SYNC = 2         #clocks of input synchroniser in front of the engines
+SYNC = 1         #clocks from a pin being sampled to an engine seeing it
+OUT_ONLY = range(4, 10)  #uo[7:2], always driven
 
 
 def word(op, d, arg):
