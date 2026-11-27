@@ -3,7 +3,7 @@
 .program uart_rx
 .wrap_target
     wait 0 pin 0
-    ext 1               ; nco sync, first tick half a bit on
+    sync half           ; first tick half a bit on
     wait tick           ; middle of the start bit
     set x, 7
 bit:

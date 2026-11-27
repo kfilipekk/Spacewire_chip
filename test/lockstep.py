@@ -86,6 +86,11 @@ class Lockstep:
         self.used |= 1 << e
         return prog
 
+    async def bank(self, b, words):
+        #fill a bank without starting its engine, a paired engine reads it
+        self.chip.load(b, words)
+        await self.h.write(64 * b, list(words))
+
     async def pins(self, out=0, dirs=0, od=0):
         self.chip.out, self.chip.dirs, self.chip.od = out, dirs, od
         await self.h.write(0x8010, [out & 0xFFFF, out >> 16, dirs & 0xFFFF,

@@ -185,6 +185,7 @@ class Chip:
         prev = self.hist[max(0, n - isa.SYNC - 1)]
         writes = []
         irq_set, irq_clr = 0, 0
+        self.pc0 = [e.pc for e in self.eng]
         for e in self.eng:
             if e.enabled:
                 self._stamp(e, vis, prev)
@@ -234,10 +235,17 @@ class Chip:
         return v
 
     def _fetch(self, e):
+        #each bank has one read port. a paired engine in its upper half
+        #takes the next bank's port, so the engine lending it reads the
+        #paired engine's address, as in the rtl
         a = e.pc
         bank = e.idx
         if e.cfg["pair"] and a >= DEPTH:
             bank = (e.idx + 1) % NENG
+        else:
+            lower = self.eng[(e.idx - 1) % NENG]
+            if lower.cfg["pair"] and self.pc0[lower.idx] >= DEPTH:
+                a = self.pc0[lower.idx]
         return self.mem[bank][a % DEPTH]
 
     def _pins_field(self, base, count, val):

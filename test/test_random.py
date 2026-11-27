@@ -35,7 +35,8 @@ def random_cfg(rng):
                 in_right=rng.random() < 0.5, out_right=rng.random() < 0.5,
                 wrap_top=rng.randrange(n), wrap_bottom=0,
                 push_thresh=rng.randrange(1, 33), pull_thresh=rng.randrange(1, 33),
-                nco_inc=rng.choice([0, rng.randrange(1 << 32)])), n
+                nco_inc=rng.choice([0, rng.randrange(1 << 32)]),
+                pair=rng.random() < 0.25), n
 
 
 def random_wave(rng, clocks):
@@ -77,7 +78,10 @@ async def random_programs(dut):
             dut.rst_n.value = 1
             ls = Lockstep(dut, Host(dut, prev_host.sck.pins), random_wave(rng, clocks))
         prev_host = ls.h
-        for e in rng.sample(range(4), rng.randrange(1, 5)):
+        used = rng.sample(range(4), rng.randrange(1, 5))
+        for b in set(range(4)) - set(used):
+            await ls.bank(b, [random_word(rng) for _ in range(32)])
+        for e in used:
             cfg, n = random_cfg(rng)
             #a whole bank, a random jump can land anywhere in it and the
             #rtl's flop memory is unknown until written

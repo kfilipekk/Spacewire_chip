@@ -1,6 +1,7 @@
 # Instruction set, v0
 
-Four engines, each running its own 64 instruction program from flop memory.
+Four engines, each running its own 32 instruction program from flop memory,
+or two engines sharing 64.
 The model is the RP2040's PIO, so anyone who knows PIO can read a program,
 with three things PIO does not have: time stamps on edges to a fraction of a
 clock, arithmetic to turn stamps into measurements, and waits that are tied
@@ -29,9 +30,9 @@ falling or both.
 | `X`, `Y` | 32 bit scratch, counters, measurements |
 | `ISR`, `OSR` | 32 bit shift registers with shift counts, as in PIO |
 | `T` | 32 bit deadline, compared against `TB` |
-| `TO` | timeout in clocks, 0 is off. A wait that runs out sets `F` and moves on |
-| `F` | flag, set by timeouts and by `MOV` subtract borrows |
-| TX / RX | 4 deep FIFOs to and from the host |
+| `TO` | 20 bit timeout in clocks (17 ms at 60 MHz), 0 is off. A wait that runs out sets `F` and moves on |
+| `F` | flag, set by timeouts, `MOV` subtract borrows and `SET F` |
+| TX / RX | 2 deep FIFOs to and from the host |
 
 ## Encoding
 
@@ -42,13 +43,23 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
 | op | name | arg |
 | --- | --- | --- |
 | 0 | `JMP cond, addr` | cond[8:6] addr[5:0]. cond: always, !X, X--, !Y, Y--, X!=Y, PIN, F |
-| 1 | `WAIT pol, src, idx` | pol[8] src[7:6] idx[5:0]. src: gpio, pin (relative), irq, event. events: NCO tick, `TB >= T`, stamp ready, TX not empty |
+| 1 | `WAIT pol, src, idx` | pol[8] src[7:6] idx[5:0]. src: gpio, pin (relative), irq, event. events: NCO tick, `TB >= T`, stamp ready, TX not empty, RX not full |
 | 2 | `IN src, n` | src[8:6] n[4:0]. src: pins, X, Y, null, stamp, TB, ISR, OSR |
 | 3 | `OUT dst, n` | dst[8:6] n[4:0]. dst: pins, X, Y, null, pindirs, PC, T, ISR |
 | 4 | `PUSH / PULL / IRQ` | [8:7]: push (iffull, block), pull (ifempty, block), irq (clear, wait, idx) |
-| 5 | `MOV dst, op src` | dst[8:6] op[5:4] src[2:0]. op: copy, invert, add, sub (borrow sets F). dst: pins, X, Y, T, PC, ISR, OSR, TO. src: pins, X, Y, zero, stamp, TB, ISR, OSR |
-| 6 | `SET dst, imm` | dst[8:6] imm[5:0]. dst: pins, X, Y, pindirs, TO, STSEL, EDGE, NCO |
+| 5 | `MOV dst, op src` | dst[8:6] op[5:4] src[2:0]. op: copy, invert, add, sub (borrow sets F). dst: pins, X, Y, T, PC, ISR, OSR, TO; add and sub onto pins add to 0. src: pins, X, Y, zero, stamp, TB, ISR, OSR |
+| 6 | `SET dst, imm` | dst[8:6] imm[5:0]. dst: pins, X, Y, pindirs, TO, STSEL, EDGE, F |
 | 7 | `EXT` | sub[8:6]: NCO sync and resync, line code (later), reserved |
+
+## Engines and memory
+
+- An engine's NCO and stamp unit run only while it is enabled, so starting
+  it from the host gives the same state every time.
+- With `pair` set, an engine runs pc 32 to 63 from the next engine's bank.
+  Each bank has one read port, so the engine lending its bank has to stay
+  stopped while its partner runs in the upper half.
+- A pin an engine sees was sampled one clock before, after two flops of
+  synchroniser. A pin's sample shows what was driven over the clock before.
 
 ## What the extras buy
 
@@ -65,5 +76,4 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
 - whether two stamp sources per engine are needed for one instruction
   measurements of two signals, or the program reads them in turn
 - the line code unit's commands under `EXT`
-- whether 64 instructions per engine is enough for a USB-LS layer, or two
-  engines should be able to share a bank
+- whether 64 instructions from a pair are enough for a USB-LS layer

@@ -118,6 +118,13 @@ def _encode(mn, args, prog, line):
         return isa.OP_MOV, (pick(isa.MOV_DST, dst) << 6) | (op << 4) | pick(isa.MOV_SRC, src)
     if mn == "set":
         return isa.OP_SET, (pick(isa.SET_DST, a[0]) << 6) | (n(a[1]) & 63)
+    if mn in isa.EXT_SUB:
+        flags = isa.EXT_FLAGS[mn]
+        arg = 0
+        for w in " ".join(a).split():
+            pick(list(flags), w)
+            arg |= flags[w]
+        return isa.OP_EXT, (isa.EXT_SUB.index(mn) << 6) | arg
     if mn == "ext":
         return isa.OP_EXT, n(a[0]) & 511
     raise AsmError(f"line {line}: unknown instruction {mn!r}")

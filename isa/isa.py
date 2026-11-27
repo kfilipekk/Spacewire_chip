@@ -23,6 +23,12 @@ MOV_SRC = ["pins", "x", "y", "zero", "stamp", "tb", "isr", "osr"]
 
 SET_DST = ["pins", "x", "y", "pindirs", "to", "stsel", "edge", "f"]
 
+#ext arg[8:6], then flags in the low bits
+EXT_SUB = ["sync", "stuff", "lc"]
+EXT_FLAGS = {"sync": {"half": 1, "clear": 2},  #nco phase to 0 or half, loop rate cleared
+             "stuff": {"in": 1},               #send a stuff bit, or take one in
+             "lc": {"load": 1, "read": 2, "reset": 4}}  #crc from x, x from crc, line idle
+
 EDGE_RISE, EDGE_FALL = 1, 2
 STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 
