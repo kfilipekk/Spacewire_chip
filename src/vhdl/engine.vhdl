@@ -161,10 +161,11 @@ begin
         iset_v := (others => '0'); iclr_v := (others => '0');
         popped := false; pushed := false; push_v := (others => '0');
 
-        --stamp unit, a pin edge, ready the same clock it is seen
+        --stamp unit, a pin edge, ready the same clock it is seen. armed
+        --only while the engine runs, like the nco
         st_now := r.st_ready;
         st_v   := r.st_val;
-        if r.st_ready = '0' and r.stsel < 32 then
+        if enable = '1' and r.st_ready = '0' and r.stsel < 32 then
             b := to_integer(r.stsel(4 downto 0));
             if vis(b) /= prev(b) and
                ((vis(b) = '1' and r.edge(0) = '1') or (vis(b) = '0' and r.edge(1) = '1')) then
@@ -268,7 +269,8 @@ begin
                         else
                             v.isr := src_v;
                         end if;
-                        if r.isr_cnt + cnt > 32 then
+                        --seven bits, 32 + 32 would wrap the six bit count
+                        if resize(r.isr_cnt, 7) + cnt > 32 then
                             v.isr_cnt := to_unsigned(32, 6);
                         else
                             v.isr_cnt := r.isr_cnt + cnt;
@@ -289,7 +291,8 @@ begin
                             src_v := r.osr;
                             v.osr := (others => '0');
                         end if;
-                        if r.osr_cnt + cnt > 32 then
+                        --seven bits, 32 + 32 would wrap the six bit count
+                        if resize(r.osr_cnt, 7) + cnt > 32 then
                             v.osr_cnt := to_unsigned(32, 6);
                         else
                             v.osr_cnt := r.osr_cnt + cnt;
