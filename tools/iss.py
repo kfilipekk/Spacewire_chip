@@ -139,15 +139,21 @@ class Chip:
         return q.pop(0) if q else None
 
     #pins
-    def pad(self, ext):
+    def pad(self, ext, out=None, dirs=None):
         #what is on each wire: an output wins over the outside unless the
         #pin is open drain, where a low beats everything
-        drive = self.dirs
+        out = self.out if out is None else out
+        drive = self.dirs if dirs is None else dirs
+        for p in isa.IN_ONLY:
+            drive &= ~(1 << p)
         for p in isa.OUT_ONLY:
             drive |= 1 << p
-        pp = drive & ~self.od
-        v = (self.out & pp) | (ext & ~pp)
-        od_low = drive & self.od & ~self.out
+        od = 0
+        for p in isa.BIDIR:
+            od |= self.od & (1 << p)
+        pp = drive & ~od
+        v = (out & pp) | (ext & ~pp)
+        od_low = drive & od & ~out
         v &= ~od_low
         return v & ((1 << isa.PINS) - 1)
 
@@ -165,7 +171,12 @@ class Chip:
         for dev in self.devices:
             m, v = dev.drive(n, last)
             ext = (ext & ~m) | (v & m)
-        pad = self.pad(ext)
+        #a pin sampled on this edge shows what was driven over the clock
+        #before it, the outputs from before the last update
+        if self.n == 0:
+            self.p_out, self.p_dirs = self.out, self.dirs
+        pad = self.pad(ext, self.p_out, self.p_dirs)
+        self.p_out, self.p_dirs = self.out, self.dirs
         self.hist.append(pad)
         self.trace.append(pad)
         #before the synchroniser has filled, it shows the first level seen
@@ -174,7 +185,8 @@ class Chip:
         writes = []
         irq_set, irq_clr = 0, 0
         for e in self.eng:
-            self._stamp(e, vis, prev)
+            if e.enabled:
+                self._stamp(e, vis, prev)
             e.tick = False
             if e.cfg["nco_inc"] and e.enabled:
                 e.nco += e.cfg["nco_inc"]

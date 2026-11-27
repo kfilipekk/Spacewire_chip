@@ -29,7 +29,9 @@ STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 PINS = 18        #real pins, the index space is 32
 STAMP_FRAC = 8   #stamps are 24.8 fixed point clock cycles
 SYNC = 1         #clocks from a pin being sampled to an engine seeing it
+IN_ONLY = range(0, 4)    #ui[7:4], never driven
 OUT_ONLY = range(4, 10)  #uo[7:2], always driven
+BIDIR = range(10, 18)    #uio[7:0], the only pins open drain applies to
 
 
 def word(op, d, arg):
