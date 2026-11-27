@@ -59,9 +59,11 @@ def test_uart_tx_on_nco_ticks():
     load(chip, 0, UART_TX, out_base=TX, side_base=TX, set_base=TX,
          nco_inc=(1 << 32) // bit)
     chip.dirs |= 1 << TX
-    for ch in b"Hi!":
-        chip.push_tx(0, ch)
-    chip.run(60 * bit)
+    feed = list(b"Hi!")
+    for _ in range(60 * bit):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
     assert uart_decode(chip.trace, TX, bit) == b"Hi!"
 
 

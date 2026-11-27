@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "isa"))
 import isa  # noqa: E402
 
 M32 = 0xFFFFFFFF
+TO_MASK = (1 << 20) - 1  #timeout register width
 TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
 NENG = 4
 DEPTH = 32
@@ -92,7 +93,7 @@ class Engine:
 
 
 class Chip:
-    FIFO = 4
+    FIFO = 2
 
     def __init__(self, wave=None):
         self.wave = wave or Waveform()
@@ -383,9 +384,7 @@ class Chip:
         elif op == isa.OP_MOV:
             dst, mop, src = arg >> 6, (arg >> 4) & 3, arg & 7
             v = self._read_stamp(e) if src == 4 else src_val(src)
-            ob = c["out_base"]
-            pins_now = ((self.out >> ob) | (self.out << (32 - ob))) & M32
-            cur = [pins_now, e.x, e.y, e.t, e.pc, e.isr, e.osr, e.to][dst]
+            cur = [0, e.x, e.y, e.t, e.pc, e.isr, e.osr, e.to][dst]  #no sums on pins
             if mop == 0:
                 r = v
             elif mop == 1:
@@ -410,7 +409,7 @@ class Chip:
             elif dst == 6:
                 e.osr, e.osr_cnt = r, 0
             else:
-                e.to, e.to_cnt = r, 0
+                e.to, e.to_cnt = r & TO_MASK, 0
         elif op == isa.OP_SET:
             dst, imm = arg >> 6, arg & 63
             if dst == 0:

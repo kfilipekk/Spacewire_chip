@@ -101,10 +101,11 @@ def test_spi_controller_both_ways():
          in_base=miso, out_right=False, in_right=False)
     chip.dirs |= (1 << sck) | (1 << mosi) | (1 << cs)
     chip.out |= 1 << cs
-    for b in (0x9F, 0x12, 0xF0):
-        chip.push_tx(0, b << 24)
+    feed = [b << 24 for b in (0x9F, 0x12, 0xF0)]
     got = []
     for _ in range(400):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
         chip.step()
         v = chip.pop_rx(0)
         if v is not None:

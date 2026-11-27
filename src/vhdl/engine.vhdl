@@ -44,8 +44,9 @@ architecture rtl of engine is
         isr, osr : u32;
         isr_cnt  : unsigned(5 downto 0);
         osr_cnt  : unsigned(5 downto 0);
-        t, to_r  : u32;
-        to_cnt   : u32;
+        t        : u32;
+        to_r     : unsigned(TO_BITS - 1 downto 0);
+        to_cnt   : unsigned(TO_BITS - 1 downto 0);
         f        : std_logic;
         delay    : unsigned(3 downto 0);
         irq_wait : std_logic;
@@ -70,6 +71,15 @@ architecture rtl of engine is
         tx_n => (others => '0'), rx_n => (others => '0'));
 
     signal r, rin : st_t;
+
+    function rev(v : u32) return u32 is
+        variable o : u32;
+    begin
+        for i in 0 to 31 loop
+            o(i) := v(31 - i);
+        end loop;
+        return o;
+    end function;
 
     function field(base : unsigned(4 downto 0); count : natural; v : u32;
                    want_mask : boolean) return u32 is
@@ -125,20 +135,20 @@ begin
         variable dsel    : natural range 0 to 7;
         variable mop     : natural range 0 to 3;
         variable ssel    : natural range 0 to 7;
+        variable in_src, sreg, sh_a, sh_b, b_in : u32;
+        variable right   : std_logic;
+        variable wr_on, wr_dir : boolean;
+        variable wr_base : unsigned(4 downto 0);
+        variable wr_cnt  : natural range 0 to 32;
+        variable wr_val  : u32;
 
+        --an instruction writes pins or dirs at most once, so it only asks
+        --here and the one rotation happens after the decode
         procedure write_pins(base : unsigned(4 downto 0); count : natural;
                              value : u32; dirs : boolean) is
-            variable fm, fv : u32;
         begin
-            fm := field(base, count, value, true);
-            fv := field(base, count, value, false);
-            if dirs then
-                dm := dm or fm;
-                dv := (dv and not fm) or fv;
-            else
-                om := om or fm;
-                ov := (ov and not fm) or fv;
-            end if;
+            wr_on := true; wr_dir := dirs; wr_base := base;
+            wr_cnt := count; wr_val := value;
         end procedure;
 
         function sel_src(s : natural; rot_v, xv, yv, tbv, isrv, osrv, stv : u32) return u32 is
@@ -160,6 +170,8 @@ begin
         dm := (others => '0'); dv := (others => '0');
         iset_v := (others => '0'); iclr_v := (others => '0');
         popped := false; pushed := false; push_v := (others => '0');
+        wr_on := false; wr_dir := false; wr_base := (others => '0');
+        wr_cnt := 0; wr_val := (others => '0');
 
         --stamp unit, a pin edge, ready the same clock it is seen. armed
         --only while the engine runs, like the nco
@@ -206,10 +218,27 @@ begin
                     side_v(to_integer(cfg.side_n)) := '0';
                 end if;
                 if side_en and cfg.side_n /= 0 then
-                    write_pins(cfg.side_base, to_integer(cfg.side_n), resize(side_v, 32), false);
+                    om := field(cfg.side_base, to_integer(cfg.side_n), resize(side_v, 32), true);
+                    ov := field(cfg.side_base, to_integer(cfg.side_n), resize(side_v, 32), false);
                 end if;
 
                 rot   := rotate_right(vis, to_integer(cfg.in_base));
+
+                --in and out are the only shifts and never run together, so
+                --they share two left shifters. a right shift is a left
+                --shift of the bits reversed, and a shift of 32 gives zero
+                cnt    := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
+                msk    := (others => '1') when cnt = 32 else shift_left(to_unsigned(1, 32), cnt) - 1;
+                in_src := sel_src(to_integer(arg(8 downto 6)), rot, r.x, r.y, tb24, r.isr, r.osr, st_v);
+                right  := cfg.in_right when op = 2 else cfg.out_right;
+                sreg   := r.isr when op = 2 else r.osr;
+                sh_a   := rev(sreg) when right = '1' else sreg;
+                sh_a   := shift_left(sh_a, cnt);
+                sh_a   := rev(sh_a) when right = '1' else sh_a;
+                b_in   := (in_src and msk) when op = 2 else rev(r.osr);
+                sh_b   := shift_left(b_in, 32 - cnt);
+                sh_b   := sh_b when op = 2 else rev(sh_b);
+
                 jump  := false;
                 stall := false;
                 nxt   := r.pc;
@@ -253,21 +282,13 @@ begin
                         stall := not ok;
 
                     when 2 =>  --in
-                        cnt := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
-                        ssel := to_integer(arg(8 downto 6));
-                        src_v := sel_src(ssel, rot, r.x, r.y, tb24, r.isr, r.osr, st_v);
-                        if ssel = 4 then
+                        if arg(8 downto 6) = 4 then
                             v.st_ready := '0';
                         end if;
-                        if cnt < 32 then
-                            src_v := src_v and (shift_left(to_unsigned(1, 32), cnt) - 1);
-                            if cfg.in_right = '1' then
-                                v.isr := shift_right(r.isr, cnt) or shift_left(src_v, 32 - cnt);
-                            else
-                                v.isr := shift_left(r.isr, cnt) or src_v;
-                            end if;
+                        if right = '1' then
+                            v.isr := sh_a or sh_b;
                         else
-                            v.isr := src_v;
+                            v.isr := sh_a or (in_src and msk);
                         end if;
                         --seven bits, 32 + 32 would wrap the six bit count
                         if resize(r.isr_cnt, 7) + cnt > 32 then
@@ -277,20 +298,8 @@ begin
                         end if;
 
                     when 3 =>  --out
-                        cnt := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
-                        if cnt < 32 then
-                            msk := shift_left(to_unsigned(1, 32), cnt) - 1;
-                            if cfg.out_right = '1' then
-                                src_v := r.osr and msk;
-                                v.osr := shift_right(r.osr, cnt);
-                            else
-                                src_v := shift_right(r.osr, 32 - cnt) and msk;
-                                v.osr := shift_left(r.osr, cnt);
-                            end if;
-                        else
-                            src_v := r.osr;
-                            v.osr := (others => '0');
-                        end if;
+                        src_v := (r.osr and msk) when right = '1' else (sh_b and msk);
+                        v.osr := sh_a;
                         --seven bits, 32 + 32 would wrap the six bit count
                         if resize(r.osr_cnt, 7) + cnt > 32 then
                             v.osr_cnt := to_unsigned(32, 6);
@@ -370,14 +379,14 @@ begin
                             v.st_ready := '0';
                         end if;
                         case dsel is
-                            when 0 => cur := rotate_right(pins_now, to_integer(cfg.out_base));
+                            when 0 => cur := (others => '0');  --no arithmetic on pins
                             when 1 => cur := r.x;
                             when 2 => cur := r.y;
                             when 3 => cur := r.t;
                             when 4 => cur := resize(r.pc, 32);
                             when 5 => cur := r.isr;
                             when 6 => cur := r.osr;
-                            when others => cur := r.to_r;
+                            when others => cur := resize(r.to_r, 32);
                         end case;
                         case mop is
                             when 0 => res := src_v;
@@ -395,7 +404,7 @@ begin
                             when 4 => nxt := res(5 downto 0); jump := true;
                             when 5 => v.isr := res; v.isr_cnt := (others => '0');
                             when 6 => v.osr := res; v.osr_cnt := (others => '0');
-                            when others => v.to_r := res; v.to_cnt := (others => '0');
+                            when others => v.to_r := res(TO_BITS - 1 downto 0); v.to_cnt := (others => '0');
                         end case;
 
                     when 6 =>  --set
@@ -405,7 +414,7 @@ begin
                             when 1 => v.x := res;
                             when 2 => v.y := res;
                             when 3 => write_pins(cfg.set_base, to_integer(cfg.set_count), res, true);
-                            when 4 => v.to_r := res; v.to_cnt := (others => '0');
+                            when 4 => v.to_r := res(TO_BITS - 1 downto 0); v.to_cnt := (others => '0');
                             when 5 => v.stsel := arg(5 downto 0); v.st_ready := '0';
                             when 6 => v.edge := std_logic_vector(arg(1 downto 0)); v.st_ready := '0';
                             when others => v.f := arg(0);
@@ -417,6 +426,17 @@ begin
                             v.nco := (31 => arg(0), others => '0');
                         end if;
                 end case;
+
+                if wr_on then
+                    if wr_dir then
+                        dm := field(wr_base, wr_cnt, wr_val, true);
+                        dv := field(wr_base, wr_cnt, wr_val, false);
+                    else
+                        ov := (ov and not field(wr_base, wr_cnt, wr_val, true))
+                              or field(wr_base, wr_cnt, wr_val, false);
+                        om := om or field(wr_base, wr_cnt, wr_val, true);
+                    end if;
+                end if;
 
                 if stall then
                     if r.to_r /= 0 then

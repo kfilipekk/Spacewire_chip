@@ -43,1046 +43,937 @@ module engine_Brtl
    output [5:0] pc_dbg,
    output f_dbg);
   wire [95:0] n2670;
-  wire [582:0] r;
-  wire [582:0] rin;
+  wire [430:0] r;
+  wire [430:0] rin;
   wire [5:0] n2683;
   wire [5:0] n2684;
   wire n2685;
   wire [2:0] n2686;
   wire [2:0] n2687;
   wire [31:0] n2688;
-  wire n2728;
-  wire [31:0] n2729;
-  wire n2730;
-  wire n2731;
-  wire n2732;
-  wire [5:0] n2733;
-  wire [30:0] n2734;
-  wire n2736;
-  wire n2737;
-  wire [4:0] n2738;
-  wire n2744;
+  wire n2739;
+  wire [31:0] n2740;
+  wire n2741;
+  wire n2742;
+  wire n2743;
+  wire [5:0] n2744;
+  wire [30:0] n2745;
   wire n2747;
   wire n2748;
-  wire n2751;
-  wire n2752;
-  wire n2753;
-  wire n2754;
+  wire [4:0] n2749;
   wire n2755;
-  wire [31:0] n2757;
+  wire n2758;
   wire n2759;
-  wire [31:0] n2760;
   wire n2762;
   wire n2763;
-  wire [31:0] n2767;
-  wire n2769;
+  wire n2764;
+  wire n2765;
+  wire n2766;
+  wire [31:0] n2768;
   wire n2770;
   wire [31:0] n2771;
-  wire [32:0] n2773;
-  wire [31:0] n2774;
-  wire [32:0] n2776;
-  wire [32:0] n2777;
-  wire n2778;
-  wire [31:0] n2779;
-  wire [31:0] n2780;
-  wire [31:0] n2781;
-  wire [7:0] n2782;
-  wire [247:0] n2783;
-  wire n2785;
-  wire [2:0] n2788;
-  wire [3:0] n2790;
-  wire [3:0] n2792;
-  wire [30:0] n2793;
-  wire n2795;
-  wire [3:0] n2796;
-  wire [3:0] n2798;
-  wire [1:0] n2799;
-  wire [2:0] n2801;
-  wire n2802;
-  wire [31:0] n2803;
-  wire [31:0] n2805;
-  wire [2:0] n2806;
-  wire [2:0] n2807;
-  wire [30:0] n2808;
-  wire [3:0] n2810;
-  wire [3:0] n2811;
-  wire [31:0] n2812;
+  wire n2773;
+  wire n2774;
+  wire [31:0] n2778;
+  wire n2780;
+  wire n2781;
+  wire [31:0] n2782;
+  wire [32:0] n2784;
+  wire [31:0] n2785;
+  wire [32:0] n2787;
+  wire [32:0] n2788;
+  wire n2789;
+  wire [31:0] n2790;
+  wire [31:0] n2791;
+  wire [31:0] n2792;
+  wire [7:0] n2793;
+  wire [223:0] n2794;
+  wire n2796;
+  wire [2:0] n2799;
+  wire [3:0] n2801;
+  wire [3:0] n2803;
+  wire [30:0] n2804;
+  wire n2806;
+  wire [3:0] n2807;
+  wire [3:0] n2809;
+  wire [1:0] n2810;
+  wire [2:0] n2812;
+  wire n2813;
   wire [31:0] n2814;
-  wire [30:0] n2815;
-  wire [3:0] n2816;
-  wire [31:0] n2817;
-  wire n2819;
-  wire n2820;
-  wire [31:0] n2821;
-  wire n2823;
-  wire n2824;
-  wire [1:0] n2825;
-  wire [1:0] n2829;
+  wire [31:0] n2816;
+  wire [2:0] n2817;
+  wire [2:0] n2818;
+  wire [30:0] n2819;
+  wire [3:0] n2821;
+  wire [3:0] n2822;
+  wire [31:0] n2823;
+  wire [31:0] n2825;
+  wire [30:0] n2826;
+  wire [3:0] n2827;
+  wire [31:0] n2828;
+  wire n2830;
+  wire n2831;
+  wire [31:0] n2832;
   wire n2834;
-  wire [3:0] n2835;
+  wire n2835;
   wire [1:0] n2836;
-  wire [30:0] n2837;
-  wire n2839;
-  wire n2840;
-  wire [4:0] n2842;
-  wire [1:0] n2843;
-  wire [30:0] n2844;
-  wire [31:0] n2845;
-  wire [31:0] n2856;
-  wire n2858;
-  wire [31:0] n2859;
-  wire n2861;
-  wire [31:0] n2863;
+  wire [1:0] n2840;
+  wire n2845;
+  wire [3:0] n2846;
+  wire [1:0] n2847;
+  wire [30:0] n2848;
+  wire n2850;
+  wire n2851;
+  wire [4:0] n2853;
+  wire [1:0] n2854;
+  wire [30:0] n2855;
+  wire [31:0] n2862;
+  wire n2864;
   wire [31:0] n2865;
-  wire [31:0] n2867;
+  wire n2867;
   wire [31:0] n2869;
-  wire [30:0] n2871;
-  wire [31:0] n2880;
-  wire n2882;
+  wire [31:0] n2871;
+  wire [31:0] n2873;
+  wire [31:0] n2875;
+  wire [30:0] n2877;
+  wire [4:0] n2880;
+  wire [1:0] n2881;
+  wire [30:0] n2882;
   wire [31:0] n2883;
-  wire n2885;
-  wire [31:0] n2887;
   wire [31:0] n2889;
-  wire [31:0] n2891;
-  wire [31:0] n2893;
-  wire [31:0] n2895;
-  wire [30:0] n2896;
+  wire n2891;
+  wire [31:0] n2892;
+  wire n2894;
+  wire [31:0] n2896;
+  wire [31:0] n2898;
   wire [31:0] n2900;
-  wire [31:0] n2901;
-  wire [31:0] n2903;
+  wire [31:0] n2902;
   wire [31:0] n2904;
-  wire [31:0] n2906;
+  wire [30:0] n2905;
   wire [31:0] n2908;
-  wire [4:0] n2909;
-  wire [30:0] n2910;
-  wire [5:0] n2912;
-  wire [5:0] n2913;
-  wire [2:0] n2914;
+  wire [31:0] n2910;
+  wire [4:0] n2911;
+  wire [30:0] n2912;
+  wire [4:0] n2914;
   wire [30:0] n2915;
   wire n2917;
-  wire [31:0] n2918;
-  wire n2920;
-  wire n2922;
+  wire [5:0] n2919;
+  wire [4:0] n2920;
+  wire [5:0] n2922;
   wire [31:0] n2923;
   wire n2925;
-  wire [31:0] n2926;
-  wire [31:0] n2928;
-  wire n2930;
-  wire [31:0] n2931;
-  wire n2933;
-  wire n2935;
+  wire [31:0] n2927;
+  wire [30:0] n2928;
+  wire [31:0] n2930;
+  wire [31:0] n2932;
+  wire [2:0] n2934;
+  wire [30:0] n2935;
   wire [31:0] n2936;
-  wire n2938;
+  wire [31:0] n2937;
+  wire [31:0] n2938;
   wire [31:0] n2939;
-  wire [31:0] n2941;
-  wire n2943;
-  wire [31:0] n2944;
-  wire [31:0] n2945;
-  wire n2946;
-  wire n2948;
-  wire [4:0] n2949;
+  wire n2945;
+  wire n2947;
+  wire n2949;
+  wire n2952;
   wire n2954;
-  wire n2955;
-  wire [6:0] n2957;
-  wire [31:0] n2958;
-  reg [31:0] n2959;
-  wire [31:0] n2960;
-  reg [31:0] n2961;
-  wire n2962;
-  reg n2963;
-  reg n2965;
-  wire n2967;
-  wire [2:0] n2968;
-  wire [1:0] n2970;
-  wire [30:0] n2971;
-  wire [4:0] n2972;
-  wire n2976;
-  wire n2977;
+  wire n2956;
+  wire n2958;
+  wire [6:0] n2959;
+  reg [31:0] n2960;
+  wire [31:0] n2961;
+  wire n2963;
+  wire n2964;
+  wire n2965;
+  wire n2966;
+  wire [31:0] n2967;
+  wire n2969;
+  wire [31:0] n2970;
+  wire [31:0] n2971;
+  wire [31:0] n2972;
   wire n2979;
-  wire [4:0] n2980;
+  wire n2982;
   wire n2984;
-  wire n2985;
-  wire n2987;
+  wire n2986;
+  wire n2988;
   wire n2990;
-  wire n2991;
   wire n2992;
-  wire n2993;
-  localparam [7:0] n2995 = 8'b00000000;
-  wire [7:0] n2999;
-  wire n3001;
-  wire [5:0] n3002;
-  wire [30:0] n3003;
-  wire n3005;
-  wire [31:0] n3006;
-  wire [31:0] n3007;
-  wire n3009;
-  wire n3011;
-  wire n3013;
-  wire [2:0] n3014;
-  wire [30:0] n3015;
-  wire n3017;
-  wire n3019;
-  wire [2:0] n3020;
-  wire [30:0] n3021;
-  wire n3023;
-  wire n3025;
-  wire [4:0] n3026;
-  reg n3028;
-  wire [2:0] n3030;
-  reg n3031;
-  reg [7:0] n3033;
-  wire n3035;
-  wire n3037;
-  wire [4:0] n3038;
-  wire [30:0] n3039;
-  wire n3041;
-  wire [5:0] n3043;
-  wire [4:0] n3044;
-  wire [5:0] n3046;
-  wire [2:0] n3047;
-  wire [30:0] n3050;
-  wire [31:0] n3051;
-  wire [31:0] n3052;
-  wire [31:0] n3053;
-  wire [31:0] n3054;
+  wire n2994;
+  wire n2996;
+  wire n2998;
+  wire n3000;
+  wire n3002;
+  wire n3004;
+  wire n3006;
+  wire n3008;
+  wire n3010;
+  wire n3012;
+  wire n3014;
+  wire n3016;
+  wire n3018;
+  wire n3020;
+  wire n3022;
+  wire n3024;
+  wire n3026;
+  wire n3028;
+  wire n3030;
+  wire n3032;
+  wire n3034;
+  wire n3036;
+  wire n3038;
+  wire n3040;
+  wire n3042;
+  wire [31:0] n3043;
+  wire [31:0] n3044;
+  wire [30:0] n3045;
+  wire [31:0] n3046;
+  wire n3053;
+  wire n3056;
+  wire n3058;
   wire n3060;
   wire n3062;
   wire n3064;
-  wire n3067;
-  wire n3069;
-  wire n3071;
-  wire n3073;
-  wire [6:0] n3074;
-  reg [31:0] n3075;
-  wire [31:0] n3076;
+  wire n3066;
+  wire n3068;
+  wire n3070;
+  wire n3072;
+  wire n3074;
+  wire n3076;
   wire n3078;
   wire n3080;
-  wire [31:0] n3081;
-  wire n3083;
-  wire [30:0] n3084;
-  wire [31:0] n3086;
-  wire [31:0] n3088;
-  wire [31:0] n3089;
+  wire n3082;
+  wire n3084;
+  wire n3086;
+  wire n3088;
   wire n3090;
-  wire [31:0] n3091;
-  wire [30:0] n3092;
-  wire [31:0] n3093;
-  wire [31:0] n3094;
-  wire [31:0] n3096;
-  wire [30:0] n3097;
-  wire [31:0] n3098;
-  wire [31:0] n3099;
-  wire [31:0] n3100;
-  wire [30:0] n3101;
-  wire [31:0] n3102;
-  wire [31:0] n3103;
-  wire [31:0] n3104;
-  wire [31:0] n3105;
-  wire [5:0] n3107;
-  wire [6:0] n3108;
-  wire [6:0] n3110;
-  wire [6:0] n3111;
-  wire [30:0] n3112;
+  wire n3092;
+  wire n3094;
+  wire n3096;
+  wire n3098;
+  wire n3100;
+  wire n3102;
+  wire n3104;
+  wire n3106;
+  wire n3108;
+  wire n3110;
+  wire n3112;
   wire n3114;
-  wire [5:0] n3116;
-  wire [5:0] n3118;
-  wire [5:0] n3119;
+  wire n3116;
+  wire [31:0] n3117;
+  wire [31:0] n3118;
+  wire [31:0] n3119;
   wire n3121;
-  wire [4:0] n3122;
-  wire [30:0] n3123;
-  wire n3125;
-  wire [5:0] n3127;
-  wire [4:0] n3128;
-  wire [5:0] n3130;
-  wire [31:0] n3131;
-  wire n3133;
-  wire [30:0] n3134;
-  wire [31:0] n3136;
-  wire [31:0] n3138;
-  wire n3139;
-  wire [31:0] n3140;
-  wire [31:0] n3141;
-  wire [31:0] n3142;
-  wire [30:0] n3143;
-  wire [31:0] n3144;
-  wire [31:0] n3145;
-  wire [31:0] n3146;
-  wire [31:0] n3148;
-  wire [30:0] n3149;
-  wire [31:0] n3150;
-  wire [31:0] n3151;
-  wire [31:0] n3152;
-  wire [30:0] n3153;
-  wire [31:0] n3154;
-  wire [31:0] n3155;
-  wire [31:0] n3156;
-  wire [31:0] n3157;
-  wire [31:0] n3159;
-  wire [31:0] n3160;
-  wire [5:0] n3162;
-  wire [6:0] n3163;
-  wire [6:0] n3165;
-  wire [6:0] n3166;
-  wire [30:0] n3167;
-  wire n3169;
-  wire [5:0] n3171;
-  wire [5:0] n3173;
-  wire [5:0] n3174;
-  wire [2:0] n3175;
-  wire [30:0] n3176;
-  wire [4:0] n3178;
-  wire [30:0] n3179;
-  wire [31:0] n3190;
+  wire [31:0] n3122;
+  wire [31:0] n3123;
+  wire n3131;
+  wire n3134;
+  wire n3136;
+  wire n3138;
+  wire n3140;
+  wire n3142;
+  wire n3144;
+  wire n3146;
+  wire n3148;
+  wire n3150;
+  wire n3152;
+  wire n3154;
+  wire n3156;
+  wire n3158;
+  wire n3160;
+  wire n3162;
+  wire n3164;
+  wire n3166;
+  wire n3168;
+  wire n3170;
+  wire n3172;
+  wire n3174;
+  wire n3176;
+  wire n3178;
+  wire n3180;
+  wire n3182;
+  wire n3184;
+  wire n3186;
+  wire n3188;
+  wire n3190;
   wire n3192;
-  wire [31:0] n3193;
-  wire n3195;
-  wire [31:0] n3197;
-  wire [31:0] n3199;
+  wire n3194;
+  wire [31:0] n3195;
+  wire [31:0] n3196;
+  wire [31:0] n3198;
+  wire [30:0] n3199;
+  wire [31:0] n3200;
   wire [31:0] n3201;
-  wire [31:0] n3203;
-  wire [30:0] n3205;
-  wire [31:0] n3214;
+  wire n3203;
+  wire [31:0] n3204;
+  wire n3211;
+  wire n3214;
   wire n3216;
-  wire [31:0] n3217;
-  wire n3219;
-  wire [31:0] n3221;
-  wire [31:0] n3223;
-  wire [31:0] n3225;
-  wire [31:0] n3227;
-  wire [31:0] n3229;
-  wire [30:0] n3230;
-  wire [31:0] n3233;
-  wire [31:0] n3234;
-  wire [31:0] n3235;
-  wire [31:0] n3236;
+  wire n3218;
+  wire n3220;
+  wire n3222;
+  wire n3224;
+  wire n3226;
+  wire n3228;
+  wire n3230;
+  wire n3232;
+  wire n3234;
+  wire n3236;
   wire n3238;
   wire n3240;
   wire n3242;
-  wire [4:0] n3244;
-  wire [30:0] n3245;
-  wire [31:0] n3256;
+  wire n3244;
+  wire n3246;
+  wire n3248;
+  wire n3250;
+  wire n3252;
+  wire n3254;
+  wire n3256;
   wire n3258;
-  wire [31:0] n3259;
-  wire n3261;
-  wire [31:0] n3263;
-  wire [31:0] n3265;
-  wire [31:0] n3267;
-  wire [31:0] n3269;
-  wire [30:0] n3271;
-  wire [31:0] n3280;
-  wire n3282;
-  wire [31:0] n3283;
-  wire n3285;
+  wire n3260;
+  wire n3262;
+  wire n3264;
+  wire n3266;
+  wire n3268;
+  wire n3270;
+  wire n3272;
+  wire n3274;
+  wire [31:0] n3275;
+  wire [5:0] n3276;
+  wire [5:0] n3277;
+  wire [2:0] n3278;
+  wire [30:0] n3279;
+  wire n3281;
+  wire [31:0] n3282;
+  wire n3284;
+  wire n3286;
   wire [31:0] n3287;
-  wire [31:0] n3289;
-  wire [31:0] n3291;
-  wire [31:0] n3293;
+  wire n3289;
+  wire [31:0] n3290;
+  wire [31:0] n3292;
+  wire n3294;
   wire [31:0] n3295;
-  wire [30:0] n3296;
+  wire n3297;
+  wire n3299;
   wire [31:0] n3300;
-  wire [31:0] n3301;
+  wire n3302;
   wire [31:0] n3303;
-  wire [31:0] n3304;
-  wire n3306;
-  wire [5:0] n3307;
-  wire n3309;
-  wire n3311;
-  wire n3314;
-  wire [6:0] n3315;
-  wire [31:0] n3316;
-  reg [31:0] n3317;
-  wire [31:0] n3318;
-  reg [31:0] n3319;
-  wire [31:0] n3320;
-  reg [31:0] n3321;
-  wire [5:0] n3322;
-  reg [5:0] n3323;
+  wire [31:0] n3305;
+  wire n3307;
+  wire [31:0] n3308;
+  wire [31:0] n3309;
+  wire n3310;
+  wire n3312;
+  wire [4:0] n3313;
+  wire n3318;
+  wire n3319;
+  wire [6:0] n3321;
+  wire [31:0] n3322;
+  reg [31:0] n3323;
   wire [31:0] n3324;
   reg [31:0] n3325;
-  reg [5:0] n3326;
+  wire n3326;
+  reg n3327;
   reg n3329;
-  reg [31:0] n3330;
-  reg [31:0] n3331;
-  reg [31:0] n3333;
-  reg [31:0] n3335;
-  wire n3337;
-  wire [1:0] n3338;
-  wire [30:0] n3339;
+  wire n3331;
+  wire [2:0] n3332;
+  wire [1:0] n3334;
+  wire [30:0] n3335;
+  wire [4:0] n3336;
   wire n3340;
-  wire [5:0] n3341;
-  wire [5:0] n3342;
+  wire n3341;
   wire n3343;
-  wire n3344;
-  wire n3345;
-  wire [2:0] n3346;
-  wire [30:0] n3347;
+  wire [4:0] n3344;
+  wire n3348;
   wire n3349;
-  wire n3350;
-  wire [31:0] n3354;
-  wire [31:0] n3355;
-  wire [5:0] n3356;
-  wire [5:0] n3357;
-  wire n3358;
-  wire n3359;
-  wire n3362;
-  wire [31:0] n3363;
-  wire [31:0] n3366;
-  wire [5:0] n3367;
-  wire n3368;
+  wire n3351;
+  wire n3354;
+  wire n3355;
+  wire n3356;
+  wire n3357;
+  localparam [7:0] n3359 = 8'b00000000;
+  wire [7:0] n3363;
+  wire n3365;
+  wire [5:0] n3366;
+  wire [30:0] n3367;
   wire n3369;
-  wire n3371;
-  wire n3374;
-  wire [31:0] n3376;
-  wire [31:0] n3377;
-  wire [31:0] n3378;
-  wire [5:0] n3379;
-  wire [5:0] n3380;
-  wire n3382;
-  wire n3384;
-  wire n3386;
-  wire [31:0] n3388;
-  wire n3390;
-  wire n3391;
-  wire [5:0] n3392;
-  wire [5:0] n3393;
-  wire n3394;
-  wire n3395;
-  wire n3396;
-  wire [2:0] n3397;
-  wire [30:0] n3398;
-  wire n3400;
+  wire [31:0] n3370;
+  wire [31:0] n3371;
+  wire n3373;
+  wire n3375;
+  wire n3377;
+  wire [2:0] n3378;
+  wire [30:0] n3379;
+  wire n3381;
+  wire n3383;
+  wire [2:0] n3384;
+  wire [30:0] n3385;
+  wire n3387;
+  wire n3389;
+  wire [4:0] n3390;
+  reg n3392;
+  wire [2:0] n3394;
+  reg n3395;
+  reg [7:0] n3397;
+  wire n3399;
   wire n3401;
-  wire [31:0] n3402;
-  wire [31:0] n3404;
-  wire [31:0] n3405;
-  wire [5:0] n3406;
-  wire [5:0] n3407;
-  wire n3410;
+  wire [2:0] n3402;
+  wire [30:0] n3403;
+  wire n3405;
+  wire n3407;
+  wire [31:0] n3408;
+  wire [31:0] n3409;
+  wire [31:0] n3410;
   wire [31:0] n3411;
-  wire [31:0] n3413;
-  wire [5:0] n3414;
-  wire n3416;
+  wire [5:0] n3412;
+  wire [6:0] n3413;
+  wire [6:0] n3415;
+  wire [6:0] n3416;
+  wire [30:0] n3417;
   wire n3419;
-  wire [31:0] n3420;
-  wire [31:0] n3421;
-  wire [5:0] n3422;
+  wire [5:0] n3421;
   wire [5:0] n3423;
-  wire n3425;
-  wire n3427;
-  wire n3429;
-  wire [2:0] n3430;
-  wire n3432;
-  localparam [7:0] n3434 = 8'b00000000;
-  wire n3437;
+  wire [5:0] n3424;
+  wire n3426;
+  wire [31:0] n3427;
+  wire [31:0] n3428;
+  wire [31:0] n3429;
+  wire [31:0] n3430;
+  wire [5:0] n3431;
+  wire [6:0] n3432;
+  wire [6:0] n3434;
+  wire [6:0] n3435;
+  wire [30:0] n3436;
   wire n3438;
-  localparam [7:0] n3440 = 8'b00000000;
-  wire n3443;
-  wire n3445;
-  wire n3446;
-  wire n3449;
+  wire [5:0] n3440;
+  wire [5:0] n3442;
+  wire [5:0] n3443;
+  wire [2:0] n3444;
+  wire [30:0] n3445;
+  wire [4:0] n3447;
   wire n3452;
   wire n3454;
-  wire n3455;
   wire n3456;
-  wire n3457;
-  wire [7:0] n3459;
-  wire n3460;
-  wire n3461;
+  wire [4:0] n3458;
   wire n3463;
-  wire [7:0] n3465;
-  wire [7:0] n3467;
-  wire n3469;
-  wire [2:0] n3470;
-  wire [31:0] n3471;
-  reg [31:0] n3472;
+  wire [5:0] n3464;
+  wire n3466;
+  wire n3468;
+  wire n3471;
+  wire [6:0] n3472;
   wire [31:0] n3473;
   reg [31:0] n3474;
-  wire [5:0] n3475;
-  reg [5:0] n3476;
-  wire [5:0] n3477;
-  reg [5:0] n3478;
-  wire n3479;
-  reg n3480;
-  wire n3481;
-  reg n3482;
-  reg n3484;
-  reg [7:0] n3486;
-  reg [7:0] n3488;
+  wire [31:0] n3475;
+  reg [31:0] n3476;
+  wire [31:0] n3477;
+  reg [31:0] n3478;
+  wire [5:0] n3479;
+  reg [5:0] n3480;
+  wire [31:0] n3481;
+  reg [31:0] n3482;
+  reg [5:0] n3483;
+  reg n3486;
   reg n3490;
-  reg n3492;
-  reg [31:0] n3494;
-  wire n3497;
-  wire [2:0] n3498;
-  wire [1:0] n3500;
-  wire [2:0] n3502;
-  wire [30:0] n3505;
-  wire [31:0] n3506;
-  wire [31:0] n3507;
-  wire [31:0] n3508;
-  wire [31:0] n3509;
+  reg n3494;
+  reg [4:0] n3496;
+  reg [5:0] n3498;
+  reg [31:0] n3500;
+  wire n3502;
+  wire [1:0] n3503;
+  wire [30:0] n3504;
+  wire n3505;
+  wire [5:0] n3506;
+  wire [5:0] n3507;
+  wire n3508;
+  wire n3509;
+  wire n3510;
+  wire [2:0] n3511;
+  wire [30:0] n3512;
+  wire n3514;
   wire n3515;
-  wire n3517;
-  wire n3519;
-  wire n3522;
+  wire [31:0] n3519;
+  wire [31:0] n3520;
+  wire [5:0] n3521;
+  wire [5:0] n3522;
+  wire n3523;
   wire n3524;
-  wire n3526;
-  wire n3528;
-  wire [6:0] n3529;
-  reg [31:0] n3530;
+  wire n3527;
+  wire [31:0] n3528;
   wire [31:0] n3531;
+  wire [5:0] n3532;
   wire n3533;
-  wire n3535;
-  wire [4:0] n3536;
-  wire [30:0] n3537;
-  wire n3540;
+  wire n3534;
+  wire n3536;
+  wire n3539;
   wire [31:0] n3541;
-  wire n3543;
-  wire [31:0] n3544;
-  wire n3546;
-  wire [31:0] n3547;
+  wire [31:0] n3542;
+  wire [31:0] n3543;
+  wire [5:0] n3544;
+  wire [5:0] n3545;
+  wire n3547;
   wire n3549;
-  wire [5:0] n3550;
-  wire [31:0] n3551;
-  wire n3553;
-  wire [31:0] n3554;
+  wire n3551;
+  wire [31:0] n3553;
+  wire n3555;
   wire n3556;
-  wire [31:0] n3557;
+  wire [5:0] n3557;
+  wire [5:0] n3558;
   wire n3559;
-  wire [31:0] n3560;
-  wire [6:0] n3561;
-  reg [31:0] n3562;
-  wire n3564;
-  wire [31:0] n3565;
-  wire n3567;
-  wire [31:0] n3568;
-  wire n3570;
-  wire [31:0] n3571;
-  wire n3572;
-  wire n3574;
-  wire [2:0] n3576;
-  wire n3577;
-  reg n3578;
-  reg [31:0] n3579;
-  wire [4:0] n3581;
-  wire [5:0] n3582;
-  wire [30:0] n3583;
-  wire [31:0] n3594;
-  wire n3596;
-  wire [31:0] n3597;
-  wire n3599;
-  wire [31:0] n3601;
-  wire [31:0] n3603;
-  wire [31:0] n3605;
-  wire [31:0] n3607;
-  wire [30:0] n3609;
-  wire [31:0] n3618;
+  wire n3560;
+  wire n3561;
+  wire [2:0] n3562;
+  wire [30:0] n3563;
+  wire n3565;
+  wire n3566;
+  wire [31:0] n3567;
+  wire [31:0] n3569;
+  wire [31:0] n3570;
+  wire [5:0] n3571;
+  wire [5:0] n3572;
+  wire n3575;
+  wire [31:0] n3576;
+  wire [31:0] n3578;
+  wire [5:0] n3579;
+  wire n3581;
+  wire n3584;
+  wire [31:0] n3585;
+  wire [31:0] n3586;
+  wire [5:0] n3587;
+  wire [5:0] n3588;
+  wire n3590;
+  wire n3592;
+  wire n3594;
+  wire [2:0] n3595;
+  wire n3597;
+  localparam [7:0] n3599 = 8'b00000000;
+  wire n3602;
+  wire n3603;
+  localparam [7:0] n3605 = 8'b00000000;
+  wire n3608;
+  wire n3610;
+  wire n3611;
+  wire n3614;
+  wire n3617;
+  wire n3619;
   wire n3620;
-  wire [31:0] n3621;
-  wire n3623;
-  wire [31:0] n3625;
-  wire [31:0] n3627;
-  wire [31:0] n3629;
-  wire [31:0] n3631;
-  wire [31:0] n3633;
-  wire [30:0] n3634;
-  wire [31:0] n3637;
+  wire n3621;
+  wire n3622;
+  wire [7:0] n3624;
+  wire n3625;
+  wire n3626;
+  wire n3628;
+  wire [7:0] n3630;
+  wire [7:0] n3632;
+  wire n3634;
+  wire [2:0] n3635;
+  wire [31:0] n3636;
+  reg [31:0] n3637;
   wire [31:0] n3638;
-  wire [31:0] n3639;
-  wire [31:0] n3640;
-  wire n3642;
+  reg [31:0] n3639;
+  wire [5:0] n3640;
+  reg [5:0] n3641;
+  wire [5:0] n3642;
+  reg [5:0] n3643;
   wire n3644;
+  reg n3645;
   wire n3646;
-  wire n3648;
-  wire [5:0] n3649;
-  wire n3651;
-  wire n3654;
-  wire n3657;
-  wire [6:0] n3659;
-  wire [31:0] n3660;
-  reg [31:0] n3661;
-  wire [31:0] n3662;
-  reg [31:0] n3663;
-  wire [31:0] n3664;
-  reg [31:0] n3665;
-  wire [31:0] n3666;
-  reg [31:0] n3667;
-  wire [5:0] n3668;
-  reg [5:0] n3669;
-  wire [5:0] n3670;
-  reg [5:0] n3671;
+  reg n3647;
+  reg n3649;
+  reg [7:0] n3651;
+  reg [7:0] n3653;
+  reg n3655;
+  reg n3657;
+  reg [31:0] n3659;
+  wire n3662;
+  wire [2:0] n3663;
+  wire [1:0] n3665;
+  wire [2:0] n3667;
+  wire [30:0] n3670;
+  wire [31:0] n3671;
   wire [31:0] n3672;
-  reg [31:0] n3673;
+  wire [31:0] n3673;
   wire [31:0] n3674;
-  reg [31:0] n3675;
-  wire [31:0] n3676;
-  reg [31:0] n3677;
-  reg [5:0] n3678;
-  reg n3681;
-  reg [31:0] n3682;
-  reg [31:0] n3683;
-  wire n3685;
-  wire [5:0] n3686;
-  wire [31:0] n3687;
-  wire [2:0] n3688;
-  wire [30:0] n3689;
-  wire [4:0] n3691;
-  wire [2:0] n3692;
-  wire [30:0] n3693;
-  wire [31:0] n3704;
-  wire n3706;
-  wire [31:0] n3707;
-  wire n3709;
-  wire [31:0] n3711;
+  wire n3680;
+  wire n3682;
+  wire n3684;
+  wire n3687;
+  wire n3689;
+  wire n3691;
+  wire n3693;
+  wire [6:0] n3694;
+  reg [31:0] n3695;
+  wire [31:0] n3696;
+  wire n3698;
+  wire n3700;
+  wire n3702;
+  wire [31:0] n3703;
+  wire n3705;
+  wire [31:0] n3706;
+  wire n3708;
+  wire [31:0] n3709;
+  wire n3711;
+  wire [5:0] n3712;
   wire [31:0] n3713;
-  wire [31:0] n3715;
-  wire [31:0] n3717;
-  wire [30:0] n3719;
-  wire [31:0] n3728;
-  wire n3730;
-  wire [31:0] n3731;
-  wire n3733;
+  wire n3715;
+  wire [31:0] n3716;
+  wire n3718;
+  wire [31:0] n3719;
+  wire n3721;
+  wire [19:0] n3722;
+  wire [31:0] n3723;
+  wire [6:0] n3724;
+  reg [31:0] n3726;
+  wire n3728;
+  wire [31:0] n3729;
+  wire n3731;
+  wire [31:0] n3732;
+  wire n3734;
   wire [31:0] n3735;
-  wire [31:0] n3737;
-  wire [31:0] n3739;
-  wire [31:0] n3741;
-  wire [31:0] n3743;
-  wire [30:0] n3744;
-  wire [31:0] n3747;
-  wire [31:0] n3748;
-  wire [31:0] n3749;
-  wire [31:0] n3750;
-  wire n3752;
-  wire n3754;
-  wire n3756;
-  wire [4:0] n3758;
-  wire [2:0] n3759;
-  wire [30:0] n3760;
-  wire [31:0] n3771;
-  wire n3773;
+  wire n3736;
+  wire n3738;
+  wire [2:0] n3740;
+  wire n3741;
+  reg n3742;
+  reg [31:0] n3743;
+  wire [4:0] n3745;
+  wire [5:0] n3746;
+  wire n3751;
+  wire n3753;
+  wire n3755;
+  wire n3757;
+  wire [5:0] n3758;
+  wire n3760;
+  wire n3763;
+  wire n3766;
+  wire [19:0] n3767;
+  wire [6:0] n3769;
+  wire [31:0] n3770;
+  reg [31:0] n3771;
+  wire [31:0] n3772;
+  reg [31:0] n3773;
   wire [31:0] n3774;
-  wire n3776;
-  wire [31:0] n3778;
-  wire [31:0] n3780;
+  reg [31:0] n3775;
+  wire [31:0] n3776;
+  reg [31:0] n3777;
+  wire [5:0] n3778;
+  reg [5:0] n3779;
+  wire [5:0] n3780;
+  reg [5:0] n3781;
   wire [31:0] n3782;
-  wire [31:0] n3784;
-  wire [30:0] n3786;
-  wire [31:0] n3795;
-  wire n3797;
-  wire [31:0] n3798;
-  wire n3800;
-  wire [31:0] n3802;
+  reg [31:0] n3783;
+  wire [19:0] n3784;
+  reg [19:0] n3785;
+  wire [19:0] n3786;
+  reg [19:0] n3787;
+  reg [5:0] n3788;
+  reg n3791;
+  reg n3794;
+  reg [4:0] n3796;
+  reg [5:0] n3798;
+  reg [31:0] n3800;
+  wire n3802;
+  wire [5:0] n3803;
   wire [31:0] n3804;
-  wire [31:0] n3806;
-  wire [31:0] n3808;
-  wire [31:0] n3810;
-  wire [30:0] n3811;
-  wire [31:0] n3815;
-  wire [31:0] n3816;
-  wire [31:0] n3818;
-  wire [31:0] n3819;
-  wire n3821;
-  wire n3824;
-  wire [5:0] n3825;
+  wire [2:0] n3805;
+  wire [30:0] n3806;
+  wire [4:0] n3808;
+  wire [2:0] n3809;
+  wire [5:0] n3813;
+  wire n3815;
+  wire n3817;
+  wire n3819;
+  wire [4:0] n3821;
+  wire [2:0] n3822;
+  wire [5:0] n3826;
   wire n3828;
-  wire [1:0] n3829;
+  wire [19:0] n3829;
   wire n3832;
-  wire n3833;
-  wire [6:0] n3834;
-  wire [31:0] n3835;
-  reg [31:0] n3836;
-  wire [31:0] n3837;
-  reg [31:0] n3838;
-  wire [31:0] n3839;
-  reg [31:0] n3840;
-  wire [31:0] n3841;
-  reg [31:0] n3842;
-  wire n3843;
-  reg n3844;
-  wire [5:0] n3845;
-  reg [5:0] n3846;
-  wire [1:0] n3847;
-  reg [1:0] n3848;
-  reg n3849;
-  reg [31:0] n3850;
-  reg [31:0] n3851;
-  reg [31:0] n3853;
-  reg [31:0] n3855;
-  wire n3857;
-  wire [2:0] n3858;
-  wire [30:0] n3859;
-  wire n3861;
-  wire n3862;
-  wire [31:0] n3894;
-  wire [31:0] n3895;
-  wire [6:0] n3896;
-  wire [31:0] n3897;
-  reg [31:0] n3898;
-  wire [31:0] n3899;
-  reg [31:0] n3900;
-  wire [31:0] n3901;
-  reg [31:0] n3902;
-  wire [31:0] n3903;
-  reg [31:0] n3904;
-  wire [5:0] n3905;
-  reg [5:0] n3906;
-  wire [5:0] n3907;
-  reg [5:0] n3908;
-  wire [31:0] n3909;
-  reg [31:0] n3910;
+  wire [5:0] n3833;
+  wire n3836;
+  wire [1:0] n3837;
+  wire n3840;
+  wire n3841;
+  wire [6:0] n3842;
+  wire [31:0] n3843;
+  reg [31:0] n3844;
+  wire [31:0] n3845;
+  reg [31:0] n3846;
+  wire [19:0] n3847;
+  reg [19:0] n3848;
+  wire [19:0] n3849;
+  reg [19:0] n3850;
+  wire n3851;
+  reg n3852;
+  wire [5:0] n3853;
+  reg [5:0] n3854;
+  wire [1:0] n3855;
+  reg [1:0] n3856;
+  reg n3857;
+  reg n3861;
+  reg n3865;
+  reg [4:0] n3867;
+  reg [5:0] n3869;
+  reg [31:0] n3871;
+  wire n3873;
+  wire [2:0] n3874;
+  wire [30:0] n3875;
+  wire n3877;
+  wire n3878;
+  wire [31:0] n3910;
   wire [31:0] n3911;
-  reg [31:0] n3912;
+  wire [6:0] n3912;
   wire [31:0] n3913;
   reg [31:0] n3914;
-  wire n3915;
-  reg n3916;
-  wire n3917;
-  reg n3918;
-  reg [31:0] n3919;
-  wire [5:0] n3920;
-  reg [5:0] n3921;
-  wire [1:0] n3922;
-  reg [1:0] n3923;
-  reg n3924;
-  reg [5:0] n3925;
-  reg n3927;
-  reg n3930;
-  reg [31:0] n3938;
-  reg [31:0] n3939;
-  reg [31:0] n3941;
-  reg [31:0] n3943;
-  reg [7:0] n3945;
-  reg [7:0] n3947;
-  reg n3949;
-  reg n3951;
-  reg [31:0] n3953;
-  wire [31:0] n3959;
-  wire n3961;
-  wire [31:0] n3962;
-  wire [31:0] n3964;
-  wire [31:0] n3965;
-  wire [31:0] n3967;
-  wire [31:0] n3968;
-  wire n3969;
-  wire [5:0] n3973;
-  wire [5:0] n3974;
-  wire n3975;
-  wire [5:0] n3976;
-  wire [5:0] n3978;
-  wire [5:0] n3979;
-  wire [5:0] n3980;
-  wire [32:0] n3981;
-  wire [5:0] n3982;
-  wire [5:0] n3983;
-  wire [32:0] n3984;
-  wire [32:0] n3985;
-  wire n3986;
-  wire n3988;
-  wire [32:0] n3989;
-  wire [32:0] n3990;
-  wire n3991;
-  wire [5:0] n3993;
-  wire [5:0] n3994;
-  wire n3995;
-  wire [5:0] n3996;
-  wire [5:0] n3997;
-  wire [5:0] n3999;
-  wire [5:0] n4000;
-  wire [5:0] n4001;
-  wire [5:0] n4002;
-  wire [31:0] n4003;
-  wire [31:0] n4004;
-  wire n4005;
-  wire n4006;
-  wire [3:0] n4007;
-  wire [3:0] n4008;
-  wire n4009;
-  wire [287:0] n4010;
-  wire [242:0] n4011;
-  wire [242:0] n4012;
-  wire [242:0] n4013;
-  wire [3:0] n4014;
-  wire [3:0] n4015;
-  wire [40:0] n4016;
-  wire n4017;
-  wire [40:0] n4018;
-  wire [40:0] n4019;
-  wire n4020;
-  wire [31:0] n4036;
-  wire [31:0] n4038;
-  wire [31:0] n4040;
-  wire [31:0] n4042;
-  wire [7:0] n4044;
-  wire [7:0] n4046;
-  wire n4048;
-  wire n4050;
+  wire [31:0] n3915;
+  reg [31:0] n3916;
+  wire [31:0] n3917;
+  reg [31:0] n3918;
+  wire [31:0] n3919;
+  reg [31:0] n3920;
+  wire [5:0] n3921;
+  reg [5:0] n3922;
+  wire [5:0] n3923;
+  reg [5:0] n3924;
+  wire [31:0] n3925;
+  reg [31:0] n3926;
+  wire [19:0] n3927;
+  reg [19:0] n3928;
+  wire [19:0] n3929;
+  reg [19:0] n3930;
+  wire n3931;
+  reg n3932;
+  wire n3933;
+  reg n3934;
+  reg [31:0] n3935;
+  wire [5:0] n3936;
+  reg [5:0] n3937;
+  wire [1:0] n3938;
+  reg [1:0] n3939;
+  reg n3940;
+  reg [5:0] n3941;
+  reg n3943;
+  reg n3946;
+  reg [7:0] n3953;
+  reg [7:0] n3955;
+  reg n3957;
+  reg n3959;
+  reg [31:0] n3961;
+  reg n3968;
+  reg n3971;
+  reg [4:0] n3973;
+  reg [5:0] n3975;
+  reg [31:0] n3977;
+  wire [30:0] n3979;
+  wire [31:0] n3985;
+  wire n3987;
+  wire [31:0] n3988;
+  wire n3990;
+  wire [31:0] n3992;
+  wire [31:0] n3994;
+  wire [31:0] n3996;
+  wire [31:0] n3998;
+  wire [30:0] n4000;
+  wire [30:0] n4003;
+  wire [31:0] n4009;
+  wire n4011;
+  wire [31:0] n4012;
+  wire n4014;
+  wire [31:0] n4016;
+  wire [31:0] n4018;
+  wire [31:0] n4020;
+  wire [31:0] n4022;
+  wire [31:0] n4024;
+  wire [30:0] n4025;
+  wire [30:0] n4028;
+  wire [31:0] n4034;
+  wire n4036;
+  wire [31:0] n4037;
+  wire n4039;
+  wire [31:0] n4041;
+  wire [31:0] n4043;
+  wire [31:0] n4045;
+  wire [31:0] n4047;
+  wire [30:0] n4049;
+  wire [31:0] n4051;
   wire [31:0] n4052;
-  wire [287:0] n4058;
-  wire [287:0] n4059;
-  wire [287:0] n4060;
-  wire n4061;
-  wire [31:0] n4077;
-  wire [31:0] n4080;
-  wire [31:0] n4083;
+  wire [30:0] n4054;
+  wire [31:0] n4060;
+  wire n4062;
+  wire [31:0] n4063;
+  wire n4065;
+  wire [31:0] n4067;
+  wire [31:0] n4069;
+  wire [31:0] n4071;
+  wire [31:0] n4073;
+  wire [31:0] n4075;
+  wire [30:0] n4076;
+  wire [31:0] n4078;
+  wire [30:0] n4080;
   wire [31:0] n4086;
-  wire [7:0] n4089;
-  wire [7:0] n4092;
-  wire n4095;
-  wire n4098;
-  wire [31:0] n4101;
-  wire [31:0] n4108;
+  wire n4088;
+  wire [31:0] n4089;
+  wire n4091;
+  wire [31:0] n4093;
+  wire [31:0] n4095;
+  wire [31:0] n4097;
+  wire [31:0] n4099;
+  wire [30:0] n4101;
+  wire [31:0] n4103;
+  wire [31:0] n4104;
+  wire [31:0] n4105;
+  wire [31:0] n4107;
   wire [31:0] n4109;
   wire [31:0] n4110;
-  wire [2:0] n4111;
-  wire [2:0] n4113;
-  wire [95:0] n4114;
-  wire [95:0] n4115;
-  wire [95:0] n4116;
-  wire [2:0] n4117;
-  wire [2:0] n4118;
-  wire [31:0] n4120;
-  wire [2:0] n4121;
-  wire [127:0] n4122;
-  wire [582:0] n4123;
-  wire [2:0] n4124;
-  wire [30:0] n4125;
+  wire [31:0] n4111;
+  wire [31:0] n4113;
+  wire [31:0] n4115;
+  wire [19:0] n4116;
+  wire [30:0] n4117;
+  wire n4119;
+  wire [19:0] n4120;
+  wire [19:0] n4122;
+  wire [19:0] n4123;
+  wire [19:0] n4125;
+  wire [19:0] n4126;
   wire n4127;
-  wire n4128;
-  wire [582:0] n4129;
-  wire [2:0] n4130;
-  wire [1:0] n4132;
-  wire [1:0] n4134;
-  wire [127:0] n4136;
-  wire [582:0] n4138;
-  wire [2:0] n4139;
-  wire [2:0] n4141;
-  wire [127:0] n4142;
-  wire [127:0] n4143;
-  wire [2:0] n4144;
-  wire [2:0] n4145;
-  wire [30:0] n4146;
-  wire n4148;
+  wire [5:0] n4131;
+  wire [5:0] n4132;
+  wire n4133;
+  wire [5:0] n4134;
+  wire [5:0] n4136;
+  wire [5:0] n4137;
+  wire [5:0] n4138;
+  wire [20:0] n4139;
+  wire [5:0] n4140;
+  wire [5:0] n4141;
+  wire [20:0] n4142;
+  wire [20:0] n4143;
+  wire n4144;
+  wire n4146;
+  wire [20:0] n4147;
+  wire [20:0] n4148;
   wire n4149;
-  wire [31:0] n4150;
-  wire [31:0] n4151;
-  wire [31:0] n4152;
-  wire [2:0] n4153;
-  wire [2:0] n4155;
-  wire [95:0] n4156;
-  wire [95:0] n4157;
-  wire [95:0] n4158;
-  wire [2:0] n4159;
-  wire [31:0] n4160;
-  wire [582:0] n4161;
-  wire [2:0] n4162;
-  wire [1:0] n4164;
-  wire [1:0] n4166;
-  wire [127:0] n4168;
-  wire [582:0] n4170;
-  wire [2:0] n4171;
-  wire [2:0] n4173;
-  wire [127:0] n4174;
-  wire [127:0] n4175;
-  wire [2:0] n4176;
-  localparam [582:0] n4177 = 583'b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000;
-  wire [127:0] n4179;
-  wire [314:0] n4181;
-  wire [2:0] n4182;
-  wire [127:0] n4185;
-  wire [2:0] n4186;
-  wire [582:0] n4187;
-  wire [582:0] n4188;
-  wire [582:0] n4189;
-  wire n4200;
-  wire [582:0] n4202;
-  reg [582:0] n4205;
+  wire [5:0] n4151;
+  wire [5:0] n4152;
+  wire n4153;
+  wire [5:0] n4154;
+  wire [5:0] n4155;
+  wire [5:0] n4157;
+  wire [5:0] n4158;
+  wire [5:0] n4159;
+  wire [5:0] n4160;
+  wire [19:0] n4161;
+  wire [19:0] n4162;
+  wire n4163;
+  wire n4164;
+  wire [3:0] n4165;
+  wire [3:0] n4166;
+  wire n4167;
+  wire [263:0] n4168;
+  wire [218:0] n4169;
+  wire [218:0] n4170;
+  wire [218:0] n4171;
+  wire [3:0] n4172;
+  wire [3:0] n4173;
+  wire [40:0] n4174;
+  wire n4175;
+  wire [40:0] n4176;
+  wire [40:0] n4177;
+  wire n4178;
+  wire [31:0] n4194;
+  wire [31:0] n4196;
+  wire [31:0] n4198;
+  wire [31:0] n4200;
+  wire [7:0] n4202;
+  wire [7:0] n4204;
   wire n4206;
-  wire n4207;
   wire n4208;
-  wire n4209;
-  wire n4210;
-  wire n4211;
-  wire n4212;
-  wire n4213;
-  wire n4214;
-  wire n4215;
-  wire n4216;
-  wire n4217;
-  wire n4218;
-  wire n4219;
-  wire n4220;
-  wire n4221;
-  wire n4222;
-  wire n4223;
-  wire n4224;
-  wire n4225;
-  wire n4226;
-  wire [3:0] n4227;
-  wire [31:0] n4228;
-  wire [4:0] n4230;
-  wire [31:0] n4231;
-  wire [31:0] n4232;
-  wire [31:0] n4233;
-  wire [4:0] n4235;
-  wire [31:0] n4236;
-  wire [31:0] n4237;
-  wire [31:0] n4238;
-  wire [4:0] n4240;
-  wire [31:0] n4241;
-  wire [31:0] n4242;
-  wire n4243;
-  wire n4244;
-  wire n4245;
-  wire n4246;
-  wire n4247;
-  wire n4248;
-  wire n4249;
-  wire n4250;
-  wire n4251;
-  wire n4252;
-  wire n4253;
-  wire n4254;
-  wire n4255;
-  wire n4256;
-  wire n4257;
-  wire n4258;
-  wire n4259;
-  wire n4260;
-  wire n4261;
-  wire n4262;
-  wire n4263;
-  wire n4264;
-  wire n4265;
-  wire n4266;
-  wire n4267;
-  wire n4268;
+  wire [31:0] n4210;
+  wire [263:0] n4232;
+  wire [263:0] n4233;
+  wire [263:0] n4234;
+  wire n4235;
+  wire [31:0] n4251;
+  wire [31:0] n4254;
+  wire [31:0] n4257;
+  wire [31:0] n4260;
+  wire [7:0] n4263;
+  wire [7:0] n4266;
   wire n4269;
-  wire n4270;
-  wire n4271;
   wire n4272;
-  wire n4273;
-  wire n4274;
-  wire n4275;
-  wire n4276;
-  wire n4277;
-  wire n4278;
-  wire n4279;
-  wire n4280;
-  wire [7:0] n4281;
-  wire [31:0] n4282;
-  wire [4:0] n4284;
-  wire [31:0] n4285;
-  wire [31:0] n4286;
-  wire [31:0] n4287;
-  wire [4:0] n4289;
-  wire [31:0] n4290;
-  wire [31:0] n4291;
-  wire [31:0] n4292;
-  wire [4:0] n4294;
-  wire [31:0] n4295;
-  wire [31:0] n4296;
-  wire [31:0] n4297;
-  wire [4:0] n4299;
-  wire [31:0] n4300;
-  wire [31:0] n4301;
-  wire n4302;
-  wire n4303;
-  wire n4304;
-  wire n4305;
-  wire n4306;
-  wire n4307;
-  wire n4308;
-  wire n4309;
-  wire n4310;
-  wire n4311;
-  wire n4312;
-  wire n4313;
-  wire n4314;
-  wire n4315;
-  wire n4316;
-  wire n4317;
-  wire n4318;
+  wire [31:0] n4275;
+  wire [31:0] n4303;
+  wire [2:0] n4304;
+  wire [2:0] n4306;
+  wire [31:0] n4307;
+  wire [31:0] n4308;
+  wire [2:0] n4309;
+  wire [2:0] n4310;
+  wire [31:0] n4312;
+  wire [2:0] n4313;
+  wire [63:0] n4314;
+  wire [430:0] n4315;
+  wire [2:0] n4316;
+  wire [30:0] n4317;
   wire n4319;
   wire n4320;
-  wire n4321;
-  wire n4322;
-  wire n4323;
+  wire [430:0] n4321;
+  wire [2:0] n4322;
   wire n4324;
-  wire n4325;
   wire n4326;
-  wire n4327;
-  wire n4328;
-  wire n4329;
-  wire n4330;
-  wire n4331;
-  wire n4332;
-  wire n4333;
-  wire n4334;
-  wire n4335;
-  wire [7:0] n4336;
-  wire n4337;
-  wire n4338;
-  wire n4339;
+  wire [63:0] n4328;
+  wire [430:0] n4330;
+  wire [2:0] n4331;
+  wire [2:0] n4333;
+  wire [63:0] n4334;
+  wire [63:0] n4335;
+  wire [2:0] n4336;
+  wire [2:0] n4337;
+  wire [30:0] n4338;
   wire n4340;
   wire n4341;
-  wire n4342;
-  wire n4343;
-  wire n4344;
-  wire n4345;
-  wire n4346;
-  wire n4347;
-  wire n4348;
-  wire n4349;
-  wire n4350;
-  wire n4351;
-  wire n4352;
+  wire [31:0] n4342;
+  wire [2:0] n4343;
+  wire [2:0] n4345;
+  wire [31:0] n4346;
+  wire [31:0] n4347;
+  wire [2:0] n4348;
+  wire [31:0] n4349;
+  wire [430:0] n4350;
+  wire [2:0] n4351;
   wire n4353;
-  wire n4354;
   wire n4355;
-  wire n4356;
-  wire n4357;
-  wire n4358;
-  wire n4359;
-  wire n4360;
-  wire n4361;
-  wire n4362;
-  wire n4363;
-  wire n4364;
-  wire n4365;
-  wire n4366;
-  wire n4367;
-  wire n4368;
-  wire n4369;
-  wire n4370;
-  wire [7:0] n4371;
-  wire n4372;
-  wire [31:0] n4373;
-  wire [4:0] n4375;
-  wire [31:0] n4376;
-  wire [31:0] n4377;
-  wire [31:0] n4378;
-  wire [4:0] n4380;
-  wire [31:0] n4381;
-  wire [31:0] n4382;
-  wire [31:0] n4383;
-  wire [4:0] n4385;
-  wire [31:0] n4386;
-  wire [31:0] n4387;
-  wire [31:0] n4388;
-  wire [4:0] n4390;
-  wire [31:0] n4391;
-  wire [31:0] n4392;
-  wire [31:0] n4393;
-  wire [4:0] n4395;
-  wire [31:0] n4396;
-  wire [31:0] n4397;
-  wire [31:0] n4398;
-  wire [4:0] n4400;
-  wire [31:0] n4401;
-  wire [31:0] n4402;
-  wire [31:0] n4403;
-  wire [4:0] n4405;
-  wire [31:0] n4406;
-  wire [31:0] n4407;
+  wire [63:0] n4357;
+  wire [430:0] n4359;
+  wire [2:0] n4360;
+  wire [2:0] n4362;
+  wire [63:0] n4363;
+  wire [63:0] n4364;
+  wire [2:0] n4365;
+  localparam [430:0] n4366 = 431'b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000;
+  wire [63:0] n4368;
+  wire [290:0] n4370;
+  wire [2:0] n4371;
+  wire [63:0] n4374;
+  wire [2:0] n4375;
+  wire [430:0] n4376;
+  wire [430:0] n4377;
+  wire [430:0] n4378;
+  wire n4389;
+  wire [430:0] n4391;
+  reg [430:0] n4394;
+  wire n4395;
+  wire n4396;
+  wire n4397;
+  wire n4398;
+  wire n4399;
+  wire n4400;
+  wire n4401;
+  wire n4402;
+  wire n4403;
+  wire n4404;
+  wire n4405;
+  wire n4406;
+  wire n4407;
   wire n4408;
   wire n4409;
   wire n4410;
@@ -1091,39 +982,170 @@ module engine_Brtl
   wire n4413;
   wire n4414;
   wire n4415;
-  wire [31:0] n4416;
+  wire [3:0] n4416;
   wire [31:0] n4417;
-  wire [31:0] n4418;
-  wire [31:0] n4419;
+  wire [4:0] n4419;
   wire [31:0] n4420;
   wire [31:0] n4421;
   wire [31:0] n4422;
-  wire [31:0] n4423;
-  wire [127:0] n4424;
-  wire n4425;
-  wire n4426;
-  wire n4427;
-  wire n4428;
-  wire n4429;
-  wire n4430;
-  wire n4431;
+  wire [4:0] n4424;
+  wire [31:0] n4425;
+  wire [31:0] n4426;
+  wire [31:0] n4427;
+  wire [4:0] n4429;
+  wire [31:0] n4430;
+  wire [31:0] n4431;
   wire n4432;
-  wire [31:0] n4433;
-  wire [31:0] n4434;
-  wire [31:0] n4435;
-  wire [31:0] n4436;
-  wire [31:0] n4437;
-  wire [31:0] n4438;
-  wire [31:0] n4439;
-  wire [31:0] n4440;
-  wire [127:0] n4441;
+  wire n4433;
+  wire n4434;
+  wire n4435;
+  wire n4436;
+  wire n4437;
+  wire n4438;
+  wire n4439;
+  wire n4440;
+  wire n4441;
+  wire n4442;
+  wire n4443;
+  wire n4444;
+  wire n4445;
+  wire n4446;
+  wire n4447;
+  wire n4448;
+  wire n4449;
+  wire n4450;
+  wire n4451;
+  wire n4452;
+  wire n4453;
+  wire n4454;
+  wire n4455;
+  wire n4456;
+  wire n4457;
+  wire n4458;
+  wire n4459;
+  wire n4460;
+  wire n4461;
+  wire n4462;
+  wire n4463;
+  wire n4464;
+  wire n4465;
+  wire n4466;
+  wire n4467;
+  wire n4468;
+  wire n4469;
+  wire [7:0] n4470;
+  wire n4471;
+  wire n4472;
+  wire n4473;
+  wire n4474;
+  wire n4475;
+  wire n4476;
+  wire n4477;
+  wire n4478;
+  wire n4479;
+  wire n4480;
+  wire n4481;
+  wire n4482;
+  wire n4483;
+  wire n4484;
+  wire n4485;
+  wire n4486;
+  wire n4487;
+  wire n4488;
+  wire n4489;
+  wire n4490;
+  wire n4491;
+  wire n4492;
+  wire n4493;
+  wire n4494;
+  wire n4495;
+  wire n4496;
+  wire n4497;
+  wire n4498;
+  wire n4499;
+  wire n4500;
+  wire n4501;
+  wire n4502;
+  wire n4503;
+  wire n4504;
+  wire [7:0] n4505;
+  wire n4506;
+  wire n4507;
+  wire n4508;
+  wire n4509;
+  wire n4510;
+  wire n4511;
+  wire n4512;
+  wire n4513;
+  wire n4514;
+  wire n4515;
+  wire n4516;
+  wire n4517;
+  wire n4518;
+  wire n4519;
+  wire n4520;
+  wire n4521;
+  wire n4522;
+  wire n4523;
+  wire n4524;
+  wire n4525;
+  wire n4526;
+  wire n4527;
+  wire n4528;
+  wire n4529;
+  wire n4530;
+  wire n4531;
+  wire n4532;
+  wire n4533;
+  wire n4534;
+  wire n4535;
+  wire n4536;
+  wire n4537;
+  wire n4538;
+  wire n4539;
+  wire [7:0] n4540;
+  wire n4541;
+  wire [31:0] n4542;
+  wire [4:0] n4544;
+  wire [31:0] n4545;
+  wire [31:0] n4546;
+  wire [31:0] n4547;
+  wire [4:0] n4549;
+  wire [31:0] n4550;
+  wire [31:0] n4551;
+  wire [31:0] n4552;
+  wire [4:0] n4554;
+  wire [31:0] n4555;
+  wire [31:0] n4556;
+  wire [31:0] n4557;
+  wire [4:0] n4559;
+  wire [31:0] n4560;
+  wire [31:0] n4561;
+  wire [31:0] n4562;
+  wire [4:0] n4564;
+  wire [31:0] n4565;
+  wire [31:0] n4566;
+  wire n4567;
+  wire n4568;
+  wire [31:0] n4569;
+  wire [31:0] n4570;
+  wire [31:0] n4571;
+  wire [31:0] n4572;
+  wire [63:0] n4573;
+  wire n4574;
+  wire n4575;
+  wire [31:0] n4576;
+  wire [31:0] n4577;
+  wire [31:0] n4578;
+  wire [31:0] n4579;
+  wire [63:0] n4580;
   assign pc_out = n2683; //(module output)
-  assign out_mask = n4077; //(module output)
-  assign out_val = n4080; //(module output)
-  assign dir_mask = n4083; //(module output)
-  assign dir_val = n4086; //(module output)
-  assign irq_set = n4089; //(module output)
-  assign irq_clr = n4092; //(module output)
+  assign out_mask = n4251; //(module output)
+  assign out_val = n4254; //(module output)
+  assign dir_mask = n4257; //(module output)
+  assign dir_val = n4260; //(module output)
+  assign irq_set = n4263; //(module output)
+  assign irq_clr = n4266; //(module output)
   assign tx_level = n2686; //(module output)
   assign rx_data = n2688; //(module output)
   assign rx_level = n2687; //(module output)
@@ -1131,2951 +1153,3045 @@ module engine_Brtl
   assign f_dbg = n2685; //(module output)
   /*# engine.vhdl:11:8 */
   assign n2670 = {\cfg[nco_inc] , \cfg[pull_thresh] , \cfg[push_thresh] , \cfg[wrap_bottom] , \cfg[wrap_top] , \cfg[pair] , \cfg[out_right] , \cfg[in_right] , \cfg[side_opt] , \cfg[side_n] , \cfg[set_count] , \cfg[out_count] , \cfg[jmp_pin] , \cfg[side_base] , \cfg[set_base] , \cfg[out_base] , \cfg[in_base] };
-  /*# engine.vhdl:72:12 */
-  assign r = n4205; // (signal)
-  /*# engine.vhdl:72:15 */
-  assign rin = n4189; // (signal)
-  /*# engine.vhdl:89:17 */
+  /*# engine.vhdl:73:12 */
+  assign r = n4394; // (signal)
+  /*# engine.vhdl:73:15 */
+  assign rin = n4378; // (signal)
+  /*# engine.vhdl:99:17 */
   assign n2683 = r[5:0]; // extract
-  /*# engine.vhdl:90:17 */
+  /*# engine.vhdl:100:17 */
   assign n2684 = r[5:0]; // extract
-  /*# engine.vhdl:91:17 */
-  assign n2685 = r[242]; // extract
-  /*# engine.vhdl:92:19 */
-  assign n2686 = r[579:577]; // extract
-  /*# engine.vhdl:93:19 */
-  assign n2687 = r[582:580]; // extract
-  /*# engine.vhdl:94:21 */
-  assign n2688 = r[576:545]; // extract
-  /*# engine.vhdl:166:21 */
-  assign n2728 = r[320]; // extract
-  /*# engine.vhdl:167:21 */
-  assign n2729 = r[319:288]; // extract
-  /*# engine.vhdl:168:31 */
-  assign n2730 = r[320]; // extract
-  /*# engine.vhdl:168:40 */
-  assign n2731 = ~n2730;
-  /*# engine.vhdl:168:25 */
-  assign n2732 = n2731 & enable;
-  /*# engine.vhdl:168:52 */
-  assign n2733 = r[285:280]; // extract
-  /*# engine.vhdl:168:58 */
-  assign n2734 = {25'b0, n2733};  // uext
-  /*# engine.vhdl:168:58 */
-  assign n2736 = $unsigned(n2734) < $unsigned(31'b0000000000000000000000000100000);
-  /*# engine.vhdl:168:46 */
-  assign n2737 = n2736 & n2732;
-  /*# engine.vhdl:169:36 */
-  assign n2738 = r[284:280]; // extract
-  /*# engine.vhdl:170:23 */
-  assign n2744 = n4206 != n4207;
-  /*# engine.vhdl:171:41 */
-  assign n2747 = r[286]; // extract
-  /*# engine.vhdl:171:31 */
-  assign n2748 = n2747 & n4208;
-  /*# engine.vhdl:171:63 */
-  assign n2751 = ~n4209;
-  /*# engine.vhdl:171:79 */
-  assign n2752 = r[287]; // extract
-  /*# engine.vhdl:171:69 */
-  assign n2753 = n2752 & n2751;
-  /*# engine.vhdl:171:52 */
-  assign n2754 = n2748 | n2753;
-  /*# engine.vhdl:170:34 */
-  assign n2755 = n2754 & n2744;
-  /*# engine.vhdl:173:32 */
-  assign n2757 = tb24 - 32'b00000000000000000000000100000000;
-  /*# engine.vhdl:168:9 */
-  assign n2759 = n2762 ? 1'b1 : n2728;
-  /*# engine.vhdl:168:9 */
-  assign n2760 = n2763 ? n2757 : n2729;
-  /*# engine.vhdl:168:9 */
-  assign n2762 = n2755 & n2737;
-  /*# engine.vhdl:168:9 */
-  assign n2763 = n2755 & n2737;
-  /*# engine.vhdl:182:16 */
-  assign n2767 = n2670[95:64]; // extract
-  /*# engine.vhdl:182:24 */
-  assign n2769 = n2767 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:182:29 */
-  assign n2770 = enable & n2769;
+  /*# engine.vhdl:101:17 */
+  assign n2685 = r[218]; // extract
+  /*# engine.vhdl:102:19 */
+  assign n2686 = r[427:425]; // extract
+  /*# engine.vhdl:103:19 */
+  assign n2687 = r[430:428]; // extract
+  /*# engine.vhdl:104:21 */
+  assign n2688 = r[424:393]; // extract
+  /*# engine.vhdl:178:21 */
+  assign n2739 = r[296]; // extract
+  /*# engine.vhdl:179:21 */
+  assign n2740 = r[295:264]; // extract
+  /*# engine.vhdl:180:31 */
+  assign n2741 = r[296]; // extract
+  /*# engine.vhdl:180:40 */
+  assign n2742 = ~n2741;
+  /*# engine.vhdl:180:25 */
+  assign n2743 = n2742 & enable;
+  /*# engine.vhdl:180:52 */
+  assign n2744 = r[261:256]; // extract
+  /*# engine.vhdl:180:58 */
+  assign n2745 = {25'b0, n2744};  // uext
+  /*# engine.vhdl:180:58 */
+  assign n2747 = $unsigned(n2745) < $unsigned(31'b0000000000000000000000000100000);
+  /*# engine.vhdl:180:46 */
+  assign n2748 = n2747 & n2743;
+  /*# engine.vhdl:181:36 */
+  assign n2749 = r[260:256]; // extract
+  /*# engine.vhdl:182:23 */
+  assign n2755 = n4395 != n4396;
+  /*# engine.vhdl:183:41 */
+  assign n2758 = r[262]; // extract
   /*# engine.vhdl:183:31 */
-  assign n2771 = r[279:248]; // extract
-  /*# engine.vhdl:183:27 */
-  assign n2773 = {1'b0, n2771};
-  /*# engine.vhdl:183:49 */
-  assign n2774 = n2670[95:64]; // extract
-  /*# engine.vhdl:183:43 */
-  assign n2776 = {1'b0, n2774};
-  /*# engine.vhdl:183:36 */
-  assign n2777 = n2773 + n2776;
-  /*# engine.vhdl:184:27 */
-  assign n2778 = n2777[32]; // extract
-  /*# engine.vhdl:185:27 */
-  assign n2779 = n2777[31:0]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n2780 = r[279:248]; // extract
-  /*# engine.vhdl:182:9 */
-  assign n2781 = n2770 ? n2779 : n2780;
-  /*# engine.vhdl:97:18 */
-  assign n2782 = r[287:280]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n2783 = r[247:0]; // extract
-  /*# engine.vhdl:182:9 */
-  assign n2785 = n2770 ? n2778 : 1'b0;
-  /*# engine.vhdl:188:41 */
-  assign n2788 = instr[15:13]; // extract
-  /*# engine.vhdl:189:30 */
-  assign n2790 = instr[12:9]; // extract
-  /*# engine.vhdl:193:18 */
-  assign n2792 = r[246:243]; // extract
-  /*# engine.vhdl:193:24 */
-  assign n2793 = {27'b0, n2792};  // uext
-  /*# engine.vhdl:193:24 */
-  assign n2795 = n2793 != 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:194:30 */
-  assign n2796 = r[246:243]; // extract
-  /*# engine.vhdl:194:36 */
-  assign n2798 = n2796 - 4'b0001;
-  /*# engine.vhdl:197:43 */
-  assign n2799 = n2670[35:34]; // extract
-  /*# engine.vhdl:197:17 */
-  assign n2801 = {1'b0, n2799};  // uext
-  /*# engine.vhdl:198:24 */
-  assign n2802 = n2670[36]; // extract
-  /*# engine.vhdl:199:40 */
-  assign n2803 = {29'b0, n2801};  // uext
-  /*# engine.vhdl:199:40 */
-  assign n2805 = n2803 + 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:199:21 */
-  assign n2806 = n2805[2:0];  // trunc
-  /*# engine.vhdl:198:17 */
-  assign n2807 = n2802 ? n2806 : n2801;
-  /*# engine.vhdl:201:66 */
-  assign n2808 = {28'b0, n2807};  // uext
-  /*# engine.vhdl:201:34 */
-  assign n2810 = 4'b1111 >> n2808;
+  assign n2759 = n2758 & n4397;
+  /*# engine.vhdl:183:63 */
+  assign n2762 = ~n4398;
+  /*# engine.vhdl:183:79 */
+  assign n2763 = r[263]; // extract
+  /*# engine.vhdl:183:69 */
+  assign n2764 = n2763 & n2762;
+  /*# engine.vhdl:183:52 */
+  assign n2765 = n2759 | n2764;
+  /*# engine.vhdl:182:34 */
+  assign n2766 = n2765 & n2755;
+  /*# engine.vhdl:185:32 */
+  assign n2768 = tb24 - 32'b00000000000000000000000100000000;
+  /*# engine.vhdl:180:9 */
+  assign n2770 = n2773 ? 1'b1 : n2739;
+  /*# engine.vhdl:180:9 */
+  assign n2771 = n2774 ? n2768 : n2740;
+  /*# engine.vhdl:180:9 */
+  assign n2773 = n2766 & n2748;
+  /*# engine.vhdl:180:9 */
+  assign n2774 = n2766 & n2748;
+  /*# engine.vhdl:194:16 */
+  assign n2778 = n2670[95:64]; // extract
+  /*# engine.vhdl:194:24 */
+  assign n2780 = n2778 != 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:194:29 */
+  assign n2781 = enable & n2780;
+  /*# engine.vhdl:195:31 */
+  assign n2782 = r[255:224]; // extract
+  /*# engine.vhdl:195:27 */
+  assign n2784 = {1'b0, n2782};
+  /*# engine.vhdl:195:49 */
+  assign n2785 = n2670[95:64]; // extract
+  /*# engine.vhdl:195:43 */
+  assign n2787 = {1'b0, n2785};
+  /*# engine.vhdl:195:36 */
+  assign n2788 = n2784 + n2787;
+  /*# engine.vhdl:196:27 */
+  assign n2789 = n2788[32]; // extract
+  /*# engine.vhdl:197:27 */
+  assign n2790 = n2788[31:0]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n2791 = r[255:224]; // extract
+  /*# engine.vhdl:194:9 */
+  assign n2792 = n2781 ? n2790 : n2791;
+  /*# engine.vhdl:107:18 */
+  assign n2793 = r[263:256]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n2794 = r[223:0]; // extract
+  /*# engine.vhdl:194:9 */
+  assign n2796 = n2781 ? n2789 : 1'b0;
+  /*# engine.vhdl:200:41 */
+  assign n2799 = instr[15:13]; // extract
   /*# engine.vhdl:201:30 */
-  assign n2811 = n2790 & n2810;
-  /*# engine.vhdl:202:45 */
-  assign n2812 = {29'b0, n2807};  // uext
-  /*# engine.vhdl:202:45 */
-  assign n2814 = 32'b00000000000000000000000000000100 - n2812;
-  /*# engine.vhdl:202:43 */
-  assign n2815 = n2814[30:0];  // trunc
-  /*# engine.vhdl:202:28 */
-  assign n2816 = n2790 >> n2815;
-  /*# engine.vhdl:203:36 */
-  assign n2817 = {29'b0, n2807};  // uext
-  /*# engine.vhdl:203:36 */
-  assign n2819 = n2817 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:204:24 */
-  assign n2820 = n2670[36]; // extract
-  /*# engine.vhdl:204:51 */
-  assign n2821 = {29'b0, n2807};  // uext
-  /*# engine.vhdl:204:51 */
-  assign n2823 = n2821 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:204:39 */
-  assign n2824 = n2823 & n2820;
-  /*# engine.vhdl:205:54 */
-  assign n2825 = n2670[35:34]; // extract
-  /*# engine.vhdl:206:43 */
-  assign n2829 = n2670[35:34]; // extract
-  /*# engine.vhdl:204:17 */
-  assign n2834 = n2824 ? n4210 : n2819;
-  /*# engine.vhdl:204:17 */
-  assign n2835 = n2824 ? n4227 : n2816;
-  /*# engine.vhdl:208:36 */
+  assign n2801 = instr[12:9]; // extract
+  /*# engine.vhdl:205:18 */
+  assign n2803 = r[222:219]; // extract
+  /*# engine.vhdl:205:24 */
+  assign n2804 = {27'b0, n2803};  // uext
+  /*# engine.vhdl:205:24 */
+  assign n2806 = n2804 != 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:206:30 */
+  assign n2807 = r[222:219]; // extract
+  /*# engine.vhdl:206:36 */
+  assign n2809 = n2807 - 4'b0001;
+  /*# engine.vhdl:209:43 */
+  assign n2810 = n2670[35:34]; // extract
+  /*# engine.vhdl:209:17 */
+  assign n2812 = {1'b0, n2810};  // uext
+  /*# engine.vhdl:210:24 */
+  assign n2813 = n2670[36]; // extract
+  /*# engine.vhdl:211:40 */
+  assign n2814 = {29'b0, n2812};  // uext
+  /*# engine.vhdl:211:40 */
+  assign n2816 = n2814 + 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:211:21 */
+  assign n2817 = n2816[2:0];  // trunc
+  /*# engine.vhdl:210:17 */
+  assign n2818 = n2813 ? n2817 : n2812;
+  /*# engine.vhdl:213:66 */
+  assign n2819 = {28'b0, n2818};  // uext
+  /*# engine.vhdl:213:34 */
+  assign n2821 = 4'b1111 >> n2819;
+  /*# engine.vhdl:213:30 */
+  assign n2822 = n2801 & n2821;
+  /*# engine.vhdl:214:45 */
+  assign n2823 = {29'b0, n2818};  // uext
+  /*# engine.vhdl:214:45 */
+  assign n2825 = 32'b00000000000000000000000000000100 - n2823;
+  /*# engine.vhdl:214:43 */
+  assign n2826 = n2825[30:0];  // trunc
+  /*# engine.vhdl:214:28 */
+  assign n2827 = n2801 >> n2826;
+  /*# engine.vhdl:215:36 */
+  assign n2828 = {29'b0, n2818};  // uext
+  /*# engine.vhdl:215:36 */
+  assign n2830 = n2828 != 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:216:24 */
+  assign n2831 = n2670[36]; // extract
+  /*# engine.vhdl:216:51 */
+  assign n2832 = {29'b0, n2818};  // uext
+  /*# engine.vhdl:216:51 */
+  assign n2834 = n2832 != 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:216:39 */
+  assign n2835 = n2834 & n2831;
+  /*# engine.vhdl:217:54 */
   assign n2836 = n2670[35:34]; // extract
-  /*# engine.vhdl:208:43 */
-  assign n2837 = {29'b0, n2836};  // uext
-  /*# engine.vhdl:208:43 */
-  assign n2839 = n2837 != 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:208:28 */
-  assign n2840 = n2839 & n2834;
-  /*# engine.vhdl:209:36 */
-  assign n2842 = n2670[19:15]; // extract
-  /*# engine.vhdl:209:62 */
-  assign n2843 = n2670[35:34]; // extract
-  /*# engine.vhdl:209:47 */
-  assign n2844 = {29'b0, n2843};  // uext
-  /*# engine.vhdl:209:71 */
-  assign n2845 = {28'b0, n2835};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n2856 = {1'b0, n2844};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n2858 = $signed(n2856) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n2859 = {1'b0, n2844};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n2861 = $signed(n2859) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n2863 = 32'b00000000000000000000000000000001 << n2844;
-  /*# engine.vhdl:81:56 */
-  assign n2865 = n2863 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n2867 = n2861 ? n2865 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n2869 = n2858 ? 32'b11111111111111111111111111111111 : n2867;
-  /*# engine.vhdl:84:35 */
-  assign n2871 = {26'b0, n2842};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n2880 = {1'b0, n2844};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n2882 = $signed(n2880) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n2883 = {1'b0, n2844};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n2885 = $signed(n2883) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n2887 = 32'b00000000000000000000000000000001 << n2844;
-  /*# engine.vhdl:81:56 */
-  assign n2889 = n2887 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n2891 = n2885 ? n2889 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n2893 = n2882 ? 32'b11111111111111111111111111111111 : n2891;
-  /*# engine.vhdl:86:30 */
-  assign n2895 = n2845 & n2893;
-  /*# engine.vhdl:86:37 */
-  assign n2896 = {26'b0, n2842};  // uext
-  /*# engine.vhdl:139:26 */
-  assign n2900 = 32'b00000000000000000000000000000000 | n4232;
-  /*# engine.vhdl:140:31 */
-  assign n2901 = ~n4232;
-  /*# engine.vhdl:140:27 */
-  assign n2903 = 32'b00000000000000000000000000000000 & n2901;
-  /*# engine.vhdl:140:39 */
-  assign n2904 = n2903 | n4237;
-  /*# engine.vhdl:208:17 */
-  assign n2906 = n2840 ? n2900 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:208:17 */
-  assign n2908 = n2840 ? n2904 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:212:59 */
-  assign n2909 = n2670[4:0]; // extract
-  /*# engine.vhdl:212:44 */
-  assign n2910 = {26'b0, n2909};  // uext
-  /*# engine.vhdl:215:28 */
-  assign n2912 = r[5:0]; // extract
-  /*# engine.vhdl:219:35 */
-  assign n2913 = instr[5:0]; // extract
-  /*# engine.vhdl:220:44 */
-  assign n2914 = instr[8:6]; // extract
-  /*# engine.vhdl:220:30 */
-  assign n2915 = {28'b0, n2914};  // uext
-  /*# engine.vhdl:221:29 */
+  /*# engine.vhdl:218:43 */
+  assign n2840 = n2670[35:34]; // extract
+  /*# engine.vhdl:216:17 */
+  assign n2845 = n2835 ? n4399 : n2830;
+  /*# engine.vhdl:216:17 */
+  assign n2846 = n2835 ? n4416 : n2827;
+  /*# engine.vhdl:220:36 */
+  assign n2847 = n2670[35:34]; // extract
+  /*# engine.vhdl:220:43 */
+  assign n2848 = {29'b0, n2847};  // uext
+  /*# engine.vhdl:220:43 */
+  assign n2850 = n2848 != 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:220:28 */
+  assign n2851 = n2850 & n2845;
+  /*# engine.vhdl:221:37 */
+  assign n2853 = n2670[19:15]; // extract
+  /*# engine.vhdl:221:63 */
+  assign n2854 = n2670[35:34]; // extract
+  /*# engine.vhdl:221:48 */
+  assign n2855 = {29'b0, n2854};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n2862 = {1'b0, n2855};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n2864 = $signed(n2862) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n2865 = {1'b0, n2855};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n2867 = $signed(n2865) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n2869 = 32'b00000000000000000000000000000001 << n2855;
+  /*# engine.vhdl:91:56 */
+  assign n2871 = n2869 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n2873 = n2867 ? n2871 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n2875 = n2864 ? 32'b11111111111111111111111111111111 : n2873;
+  /*# engine.vhdl:94:35 */
+  assign n2877 = {26'b0, n2853};  // uext
+  /*# engine.vhdl:222:37 */
+  assign n2880 = n2670[19:15]; // extract
+  /*# engine.vhdl:222:63 */
+  assign n2881 = n2670[35:34]; // extract
+  /*# engine.vhdl:222:48 */
+  assign n2882 = {29'b0, n2881};  // uext
+  /*# engine.vhdl:222:72 */
+  assign n2883 = {28'b0, n2846};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n2889 = {1'b0, n2882};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n2891 = $signed(n2889) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n2892 = {1'b0, n2882};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n2894 = $signed(n2892) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n2896 = 32'b00000000000000000000000000000001 << n2882;
+  /*# engine.vhdl:91:56 */
+  assign n2898 = n2896 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n2900 = n2894 ? n2898 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n2902 = n2891 ? 32'b11111111111111111111111111111111 : n2900;
+  /*# engine.vhdl:96:30 */
+  assign n2904 = n2883 & n2902;
+  /*# engine.vhdl:96:37 */
+  assign n2905 = {26'b0, n2880};  // uext
+  /*# engine.vhdl:220:17 */
+  assign n2908 = n2851 ? n4421 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:220:17 */
+  assign n2910 = n2851 ? n4426 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:225:59 */
+  assign n2911 = n2670[4:0]; // extract
+  /*# engine.vhdl:225:44 */
+  assign n2912 = {26'b0, n2911};  // uext
+  /*# engine.vhdl:230:38 */
+  assign n2914 = instr[4:0]; // extract
+  /*# engine.vhdl:230:51 */
+  assign n2915 = {26'b0, n2914};  // uext
+  /*# engine.vhdl:230:51 */
   assign n2917 = n2915 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:222:49 */
-  assign n2918 = r[37:6]; // extract
-  /*# engine.vhdl:222:51 */
-  assign n2920 = n2918 == 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:222:29 */
-  assign n2922 = n2915 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:223:49 */
-  assign n2923 = r[37:6]; // extract
-  /*# engine.vhdl:223:51 */
-  assign n2925 = n2923 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:223:66 */
-  assign n2926 = r[37:6]; // extract
-  /*# engine.vhdl:223:68 */
-  assign n2928 = n2926 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:223:29 */
-  assign n2930 = n2915 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:224:49 */
-  assign n2931 = r[69:38]; // extract
-  /*# engine.vhdl:224:51 */
-  assign n2933 = n2931 == 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:224:29 */
-  assign n2935 = n2915 == 31'b0000000000000000000000000000011;
-  /*# engine.vhdl:225:49 */
-  assign n2936 = r[69:38]; // extract
-  /*# engine.vhdl:225:51 */
-  assign n2938 = n2936 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:225:66 */
-  assign n2939 = r[69:38]; // extract
-  /*# engine.vhdl:225:68 */
-  assign n2941 = n2939 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:225:29 */
-  assign n2943 = n2915 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:226:49 */
-  assign n2944 = r[37:6]; // extract
-  /*# engine.vhdl:226:56 */
-  assign n2945 = r[69:38]; // extract
-  /*# engine.vhdl:226:51 */
-  assign n2946 = n2944 != n2945;
-  /*# engine.vhdl:226:29 */
-  assign n2948 = n2915 == 31'b0000000000000000000000000000101;
-  /*# engine.vhdl:227:66 */
-  assign n2949 = n2670[24:20]; // extract
-  /*# engine.vhdl:227:29 */
-  assign n2954 = n2915 == 31'b0000000000000000000000000000110;
-  /*# engine.vhdl:228:54 */
-  assign n2955 = r[242]; // extract
-  /*# engine.vhdl:220:25 */
-  assign n2957 = {n2954, n2948, n2943, n2935, n2930, n2922, n2917};
-  /*# engine.vhdl:97:18 */
-  assign n2958 = r[37:6]; // extract
-  /*# engine.vhdl:220:25 */
+  /*# engine.vhdl:230:30 */
+  assign n2919 = n2917 ? 6'b100000 : n2922;
+  /*# engine.vhdl:230:74 */
+  assign n2920 = instr[4:0]; // extract
+  /*# engine.vhdl:230:55 */
+  assign n2922 = {1'b0, n2920};  // uext
+  /*# engine.vhdl:231:52 */
+  assign n2923 = {26'b0, n2919};  // uext
+  /*# engine.vhdl:231:52 */
+  assign n2925 = n2923 == 32'b00000000000000000000000000100000;
+  /*# engine.vhdl:231:43 */
+  assign n2927 = n2925 ? 32'b11111111111111111111111111111111 : n2932;
+  /*# engine.vhdl:231:93 */
+  assign n2928 = {25'b0, n2919};  // uext
+  /*# engine.vhdl:231:62 */
+  assign n2930 = 32'b00000000000000000000000000000001 << n2928;
+  /*# engine.vhdl:231:98 */
+  assign n2932 = n2930 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:232:49 */
+  assign n2934 = instr[8:6]; // extract
+  /*# engine.vhdl:232:35 */
+  assign n2935 = {28'b0, n2934};  // uext
+  /*# engine.vhdl:232:71 */
+  assign n2936 = r[37:6]; // extract
+  /*# engine.vhdl:232:76 */
+  assign n2937 = r[69:38]; // extract
+  /*# engine.vhdl:232:87 */
+  assign n2938 = r[101:70]; // extract
+  /*# engine.vhdl:232:94 */
+  assign n2939 = r[133:102]; // extract
+  /*# engine.vhdl:157:17 */
+  assign n2945 = n2935 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:158:17 */
+  assign n2947 = n2935 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:159:17 */
+  assign n2949 = n2935 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:160:17 */
+  assign n2952 = n2935 == 31'b0000000000000000000000000000011;
+  /*# engine.vhdl:161:17 */
+  assign n2954 = n2935 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:162:17 */
+  assign n2956 = n2935 == 31'b0000000000000000000000000000101;
+  /*# engine.vhdl:163:17 */
+  assign n2958 = n2935 == 31'b0000000000000000000000000000110;
+  /*# engine.vhdl:156:13 */
+  assign n2959 = {n2958, n2956, n2954, n2952, n2949, n2947, n2945};
+  /*# engine.vhdl:156:13 */
   always @*
-    case (n2957)
-      7'b1000000: n2959 = n2958;
-      7'b0100000: n2959 = n2958;
-      7'b0010000: n2959 = n2958;
-      7'b0001000: n2959 = n2958;
-      7'b0000100: n2959 = n2928;
-      7'b0000010: n2959 = n2958;
-      7'b0000001: n2959 = n2958;
-      default: n2959 = n2958;
+    case (n2959)
+      7'b1000000: n2960 = n2938;
+      7'b0100000: n2960 = tb24;
+      7'b0010000: n2960 = n2771;
+      7'b0001000: n2960 = 32'b00000000000000000000000000000000;
+      7'b0000100: n2960 = n2937;
+      7'b0000010: n2960 = n2936;
+      7'b0000001: n2960 = n4431;
+      default: n2960 = n2939;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n2960 = r[69:38]; // extract
-  /*# engine.vhdl:220:25 */
-  always @*
-    case (n2957)
-      7'b1000000: n2961 = n2960;
-      7'b0100000: n2961 = n2960;
-      7'b0010000: n2961 = n2941;
-      7'b0001000: n2961 = n2960;
-      7'b0000100: n2961 = n2960;
-      7'b0000010: n2961 = n2960;
-      7'b0000001: n2961 = n2960;
-      default: n2961 = n2960;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n2962 = r[242]; // extract
-  /*# engine.vhdl:220:25 */
-  always @*
-    case (n2957)
-      7'b1000000: n2963 = n2962;
-      7'b0100000: n2963 = n2962;
-      7'b0010000: n2963 = n2962;
-      7'b0001000: n2963 = n2962;
-      7'b0000100: n2963 = n2962;
-      7'b0000010: n2963 = n2962;
-      7'b0000001: n2963 = n2962;
-      default: n2963 = 1'b0;
-    endcase
-  /*# engine.vhdl:220:25 */
-  always @*
-    case (n2957)
-      7'b1000000: n2965 = n4243;
-      7'b0100000: n2965 = n2946;
-      7'b0010000: n2965 = n2938;
-      7'b0001000: n2965 = n2933;
-      7'b0000100: n2965 = n2925;
-      7'b0000010: n2965 = n2920;
-      7'b0000001: n2965 = 1'b1;
-      default: n2965 = n2955;
-    endcase
-  /*# engine.vhdl:218:21 */
-  assign n2967 = n2788 == 3'b000;
-  /*# engine.vhdl:232:46 */
-  assign n2968 = instr[2:0]; // extract
-  /*# engine.vhdl:233:44 */
-  assign n2970 = instr[7:6]; // extract
-  /*# engine.vhdl:233:30 */
-  assign n2971 = {29'b0, n2970};  // uext
-  /*# engine.vhdl:234:63 */
-  assign n2972 = instr[4:0]; // extract
-  /*# engine.vhdl:234:83 */
-  assign n2976 = instr[8]; // extract
-  /*# engine.vhdl:234:78 */
-  assign n2977 = n4244 == n2976;
+  /*# engine.vhdl:233:48 */
+  assign n2961 = {29'b0, n2799};  // uext
+  /*# engine.vhdl:233:48 */
+  assign n2963 = n2961 == 32'b00000000000000000000000000000010;
+  /*# engine.vhdl:233:31 */
+  assign n2964 = n2670[37]; // extract
+  /*# engine.vhdl:233:40 */
+  assign n2965 = n2963 ? n2964 : n2966;
+  /*# engine.vhdl:233:61 */
+  assign n2966 = n2670[38]; // extract
+  /*# engine.vhdl:234:41 */
+  assign n2967 = {29'b0, n2799};  // uext
+  /*# engine.vhdl:234:41 */
+  assign n2969 = n2967 == 32'b00000000000000000000000000000010;
   /*# engine.vhdl:234:29 */
-  assign n2979 = n2971 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:235:63 */
-  assign n2980 = instr[4:0]; // extract
-  /*# engine.vhdl:235:83 */
-  assign n2984 = instr[8]; // extract
-  /*# engine.vhdl:235:78 */
-  assign n2985 = n4245 == n2984;
-  /*# engine.vhdl:235:29 */
-  assign n2987 = n2971 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:237:56 */
-  assign n2990 = instr[8]; // extract
-  /*# engine.vhdl:237:51 */
-  assign n2991 = n4246 == n2990;
-  /*# engine.vhdl:238:46 */
-  assign n2992 = instr[8]; // extract
-  /*# engine.vhdl:238:39 */
-  assign n2993 = n2992 & n2991;
-  /*# engine.vhdl:238:33 */
-  assign n2999 = n2993 ? n4281 : 8'b00000000;
-  /*# engine.vhdl:236:29 */
-  assign n3001 = n2971 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:242:52 */
-  assign n3002 = instr[5:0]; // extract
-  /*# engine.vhdl:242:38 */
-  assign n3003 = {25'b0, n3002};  // uext
-  /*# engine.vhdl:243:37 */
-  assign n3005 = n3003 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:245:64 */
-  assign n3006 = r[177:146]; // extract
-  /*# engine.vhdl:245:60 */
-  assign n3007 = tb24 - n3006;
-  /*# engine.vhdl:246:52 */
-  assign n3009 = $signed(n3007) >= $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:244:37 */
-  assign n3011 = n3003 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:247:37 */
-  assign n3013 = n3003 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:248:55 */
-  assign n3014 = r[579:577]; // extract
-  /*# engine.vhdl:248:60 */
-  assign n3015 = {28'b0, n3014};  // uext
-  /*# engine.vhdl:248:60 */
-  assign n3017 = n3015 != 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:248:37 */
-  assign n3019 = n3003 == 31'b0000000000000000000000000000011;
-  /*# engine.vhdl:249:55 */
-  assign n3020 = r[582:580]; // extract
-  /*# engine.vhdl:249:60 */
-  assign n3021 = {28'b0, n3020};  // uext
-  /*# engine.vhdl:249:60 */
-  assign n3023 = $unsigned(n3021) < $unsigned(31'b0000000000000000000000000000100);
-  /*# engine.vhdl:249:37 */
-  assign n3025 = n3003 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:242:33 */
-  assign n3026 = {n3025, n3019, n3013, n3011, n3005};
-  /*# engine.vhdl:242:33 */
+  assign n2970 = r[101:70]; // extract
+  /*# engine.vhdl:234:33 */
+  assign n2971 = n2969 ? n2970 : n2972;
+  /*# engine.vhdl:234:52 */
+  assign n2972 = r[133:102]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2979 = n2971[31]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2982 = n2971[30]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2984 = n2971[29]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2986 = n2971[28]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2988 = n2971[27]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2990 = n2971[26]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2992 = n2971[25]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2994 = n2971[24]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2996 = n2971[23]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n2998 = n2971[22]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3000 = n2971[21]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3002 = n2971[20]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3004 = n2971[19]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3006 = n2971[18]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3008 = n2971[17]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3010 = n2971[16]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3012 = n2971[15]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3014 = n2971[14]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3016 = n2971[13]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3018 = n2971[12]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3020 = n2971[11]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3022 = n2971[10]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3024 = n2971[9]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3026 = n2971[8]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3028 = n2971[7]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3030 = n2971[6]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3032 = n2971[5]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3034 = n2971[4]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3036 = n2971[3]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3038 = n2971[2]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3040 = n2971[1]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3042 = n2971[0]; // extract
+  /*# engine.vhdl:76:18 */
+  assign n3043 = {n3042, n3040, n3038, n3036, n3034, n3032, n3030, n3028, n3026, n3024, n3022, n3020, n3018, n3016, n3014, n3012, n3010, n3008, n3006, n3004, n3002, n3000, n2998, n2996, n2994, n2992, n2990, n2988, n2986, n2984, n2982, n2979};
+  /*# engine.vhdl:235:37 */
+  assign n3044 = n2965 ? n3043 : n2971;
+  /*# engine.vhdl:236:44 */
+  assign n3045 = {25'b0, n2919};  // uext
+  /*# engine.vhdl:236:27 */
+  assign n3046 = n3044 << n3045;
+  /*# engine.vhdl:79:22 */
+  assign n3053 = n3046[31]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3056 = n3046[30]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3058 = n3046[29]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3060 = n3046[28]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3062 = n3046[27]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3064 = n3046[26]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3066 = n3046[25]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3068 = n3046[24]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3070 = n3046[23]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3072 = n3046[22]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3074 = n3046[21]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3076 = n3046[20]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3078 = n3046[19]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3080 = n3046[18]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3082 = n3046[17]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3084 = n3046[16]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3086 = n3046[15]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3088 = n3046[14]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3090 = n3046[13]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3092 = n3046[12]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3094 = n3046[11]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3096 = n3046[10]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3098 = n3046[9]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3100 = n3046[8]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3102 = n3046[7]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3104 = n3046[6]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3106 = n3046[5]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3108 = n3046[4]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3110 = n3046[3]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3112 = n3046[2]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3114 = n3046[1]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3116 = n3046[0]; // extract
+  /*# engine.vhdl:76:18 */
+  assign n3117 = {n3116, n3114, n3112, n3110, n3108, n3106, n3104, n3102, n3100, n3098, n3096, n3094, n3092, n3090, n3088, n3086, n3084, n3082, n3080, n3078, n3076, n3074, n3072, n3070, n3068, n3066, n3064, n3062, n3060, n3058, n3056, n3053};
+  /*# engine.vhdl:237:37 */
+  assign n3118 = n2965 ? n3117 : n3046;
+  /*# engine.vhdl:238:52 */
+  assign n3119 = {29'b0, n2799};  // uext
+  /*# engine.vhdl:238:52 */
+  assign n3121 = n3119 == 32'b00000000000000000000000000000010;
+  /*# engine.vhdl:238:35 */
+  assign n3122 = n2960 & n2927;
+  /*# engine.vhdl:238:44 */
+  assign n3123 = n3121 ? n3122 : n3195;
+  /*# engine.vhdl:79:22 */
+  assign n3131 = r[133]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3134 = r[132]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3136 = r[131]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3138 = r[130]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3140 = r[129]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3142 = r[128]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3144 = r[127]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3146 = r[126]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3148 = r[125]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3150 = r[124]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3152 = r[123]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3154 = r[122]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3156 = r[121]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3158 = r[120]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3160 = r[119]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3162 = r[118]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3164 = r[117]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3166 = r[116]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3168 = r[115]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3170 = r[114]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3172 = r[113]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3174 = r[112]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3176 = r[111]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3178 = r[110]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3180 = r[109]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3182 = r[108]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3184 = r[107]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3186 = r[106]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3188 = r[105]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3190 = r[104]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3192 = r[103]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3194 = r[102]; // extract
+  /*# engine.vhdl:76:18 */
+  assign n3195 = {n3194, n3192, n3190, n3188, n3186, n3184, n3182, n3180, n3178, n3176, n3174, n3172, n3170, n3168, n3166, n3164, n3162, n3160, n3158, n3156, n3154, n3152, n3150, n3148, n3146, n3144, n3142, n3140, n3138, n3136, n3134, n3131};
+  /*# engine.vhdl:239:47 */
+  assign n3196 = {26'b0, n2919};  // uext
+  /*# engine.vhdl:239:47 */
+  assign n3198 = 32'b00000000000000000000000000100000 - n3196;
+  /*# engine.vhdl:239:44 */
+  assign n3199 = n3198[30:0];  // trunc
+  /*# engine.vhdl:239:27 */
+  assign n3200 = n3123 << n3199;
+  /*# engine.vhdl:240:40 */
+  assign n3201 = {29'b0, n2799};  // uext
+  /*# engine.vhdl:240:40 */
+  assign n3203 = n3201 == 32'b00000000000000000000000000000010;
+  /*# engine.vhdl:240:32 */
+  assign n3204 = n3203 ? n3200 : n3275;
+  /*# engine.vhdl:79:22 */
+  assign n3211 = n3200[31]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3214 = n3200[30]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3216 = n3200[29]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3218 = n3200[28]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3220 = n3200[27]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3222 = n3200[26]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3224 = n3200[25]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3226 = n3200[24]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3228 = n3200[23]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3230 = n3200[22]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3232 = n3200[21]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3234 = n3200[20]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3236 = n3200[19]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3238 = n3200[18]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3240 = n3200[17]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3242 = n3200[16]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3244 = n3200[15]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3246 = n3200[14]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3248 = n3200[13]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3250 = n3200[12]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3252 = n3200[11]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3254 = n3200[10]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3256 = n3200[9]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3258 = n3200[8]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3260 = n3200[7]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3262 = n3200[6]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3264 = n3200[5]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3266 = n3200[4]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3268 = n3200[3]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3270 = n3200[2]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3272 = n3200[1]; // extract
+  /*# engine.vhdl:79:22 */
+  assign n3274 = n3200[0]; // extract
+  /*# engine.vhdl:76:18 */
+  assign n3275 = {n3274, n3272, n3270, n3268, n3266, n3264, n3262, n3260, n3258, n3256, n3254, n3252, n3250, n3248, n3246, n3244, n3242, n3240, n3238, n3236, n3234, n3232, n3230, n3228, n3226, n3224, n3222, n3220, n3218, n3216, n3214, n3211};
+  /*# engine.vhdl:244:28 */
+  assign n3276 = r[5:0]; // extract
+  /*# engine.vhdl:248:35 */
+  assign n3277 = instr[5:0]; // extract
+  /*# engine.vhdl:249:44 */
+  assign n3278 = instr[8:6]; // extract
+  /*# engine.vhdl:249:30 */
+  assign n3279 = {28'b0, n3278};  // uext
+  /*# engine.vhdl:250:29 */
+  assign n3281 = n3279 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:251:49 */
+  assign n3282 = r[37:6]; // extract
+  /*# engine.vhdl:251:51 */
+  assign n3284 = n3282 == 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:251:29 */
+  assign n3286 = n3279 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:252:49 */
+  assign n3287 = r[37:6]; // extract
+  /*# engine.vhdl:252:51 */
+  assign n3289 = n3287 != 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:252:66 */
+  assign n3290 = r[37:6]; // extract
+  /*# engine.vhdl:252:68 */
+  assign n3292 = n3290 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:252:29 */
+  assign n3294 = n3279 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:253:49 */
+  assign n3295 = r[69:38]; // extract
+  /*# engine.vhdl:253:51 */
+  assign n3297 = n3295 == 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:253:29 */
+  assign n3299 = n3279 == 31'b0000000000000000000000000000011;
+  /*# engine.vhdl:254:49 */
+  assign n3300 = r[69:38]; // extract
+  /*# engine.vhdl:254:51 */
+  assign n3302 = n3300 != 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:254:66 */
+  assign n3303 = r[69:38]; // extract
+  /*# engine.vhdl:254:68 */
+  assign n3305 = n3303 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:254:29 */
+  assign n3307 = n3279 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:255:49 */
+  assign n3308 = r[37:6]; // extract
+  /*# engine.vhdl:255:56 */
+  assign n3309 = r[69:38]; // extract
+  /*# engine.vhdl:255:51 */
+  assign n3310 = n3308 != n3309;
+  /*# engine.vhdl:255:29 */
+  assign n3312 = n3279 == 31'b0000000000000000000000000000101;
+  /*# engine.vhdl:256:66 */
+  assign n3313 = n2670[24:20]; // extract
+  /*# engine.vhdl:256:29 */
+  assign n3318 = n3279 == 31'b0000000000000000000000000000110;
+  /*# engine.vhdl:257:54 */
+  assign n3319 = r[218]; // extract
+  /*# engine.vhdl:249:25 */
+  assign n3321 = {n3318, n3312, n3307, n3299, n3294, n3286, n3281};
+  /*# engine.vhdl:107:18 */
+  assign n3322 = r[37:6]; // extract
+  /*# engine.vhdl:249:25 */
   always @*
-    case (n3026)
-      5'b10000: n3028 = n3023;
-      5'b01000: n3028 = n3017;
-      5'b00100: n3028 = n2759;
-      5'b00010: n3028 = n3009;
-      5'b00001: n3028 = n2785;
-      default: n3028 = 1'b1;
-    endcase
-  /*# engine.vhdl:233:25 */
-  assign n3030 = {n3001, n2987, n2979};
-  /*# engine.vhdl:233:25 */
-  always @*
-    case (n3030)
-      3'b100: n3031 = n2991;
-      3'b010: n3031 = n2985;
-      3'b001: n3031 = n2977;
-      default: n3031 = n3028;
-    endcase
-  /*# engine.vhdl:233:25 */
-  always @*
-    case (n3030)
-      3'b100: n3033 = n2999;
-      3'b010: n3033 = 8'b00000000;
-      3'b001: n3033 = 8'b00000000;
-      default: n3033 = 8'b00000000;
-    endcase
-  /*# engine.vhdl:253:34 */
-  assign n3035 = ~n3031;
-  /*# engine.vhdl:231:21 */
-  assign n3037 = n2788 == 3'b001;
-  /*# engine.vhdl:256:43 */
-  assign n3038 = instr[4:0]; // extract
-  /*# engine.vhdl:256:56 */
-  assign n3039 = {26'b0, n3038};  // uext
-  /*# engine.vhdl:256:56 */
-  assign n3041 = n3039 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:256:35 */
-  assign n3043 = n3041 ? 6'b100000 : n3046;
-  /*# engine.vhdl:256:79 */
-  assign n3044 = instr[4:0]; // extract
-  /*# engine.vhdl:256:60 */
-  assign n3046 = {1'b0, n3044};  // uext
-  /*# engine.vhdl:257:47 */
-  assign n3047 = instr[8:6]; // extract
-  /*# engine.vhdl:258:42 */
-  assign n3050 = {28'b0, n3047};  // uext
-  /*# engine.vhdl:258:55 */
-  assign n3051 = r[37:6]; // extract
-  /*# engine.vhdl:258:60 */
-  assign n3052 = r[69:38]; // extract
-  /*# engine.vhdl:258:71 */
-  assign n3053 = r[101:70]; // extract
-  /*# engine.vhdl:258:78 */
-  assign n3054 = r[133:102]; // extract
-  /*# engine.vhdl:147:17 */
-  assign n3060 = n3050 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:148:17 */
-  assign n3062 = n3050 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:149:17 */
-  assign n3064 = n3050 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:150:17 */
-  assign n3067 = n3050 == 31'b0000000000000000000000000000011;
-  /*# engine.vhdl:151:17 */
-  assign n3069 = n3050 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:152:17 */
-  assign n3071 = n3050 == 31'b0000000000000000000000000000101;
-  /*# engine.vhdl:153:17 */
-  assign n3073 = n3050 == 31'b0000000000000000000000000000110;
-  /*# engine.vhdl:146:13 */
-  assign n3074 = {n3073, n3071, n3069, n3067, n3064, n3062, n3060};
-  /*# engine.vhdl:146:13 */
-  always @*
-    case (n3074)
-      7'b1000000: n3075 = n3053;
-      7'b0100000: n3075 = tb24;
-      7'b0010000: n3075 = n2760;
-      7'b0001000: n3075 = 32'b00000000000000000000000000000000;
-      7'b0000100: n3075 = n3052;
-      7'b0000010: n3075 = n3051;
-      7'b0000001: n3075 = n4242;
-      default: n3075 = n3054;
-    endcase
-  /*# engine.vhdl:259:33 */
-  assign n3076 = {29'b0, n3047};  // uext
-  /*# engine.vhdl:259:33 */
-  assign n3078 = n3076 == 32'b00000000000000000000000000000100;
-  /*# engine.vhdl:259:25 */
-  assign n3080 = n3078 ? 1'b0 : n2759;
-  /*# engine.vhdl:262:32 */
-  assign n3081 = {26'b0, n3043};  // uext
-  /*# engine.vhdl:262:32 */
-  assign n3083 = $signed(n3081) < $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:263:80 */
-  assign n3084 = {25'b0, n3043};  // uext
-  /*# engine.vhdl:263:49 */
-  assign n3086 = 32'b00000000000000000000000000000001 << n3084;
-  /*# engine.vhdl:263:85 */
-  assign n3088 = n3086 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:263:44 */
-  assign n3089 = n3075 & n3088;
-  /*# engine.vhdl:264:36 */
-  assign n3090 = n2670[37]; // extract
-  /*# engine.vhdl:265:56 */
-  assign n3091 = r[101:70]; // extract
-  /*# engine.vhdl:265:61 */
-  assign n3092 = {25'b0, n3043};  // uext
-  /*# engine.vhdl:265:42 */
-  assign n3093 = n3091 >> n3092;
-  /*# engine.vhdl:265:90 */
-  assign n3094 = {26'b0, n3043};  // uext
-  /*# engine.vhdl:265:90 */
-  assign n3096 = 32'b00000000000000000000000000100000 - n3094;
-  /*# engine.vhdl:265:87 */
-  assign n3097 = n3096[30:0];  // trunc
-  /*# engine.vhdl:265:69 */
-  assign n3098 = n3089 << n3097;
-  /*# engine.vhdl:265:66 */
-  assign n3099 = n3093 | n3098;
-  /*# engine.vhdl:267:55 */
-  assign n3100 = r[101:70]; // extract
-  /*# engine.vhdl:267:60 */
-  assign n3101 = {25'b0, n3043};  // uext
-  /*# engine.vhdl:267:42 */
-  assign n3102 = n3100 << n3101;
-  /*# engine.vhdl:267:65 */
-  assign n3103 = n3102 | n3089;
-  /*# engine.vhdl:264:29 */
-  assign n3104 = n3090 ? n3099 : n3103;
-  /*# engine.vhdl:262:25 */
-  assign n3105 = n3083 ? n3104 : n3075;
-  /*# engine.vhdl:273:37 */
-  assign n3107 = r[139:134]; // extract
-  /*# engine.vhdl:273:28 */
-  assign n3108 = {1'b0, n3107};  // uext
-  /*# engine.vhdl:273:49 */
-  assign n3110 = {1'b0, n3043};  // uext
-  /*# engine.vhdl:273:49 */
-  assign n3111 = n3108 + n3110;
-  /*# engine.vhdl:273:55 */
-  assign n3112 = {24'b0, n3111};  // uext
-  /*# engine.vhdl:273:55 */
-  assign n3114 = $unsigned(n3112) > $unsigned(31'b0000000000000000000000000100000);
-  /*# engine.vhdl:276:44 */
-  assign n3116 = r[139:134]; // extract
-  /*# engine.vhdl:276:52 */
-  assign n3118 = n3116 + n3043;
-  /*# engine.vhdl:273:25 */
-  assign n3119 = n3114 ? 6'b100000 : n3118;
-  /*# engine.vhdl:255:21 */
-  assign n3121 = n2788 == 3'b010;
-  /*# engine.vhdl:280:43 */
-  assign n3122 = instr[4:0]; // extract
-  /*# engine.vhdl:280:56 */
-  assign n3123 = {26'b0, n3122};  // uext
-  /*# engine.vhdl:280:56 */
-  assign n3125 = n3123 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:280:35 */
-  assign n3127 = n3125 ? 6'b100000 : n3130;
-  /*# engine.vhdl:280:79 */
-  assign n3128 = instr[4:0]; // extract
-  /*# engine.vhdl:280:60 */
-  assign n3130 = {1'b0, n3128};  // uext
-  /*# engine.vhdl:281:32 */
-  assign n3131 = {26'b0, n3127};  // uext
-  /*# engine.vhdl:281:32 */
-  assign n3133 = $signed(n3131) < $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:282:67 */
-  assign n3134 = {25'b0, n3127};  // uext
-  /*# engine.vhdl:282:36 */
-  assign n3136 = 32'b00000000000000000000000000000001 << n3134;
-  /*# engine.vhdl:282:72 */
-  assign n3138 = n3136 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:283:36 */
-  assign n3139 = n2670[38]; // extract
-  /*# engine.vhdl:284:44 */
-  assign n3140 = r[133:102]; // extract
-  /*# engine.vhdl:284:48 */
-  assign n3141 = n3140 & n3138;
-  /*# engine.vhdl:285:56 */
-  assign n3142 = r[133:102]; // extract
-  /*# engine.vhdl:285:61 */
-  assign n3143 = {25'b0, n3127};  // uext
-  /*# engine.vhdl:285:42 */
-  assign n3144 = n3142 >> n3143;
-  /*# engine.vhdl:287:56 */
-  assign n3145 = r[133:102]; // extract
-  /*# engine.vhdl:287:64 */
-  assign n3146 = {26'b0, n3127};  // uext
-  /*# engine.vhdl:287:64 */
-  assign n3148 = 32'b00000000000000000000000000100000 - n3146;
-  /*# engine.vhdl:287:61 */
-  assign n3149 = n3148[30:0];  // trunc
-  /*# engine.vhdl:287:42 */
-  assign n3150 = n3145 >> n3149;
-  /*# engine.vhdl:287:71 */
-  assign n3151 = n3150 & n3138;
-  /*# engine.vhdl:288:55 */
-  assign n3152 = r[133:102]; // extract
-  /*# engine.vhdl:288:60 */
-  assign n3153 = {25'b0, n3127};  // uext
-  /*# engine.vhdl:288:42 */
-  assign n3154 = n3152 << n3153;
-  /*# engine.vhdl:283:29 */
-  assign n3155 = n3139 ? n3144 : n3154;
-  /*# engine.vhdl:283:29 */
-  assign n3156 = n3139 ? n3141 : n3151;
-  /*# engine.vhdl:291:40 */
-  assign n3157 = r[133:102]; // extract
-  /*# engine.vhdl:281:25 */
-  assign n3159 = n3133 ? n3155 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:281:25 */
-  assign n3160 = n3133 ? n3156 : n3157;
-  /*# engine.vhdl:295:37 */
-  assign n3162 = r[145:140]; // extract
-  /*# engine.vhdl:295:28 */
-  assign n3163 = {1'b0, n3162};  // uext
-  /*# engine.vhdl:295:49 */
-  assign n3165 = {1'b0, n3127};  // uext
-  /*# engine.vhdl:295:49 */
-  assign n3166 = n3163 + n3165;
-  /*# engine.vhdl:295:55 */
-  assign n3167 = {24'b0, n3166};  // uext
-  /*# engine.vhdl:295:55 */
-  assign n3169 = $unsigned(n3167) > $unsigned(31'b0000000000000000000000000100000);
-  /*# engine.vhdl:298:44 */
-  assign n3171 = r[145:140]; // extract
-  /*# engine.vhdl:298:52 */
-  assign n3173 = n3171 + n3127;
-  /*# engine.vhdl:295:25 */
-  assign n3174 = n3169 ? 6'b100000 : n3173;
-  /*# engine.vhdl:300:44 */
-  assign n3175 = instr[8:6]; // extract
-  /*# engine.vhdl:300:30 */
-  assign n3176 = {28'b0, n3175};  // uext
-  /*# engine.vhdl:301:54 */
-  assign n3178 = n2670[9:5]; // extract
-  /*# engine.vhdl:301:64 */
-  assign n3179 = {25'b0, n3127};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3190 = {1'b0, n3179};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3192 = $signed(n3190) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3193 = {1'b0, n3179};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3195 = $signed(n3193) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3197 = 32'b00000000000000000000000000000001 << n3179;
-  /*# engine.vhdl:81:56 */
-  assign n3199 = n3197 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3201 = n3195 ? n3199 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3203 = n3192 ? 32'b11111111111111111111111111111111 : n3201;
-  /*# engine.vhdl:84:35 */
-  assign n3205 = {26'b0, n3178};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3214 = {1'b0, n3179};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3216 = $signed(n3214) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3217 = {1'b0, n3179};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3219 = $signed(n3217) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3221 = 32'b00000000000000000000000000000001 << n3179;
-  /*# engine.vhdl:81:56 */
-  assign n3223 = n3221 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3225 = n3219 ? n3223 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3227 = n3216 ? 32'b11111111111111111111111111111111 : n3225;
-  /*# engine.vhdl:86:30 */
-  assign n3229 = n3160 & n3227;
-  /*# engine.vhdl:86:37 */
-  assign n3230 = {26'b0, n3178};  // uext
-  /*# engine.vhdl:139:26 */
-  assign n3233 = n2906 | n4286;
-  /*# engine.vhdl:140:31 */
-  assign n3234 = ~n4286;
-  /*# engine.vhdl:140:27 */
-  assign n3235 = n2908 & n3234;
-  /*# engine.vhdl:140:39 */
-  assign n3236 = n3235 | n4291;
-  /*# engine.vhdl:301:29 */
-  assign n3238 = n3176 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:302:29 */
-  assign n3240 = n3176 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:303:29 */
-  assign n3242 = n3176 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:304:54 */
-  assign n3244 = n2670[9:5]; // extract
-  /*# engine.vhdl:304:64 */
-  assign n3245 = {25'b0, n3127};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3256 = {1'b0, n3245};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3258 = $signed(n3256) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3259 = {1'b0, n3245};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3261 = $signed(n3259) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3263 = 32'b00000000000000000000000000000001 << n3245;
-  /*# engine.vhdl:81:56 */
-  assign n3265 = n3263 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3267 = n3261 ? n3265 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3269 = n3258 ? 32'b11111111111111111111111111111111 : n3267;
-  /*# engine.vhdl:84:35 */
-  assign n3271 = {26'b0, n3244};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3280 = {1'b0, n3245};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3282 = $signed(n3280) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3283 = {1'b0, n3245};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3285 = $signed(n3283) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3287 = 32'b00000000000000000000000000000001 << n3245;
-  /*# engine.vhdl:81:56 */
-  assign n3289 = n3287 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3291 = n3285 ? n3289 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3293 = n3282 ? 32'b11111111111111111111111111111111 : n3291;
-  /*# engine.vhdl:86:30 */
-  assign n3295 = n3160 & n3293;
-  /*# engine.vhdl:86:37 */
-  assign n3296 = {26'b0, n3244};  // uext
-  /*# engine.vhdl:136:26 */
-  assign n3300 = 32'b00000000000000000000000000000000 | n4296;
-  /*# engine.vhdl:137:31 */
-  assign n3301 = ~n4296;
-  /*# engine.vhdl:137:27 */
-  assign n3303 = 32'b00000000000000000000000000000000 & n3301;
-  /*# engine.vhdl:137:39 */
-  assign n3304 = n3303 | n4301;
-  /*# engine.vhdl:304:29 */
-  assign n3306 = n3176 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:305:51 */
-  assign n3307 = n3160[5:0]; // extract
-  /*# engine.vhdl:305:29 */
-  assign n3309 = n3176 == 31'b0000000000000000000000000000101;
-  /*# engine.vhdl:306:29 */
-  assign n3311 = n3176 == 31'b0000000000000000000000000000110;
-  /*# engine.vhdl:307:29 */
-  assign n3314 = n3176 == 31'b0000000000000000000000000000111;
-  /*# engine.vhdl:300:25 */
-  assign n3315 = {n3314, n3311, n3309, n3306, n3242, n3240, n3238};
-  /*# engine.vhdl:97:18 */
-  assign n3316 = r[37:6]; // extract
-  /*# engine.vhdl:300:25 */
-  always @*
-    case (n3315)
-      7'b1000000: n3317 = n3316;
-      7'b0100000: n3317 = n3316;
-      7'b0010000: n3317 = n3316;
-      7'b0001000: n3317 = n3316;
-      7'b0000100: n3317 = n3316;
-      7'b0000010: n3317 = n3160;
-      7'b0000001: n3317 = n3316;
-      default: n3317 = n3316;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3318 = r[69:38]; // extract
-  /*# engine.vhdl:300:25 */
-  always @*
-    case (n3315)
-      7'b1000000: n3319 = n3318;
-      7'b0100000: n3319 = n3318;
-      7'b0010000: n3319 = n3318;
-      7'b0001000: n3319 = n3318;
-      7'b0000100: n3319 = n3160;
-      7'b0000010: n3319 = n3318;
-      7'b0000001: n3319 = n3318;
-      default: n3319 = n3318;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3320 = r[101:70]; // extract
-  /*# engine.vhdl:300:25 */
-  always @*
-    case (n3315)
-      7'b1000000: n3321 = n3160;
-      7'b0100000: n3321 = n3320;
-      7'b0010000: n3321 = n3320;
-      7'b0001000: n3321 = n3320;
-      7'b0000100: n3321 = n3320;
-      7'b0000010: n3321 = n3320;
-      7'b0000001: n3321 = n3320;
-      default: n3321 = n3320;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3322 = r[139:134]; // extract
-  /*# engine.vhdl:300:25 */
-  always @*
-    case (n3315)
-      7'b1000000: n3323 = n3127;
+    case (n3321)
+      7'b1000000: n3323 = n3322;
       7'b0100000: n3323 = n3322;
       7'b0010000: n3323 = n3322;
       7'b0001000: n3323 = n3322;
-      7'b0000100: n3323 = n3322;
+      7'b0000100: n3323 = n3292;
       7'b0000010: n3323 = n3322;
       7'b0000001: n3323 = n3322;
       default: n3323 = n3322;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3324 = r[177:146]; // extract
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3324 = r[69:38]; // extract
+  /*# engine.vhdl:249:25 */
   always @*
-    case (n3315)
+    case (n3321)
       7'b1000000: n3325 = n3324;
-      7'b0100000: n3325 = n3160;
-      7'b0010000: n3325 = n3324;
+      7'b0100000: n3325 = n3324;
+      7'b0010000: n3325 = n3305;
       7'b0001000: n3325 = n3324;
       7'b0000100: n3325 = n3324;
       7'b0000010: n3325 = n3324;
       7'b0000001: n3325 = n3324;
       default: n3325 = n3324;
     endcase
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3326 = r[218]; // extract
+  /*# engine.vhdl:249:25 */
   always @*
-    case (n3315)
-      7'b1000000: n3326 = n2912;
-      7'b0100000: n3326 = n2912;
-      7'b0010000: n3326 = n3307;
-      7'b0001000: n3326 = n2912;
-      7'b0000100: n3326 = n2912;
-      7'b0000010: n3326 = n2912;
-      7'b0000001: n3326 = n2912;
-      default: n3326 = n2912;
+    case (n3321)
+      7'b1000000: n3327 = n3326;
+      7'b0100000: n3327 = n3326;
+      7'b0010000: n3327 = n3326;
+      7'b0001000: n3327 = n3326;
+      7'b0000100: n3327 = n3326;
+      7'b0000010: n3327 = n3326;
+      7'b0000001: n3327 = n3326;
+      default: n3327 = 1'b0;
     endcase
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:249:25 */
   always @*
-    case (n3315)
-      7'b1000000: n3329 = 1'b0;
-      7'b0100000: n3329 = 1'b0;
-      7'b0010000: n3329 = 1'b1;
-      7'b0001000: n3329 = 1'b0;
-      7'b0000100: n3329 = 1'b0;
-      7'b0000010: n3329 = 1'b0;
-      7'b0000001: n3329 = 1'b0;
-      default: n3329 = 1'b0;
+    case (n3321)
+      7'b1000000: n3329 = n4432;
+      7'b0100000: n3329 = n3310;
+      7'b0010000: n3329 = n3302;
+      7'b0001000: n3329 = n3297;
+      7'b0000100: n3329 = n3289;
+      7'b0000010: n3329 = n3284;
+      7'b0000001: n3329 = 1'b1;
+      default: n3329 = n3319;
     endcase
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:247:21 */
+  assign n3331 = n2799 == 3'b000;
+  /*# engine.vhdl:261:46 */
+  assign n3332 = instr[2:0]; // extract
+  /*# engine.vhdl:262:44 */
+  assign n3334 = instr[7:6]; // extract
+  /*# engine.vhdl:262:30 */
+  assign n3335 = {29'b0, n3334};  // uext
+  /*# engine.vhdl:263:63 */
+  assign n3336 = instr[4:0]; // extract
+  /*# engine.vhdl:263:83 */
+  assign n3340 = instr[8]; // extract
+  /*# engine.vhdl:263:78 */
+  assign n3341 = n4433 == n3340;
+  /*# engine.vhdl:263:29 */
+  assign n3343 = n3335 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:264:63 */
+  assign n3344 = instr[4:0]; // extract
+  /*# engine.vhdl:264:83 */
+  assign n3348 = instr[8]; // extract
+  /*# engine.vhdl:264:78 */
+  assign n3349 = n4434 == n3348;
+  /*# engine.vhdl:264:29 */
+  assign n3351 = n3335 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:266:56 */
+  assign n3354 = instr[8]; // extract
+  /*# engine.vhdl:266:51 */
+  assign n3355 = n4435 == n3354;
+  /*# engine.vhdl:267:46 */
+  assign n3356 = instr[8]; // extract
+  /*# engine.vhdl:267:39 */
+  assign n3357 = n3356 & n3355;
+  /*# engine.vhdl:267:33 */
+  assign n3363 = n3357 ? n4470 : 8'b00000000;
+  /*# engine.vhdl:265:29 */
+  assign n3365 = n3335 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:271:52 */
+  assign n3366 = instr[5:0]; // extract
+  /*# engine.vhdl:271:38 */
+  assign n3367 = {25'b0, n3366};  // uext
+  /*# engine.vhdl:272:37 */
+  assign n3369 = n3367 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:274:64 */
+  assign n3370 = r[177:146]; // extract
+  /*# engine.vhdl:274:60 */
+  assign n3371 = tb24 - n3370;
+  /*# engine.vhdl:275:52 */
+  assign n3373 = $signed(n3371) >= $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:273:37 */
+  assign n3375 = n3367 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:276:37 */
+  assign n3377 = n3367 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:277:55 */
+  assign n3378 = r[427:425]; // extract
+  /*# engine.vhdl:277:60 */
+  assign n3379 = {28'b0, n3378};  // uext
+  /*# engine.vhdl:277:60 */
+  assign n3381 = n3379 != 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:277:37 */
+  assign n3383 = n3367 == 31'b0000000000000000000000000000011;
+  /*# engine.vhdl:278:55 */
+  assign n3384 = r[430:428]; // extract
+  /*# engine.vhdl:278:60 */
+  assign n3385 = {28'b0, n3384};  // uext
+  /*# engine.vhdl:278:60 */
+  assign n3387 = $unsigned(n3385) < $unsigned(31'b0000000000000000000000000000010);
+  /*# engine.vhdl:278:37 */
+  assign n3389 = n3367 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:271:33 */
+  assign n3390 = {n3389, n3383, n3377, n3375, n3369};
+  /*# engine.vhdl:271:33 */
   always @*
-    case (n3315)
-      7'b1000000: n3330 = n2906;
-      7'b0100000: n3330 = n2906;
-      7'b0010000: n3330 = n2906;
-      7'b0001000: n3330 = n2906;
-      7'b0000100: n3330 = n2906;
-      7'b0000010: n3330 = n2906;
-      7'b0000001: n3330 = n3233;
-      default: n3330 = n2906;
+    case (n3390)
+      5'b10000: n3392 = n3387;
+      5'b01000: n3392 = n3381;
+      5'b00100: n3392 = n2770;
+      5'b00010: n3392 = n3373;
+      5'b00001: n3392 = n2796;
+      default: n3392 = 1'b1;
     endcase
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:262:25 */
+  assign n3394 = {n3365, n3351, n3343};
+  /*# engine.vhdl:262:25 */
   always @*
-    case (n3315)
-      7'b1000000: n3331 = n2908;
-      7'b0100000: n3331 = n2908;
-      7'b0010000: n3331 = n2908;
-      7'b0001000: n3331 = n2908;
-      7'b0000100: n3331 = n2908;
-      7'b0000010: n3331 = n2908;
-      7'b0000001: n3331 = n3236;
-      default: n3331 = n2908;
+    case (n3394)
+      3'b100: n3395 = n3355;
+      3'b010: n3395 = n3349;
+      3'b001: n3395 = n3341;
+      default: n3395 = n3392;
     endcase
-  /*# engine.vhdl:300:25 */
+  /*# engine.vhdl:262:25 */
   always @*
-    case (n3315)
-      7'b1000000: n3333 = 32'b00000000000000000000000000000000;
-      7'b0100000: n3333 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3333 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3333 = n3300;
-      7'b0000100: n3333 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3333 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3333 = 32'b00000000000000000000000000000000;
-      default: n3333 = 32'b00000000000000000000000000000000;
+    case (n3394)
+      3'b100: n3397 = n3363;
+      3'b010: n3397 = 8'b00000000;
+      3'b001: n3397 = 8'b00000000;
+      default: n3397 = 8'b00000000;
     endcase
-  /*# engine.vhdl:300:25 */
-  always @*
-    case (n3315)
-      7'b1000000: n3335 = 32'b00000000000000000000000000000000;
-      7'b0100000: n3335 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3335 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3335 = n3304;
-      7'b0000100: n3335 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3335 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3335 = 32'b00000000000000000000000000000000;
-      default: n3335 = 32'b00000000000000000000000000000000;
-    endcase
-  /*# engine.vhdl:279:21 */
-  assign n3337 = n2788 == 3'b011;
-  /*# engine.vhdl:312:44 */
-  assign n3338 = instr[8:7]; // extract
-  /*# engine.vhdl:312:30 */
-  assign n3339 = {29'b0, n3338};  // uext
-  /*# engine.vhdl:314:44 */
-  assign n3340 = instr[6]; // extract
-  /*# engine.vhdl:314:60 */
-  assign n3341 = r[139:134]; // extract
-  /*# engine.vhdl:314:74 */
-  assign n3342 = n2670[57:52]; // extract
-  /*# engine.vhdl:314:68 */
-  assign n3343 = $unsigned(n3341) < $unsigned(n3342);
-  /*# engine.vhdl:314:54 */
-  assign n3344 = n3343 & n3340;
-  /*# engine.vhdl:314:36 */
-  assign n3345 = ~n3344;
-  /*# engine.vhdl:315:42 */
-  assign n3346 = r[582:580]; // extract
-  /*# engine.vhdl:315:47 */
-  assign n3347 = {28'b0, n3346};  // uext
-  /*# engine.vhdl:315:47 */
-  assign n3349 = $unsigned(n3347) >= $unsigned(31'b0000000000000000000000000000100);
-  /*# engine.vhdl:316:47 */
-  assign n3350 = instr[5]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n3354 = r[101:70]; // extract
-  /*# engine.vhdl:316:41 */
-  assign n3355 = n3350 ? n3354 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:97:18 */
-  assign n3356 = r[139:134]; // extract
-  /*# engine.vhdl:316:41 */
-  assign n3357 = n3350 ? n3356 : 6'b000000;
-  /*# engine.vhdl:97:18 */
-  assign n3358 = r[242]; // extract
-  /*# engine.vhdl:316:41 */
-  assign n3359 = n3350 ? n3358 : 1'b1;
-  /*# engine.vhdl:316:41 */
-  assign n3362 = n3350 ? 1'b1 : 1'b0;
-  /*# engine.vhdl:325:53 */
-  assign n3363 = r[101:70]; // extract
-  /*# engine.vhdl:315:37 */
-  assign n3366 = n3349 ? n3355 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:315:37 */
-  assign n3367 = n3349 ? n3357 : 6'b000000;
-  /*# engine.vhdl:97:18 */
-  assign n3368 = r[242]; // extract
-  /*# engine.vhdl:314:33 */
-  assign n3369 = n3382 ? n3359 : n3368;
-  /*# engine.vhdl:315:37 */
-  assign n3371 = n3349 ? n3362 : 1'b0;
-  /*# engine.vhdl:315:37 */
-  assign n3374 = n3349 ? 1'b0 : 1'b1;
-  /*# engine.vhdl:315:37 */
-  assign n3376 = n3349 ? 32'b00000000000000000000000000000000 : n3363;
-  /*# engine.vhdl:97:18 */
-  assign n3377 = r[101:70]; // extract
-  /*# engine.vhdl:314:33 */
-  assign n3378 = n3345 ? n3366 : n3377;
-  /*# engine.vhdl:97:18 */
-  assign n3379 = r[139:134]; // extract
-  /*# engine.vhdl:314:33 */
-  assign n3380 = n3345 ? n3367 : n3379;
-  /*# engine.vhdl:314:33 */
-  assign n3382 = n3349 & n3345;
-  /*# engine.vhdl:314:33 */
-  assign n3384 = n3345 ? n3371 : 1'b0;
-  /*# engine.vhdl:314:33 */
-  assign n3386 = n3345 ? n3374 : 1'b0;
-  /*# engine.vhdl:314:33 */
-  assign n3388 = n3345 ? n3376 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:282:34 */
+  assign n3399 = ~n3395;
+  /*# engine.vhdl:260:21 */
+  assign n3401 = n2799 == 3'b001;
+  /*# engine.vhdl:285:31 */
+  assign n3402 = instr[8:6]; // extract
+  /*# engine.vhdl:285:44 */
+  assign n3403 = {28'b0, n3402};  // uext
+  /*# engine.vhdl:285:44 */
+  assign n3405 = n3403 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:285:25 */
+  assign n3407 = n3405 ? 1'b0 : n2770;
+  /*# engine.vhdl:289:43 */
+  assign n3408 = n3118 | n3204;
+  /*# engine.vhdl:291:54 */
+  assign n3409 = n2960 & n2927;
+  /*# engine.vhdl:291:43 */
+  assign n3410 = n3118 | n3409;
+  /*# engine.vhdl:288:25 */
+  assign n3411 = n2965 ? n3408 : n3410;
+  /*# engine.vhdl:294:37 */
+  assign n3412 = r[139:134]; // extract
+  /*# engine.vhdl:294:28 */
+  assign n3413 = {1'b0, n3412};  // uext
+  /*# engine.vhdl:294:49 */
+  assign n3415 = {1'b0, n2919};  // uext
+  /*# engine.vhdl:294:49 */
+  assign n3416 = n3413 + n3415;
+  /*# engine.vhdl:294:55 */
+  assign n3417 = {24'b0, n3416};  // uext
+  /*# engine.vhdl:294:55 */
+  assign n3419 = $unsigned(n3417) > $unsigned(31'b0000000000000000000000000100000);
+  /*# engine.vhdl:297:44 */
+  assign n3421 = r[139:134]; // extract
+  /*# engine.vhdl:297:52 */
+  assign n3423 = n3421 + n2919;
+  /*# engine.vhdl:294:25 */
+  assign n3424 = n3419 ? 6'b100000 : n3423;
+  /*# engine.vhdl:284:21 */
+  assign n3426 = n2799 == 3'b010;
+  /*# engine.vhdl:301:37 */
+  assign n3427 = r[133:102]; // extract
+  /*# engine.vhdl:301:41 */
+  assign n3428 = n3427 & n2927;
+  /*# engine.vhdl:301:50 */
+  assign n3429 = n2965 ? n3428 : n3430;
+  /*# engine.vhdl:301:78 */
+  assign n3430 = n3204 & n2927;
+  /*# engine.vhdl:304:37 */
+  assign n3431 = r[145:140]; // extract
+  /*# engine.vhdl:304:28 */
+  assign n3432 = {1'b0, n3431};  // uext
+  /*# engine.vhdl:304:49 */
+  assign n3434 = {1'b0, n2919};  // uext
+  /*# engine.vhdl:304:49 */
+  assign n3435 = n3432 + n3434;
+  /*# engine.vhdl:304:55 */
+  assign n3436 = {24'b0, n3435};  // uext
+  /*# engine.vhdl:304:55 */
+  assign n3438 = $unsigned(n3436) > $unsigned(31'b0000000000000000000000000100000);
+  /*# engine.vhdl:307:44 */
+  assign n3440 = r[145:140]; // extract
+  /*# engine.vhdl:307:52 */
+  assign n3442 = n3440 + n2919;
+  /*# engine.vhdl:304:25 */
+  assign n3443 = n3438 ? 6'b100000 : n3442;
+  /*# engine.vhdl:309:44 */
+  assign n3444 = instr[8:6]; // extract
+  /*# engine.vhdl:309:30 */
+  assign n3445 = {28'b0, n3444};  // uext
+  /*# engine.vhdl:310:54 */
+  assign n3447 = n2670[9:5]; // extract
+  /*# engine.vhdl:310:29 */
+  assign n3452 = n3445 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:311:29 */
+  assign n3454 = n3445 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:312:29 */
+  assign n3456 = n3445 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:313:54 */
+  assign n3458 = n2670[9:5]; // extract
   /*# engine.vhdl:313:29 */
-  assign n3390 = n3339 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:331:44 */
-  assign n3391 = instr[6]; // extract
-  /*# engine.vhdl:331:60 */
-  assign n3392 = r[145:140]; // extract
-  /*# engine.vhdl:331:74 */
-  assign n3393 = n2670[63:58]; // extract
-  /*# engine.vhdl:331:68 */
-  assign n3394 = $unsigned(n3392) < $unsigned(n3393);
-  /*# engine.vhdl:331:54 */
-  assign n3395 = n3394 & n3391;
-  /*# engine.vhdl:331:36 */
-  assign n3396 = ~n3395;
-  /*# engine.vhdl:332:42 */
-  assign n3397 = r[579:577]; // extract
-  /*# engine.vhdl:332:47 */
-  assign n3398 = {28'b0, n3397};  // uext
-  /*# engine.vhdl:332:47 */
-  assign n3400 = n3398 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:333:47 */
-  assign n3401 = instr[5]; // extract
-  /*# engine.vhdl:336:56 */
-  assign n3402 = r[37:6]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n3404 = r[133:102]; // extract
-  /*# engine.vhdl:333:41 */
-  assign n3405 = n3401 ? n3404 : n3402;
-  /*# engine.vhdl:97:18 */
-  assign n3406 = r[145:140]; // extract
-  /*# engine.vhdl:333:41 */
-  assign n3407 = n3401 ? n3406 : 6'b000000;
-  /*# engine.vhdl:333:41 */
-  assign n3410 = n3401 ? 1'b1 : 1'b0;
-  /*# engine.vhdl:341:54 */
-  assign n3411 = r[448:417]; // extract
-  /*# engine.vhdl:332:37 */
-  assign n3413 = n3400 ? n3405 : n3411;
-  /*# engine.vhdl:332:37 */
-  assign n3414 = n3400 ? n3407 : 6'b000000;
-  /*# engine.vhdl:332:37 */
-  assign n3416 = n3400 ? n3410 : 1'b0;
-  /*# engine.vhdl:332:37 */
-  assign n3419 = n3400 ? 1'b0 : 1'b1;
-  /*# engine.vhdl:97:18 */
-  assign n3420 = r[133:102]; // extract
-  /*# engine.vhdl:331:33 */
-  assign n3421 = n3396 ? n3413 : n3420;
-  /*# engine.vhdl:97:18 */
-  assign n3422 = r[145:140]; // extract
-  /*# engine.vhdl:331:33 */
-  assign n3423 = n3396 ? n3414 : n3422;
-  /*# engine.vhdl:331:33 */
-  assign n3425 = n3396 ? n3416 : 1'b0;
-  /*# engine.vhdl:331:33 */
-  assign n3427 = n3396 ? n3419 : 1'b0;
-  /*# engine.vhdl:330:29 */
-  assign n3429 = n3339 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:346:54 */
-  assign n3430 = instr[2:0]; // extract
-  /*# engine.vhdl:347:39 */
-  assign n3432 = instr[6]; // extract
-  /*# engine.vhdl:349:41 */
-  assign n3437 = r[247]; // extract
-  /*# engine.vhdl:349:50 */
-  assign n3438 = ~n3437;
-  /*# engine.vhdl:351:43 */
-  assign n3443 = instr[5]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n3445 = r[247]; // extract
-  /*# engine.vhdl:351:37 */
-  assign n3446 = n3443 ? 1'b1 : n3445;
-  /*# engine.vhdl:351:37 */
-  assign n3449 = n3443 ? 1'b1 : 1'b0;
-  /*# engine.vhdl:357:40 */
-  assign n3452 = ~n4372;
-  /*# engine.vhdl:97:18 */
-  assign n3454 = r[247]; // extract
-  /*# engine.vhdl:357:37 */
-  assign n3455 = n3452 ? 1'b0 : n3454;
-  /*# engine.vhdl:349:33 */
-  assign n3456 = n3438 ? n3446 : n3455;
-  /*# engine.vhdl:349:33 */
-  assign n3457 = n3438 ? n3449 : n4372;
-  /*# engine.vhdl:349:33 */
-  assign n3459 = n3438 ? n4371 : 8'b00000000;
-  /*# engine.vhdl:97:18 */
-  assign n3460 = r[247]; // extract
-  /*# engine.vhdl:347:33 */
-  assign n3461 = n3432 ? n3460 : n3456;
-  /*# engine.vhdl:347:33 */
-  assign n3463 = n3432 ? 1'b0 : n3457;
-  /*# engine.vhdl:347:33 */
-  assign n3465 = n3432 ? 8'b00000000 : n3459;
-  /*# engine.vhdl:347:33 */
-  assign n3467 = n3432 ? n4336 : 8'b00000000;
-  /*# engine.vhdl:345:29 */
-  assign n3469 = n3339 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:312:25 */
-  assign n3470 = {n3469, n3429, n3390};
-  /*# engine.vhdl:97:18 */
-  assign n3471 = r[101:70]; // extract
-  /*# engine.vhdl:312:25 */
+  assign n3463 = n3445 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:314:51 */
+  assign n3464 = n3429[5:0]; // extract
+  /*# engine.vhdl:314:29 */
+  assign n3466 = n3445 == 31'b0000000000000000000000000000101;
+  /*# engine.vhdl:315:29 */
+  assign n3468 = n3445 == 31'b0000000000000000000000000000110;
+  /*# engine.vhdl:316:29 */
+  assign n3471 = n3445 == 31'b0000000000000000000000000000111;
+  /*# engine.vhdl:309:25 */
+  assign n3472 = {n3471, n3468, n3466, n3463, n3456, n3454, n3452};
+  /*# engine.vhdl:107:18 */
+  assign n3473 = r[37:6]; // extract
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3472 = n3471;
-      3'b010: n3472 = n3471;
-      3'b001: n3472 = n3378;
-      default: n3472 = n3471;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3473 = r[133:102]; // extract
-  /*# engine.vhdl:312:25 */
-  always @*
-    case (n3470)
-      3'b100: n3474 = n3473;
-      3'b010: n3474 = n3421;
-      3'b001: n3474 = n3473;
+    case (n3472)
+      7'b1000000: n3474 = n3473;
+      7'b0100000: n3474 = n3473;
+      7'b0010000: n3474 = n3473;
+      7'b0001000: n3474 = n3473;
+      7'b0000100: n3474 = n3473;
+      7'b0000010: n3474 = n3429;
+      7'b0000001: n3474 = n3473;
       default: n3474 = n3473;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3475 = r[139:134]; // extract
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3475 = r[69:38]; // extract
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3476 = n3475;
-      3'b010: n3476 = n3475;
-      3'b001: n3476 = n3380;
+    case (n3472)
+      7'b1000000: n3476 = n3475;
+      7'b0100000: n3476 = n3475;
+      7'b0010000: n3476 = n3475;
+      7'b0001000: n3476 = n3475;
+      7'b0000100: n3476 = n3429;
+      7'b0000010: n3476 = n3475;
+      7'b0000001: n3476 = n3475;
       default: n3476 = n3475;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3477 = r[145:140]; // extract
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3477 = r[101:70]; // extract
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3478 = n3477;
-      3'b010: n3478 = n3423;
-      3'b001: n3478 = n3477;
+    case (n3472)
+      7'b1000000: n3478 = n3429;
+      7'b0100000: n3478 = n3477;
+      7'b0010000: n3478 = n3477;
+      7'b0001000: n3478 = n3477;
+      7'b0000100: n3478 = n3477;
+      7'b0000010: n3478 = n3477;
+      7'b0000001: n3478 = n3477;
       default: n3478 = n3477;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3479 = r[242]; // extract
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3479 = r[139:134]; // extract
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3480 = n3479;
-      3'b010: n3480 = n3479;
-      3'b001: n3480 = n3369;
+    case (n3472)
+      7'b1000000: n3480 = n2919;
+      7'b0100000: n3480 = n3479;
+      7'b0010000: n3480 = n3479;
+      7'b0001000: n3480 = n3479;
+      7'b0000100: n3480 = n3479;
+      7'b0000010: n3480 = n3479;
+      7'b0000001: n3480 = n3479;
       default: n3480 = n3479;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3481 = r[247]; // extract
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3481 = r[177:146]; // extract
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3482 = n3461;
-      3'b010: n3482 = n3481;
-      3'b001: n3482 = n3481;
+    case (n3472)
+      7'b1000000: n3482 = n3481;
+      7'b0100000: n3482 = n3429;
+      7'b0010000: n3482 = n3481;
+      7'b0001000: n3482 = n3481;
+      7'b0000100: n3482 = n3481;
+      7'b0000010: n3482 = n3481;
+      7'b0000001: n3482 = n3481;
       default: n3482 = n3481;
     endcase
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3484 = n3463;
-      3'b010: n3484 = n3425;
-      3'b001: n3484 = n3384;
-      default: n3484 = 1'b0;
+    case (n3472)
+      7'b1000000: n3483 = n3276;
+      7'b0100000: n3483 = n3276;
+      7'b0010000: n3483 = n3464;
+      7'b0001000: n3483 = n3276;
+      7'b0000100: n3483 = n3276;
+      7'b0000010: n3483 = n3276;
+      7'b0000001: n3483 = n3276;
+      default: n3483 = n3276;
     endcase
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3486 = n3465;
-      3'b010: n3486 = 8'b00000000;
-      3'b001: n3486 = 8'b00000000;
-      default: n3486 = 8'b00000000;
+    case (n3472)
+      7'b1000000: n3486 = 1'b0;
+      7'b0100000: n3486 = 1'b0;
+      7'b0010000: n3486 = 1'b1;
+      7'b0001000: n3486 = 1'b0;
+      7'b0000100: n3486 = 1'b0;
+      7'b0000010: n3486 = 1'b0;
+      7'b0000001: n3486 = 1'b0;
+      default: n3486 = 1'b0;
     endcase
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3488 = n3467;
-      3'b010: n3488 = 8'b00000000;
-      3'b001: n3488 = 8'b00000000;
-      default: n3488 = 8'b00000000;
-    endcase
-  /*# engine.vhdl:312:25 */
-  always @*
-    case (n3470)
-      3'b100: n3490 = 1'b0;
-      3'b010: n3490 = n3427;
-      3'b001: n3490 = 1'b0;
+    case (n3472)
+      7'b1000000: n3490 = 1'b0;
+      7'b0100000: n3490 = 1'b0;
+      7'b0010000: n3490 = 1'b0;
+      7'b0001000: n3490 = 1'b1;
+      7'b0000100: n3490 = 1'b0;
+      7'b0000010: n3490 = 1'b0;
+      7'b0000001: n3490 = 1'b1;
       default: n3490 = 1'b0;
     endcase
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3492 = 1'b0;
-      3'b010: n3492 = 1'b0;
-      3'b001: n3492 = n3386;
-      default: n3492 = 1'b0;
+    case (n3472)
+      7'b1000000: n3494 = 1'b0;
+      7'b0100000: n3494 = 1'b0;
+      7'b0010000: n3494 = 1'b0;
+      7'b0001000: n3494 = 1'b1;
+      7'b0000100: n3494 = 1'b0;
+      7'b0000010: n3494 = 1'b0;
+      7'b0000001: n3494 = 1'b0;
+      default: n3494 = 1'b0;
     endcase
-  /*# engine.vhdl:312:25 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3470)
-      3'b100: n3494 = 32'b00000000000000000000000000000000;
-      3'b010: n3494 = 32'b00000000000000000000000000000000;
-      3'b001: n3494 = n3388;
-      default: n3494 = 32'b00000000000000000000000000000000;
+    case (n3472)
+      7'b1000000: n3496 = 5'b00000;
+      7'b0100000: n3496 = 5'b00000;
+      7'b0010000: n3496 = 5'b00000;
+      7'b0001000: n3496 = n3458;
+      7'b0000100: n3496 = 5'b00000;
+      7'b0000010: n3496 = 5'b00000;
+      7'b0000001: n3496 = n3447;
+      default: n3496 = 5'b00000;
     endcase
-  /*# engine.vhdl:311:21 */
-  assign n3497 = n2788 == 3'b100;
-  /*# engine.vhdl:365:47 */
-  assign n3498 = instr[8:6]; // extract
-  /*# engine.vhdl:366:47 */
-  assign n3500 = instr[5:4]; // extract
-  /*# engine.vhdl:367:47 */
-  assign n3502 = instr[2:0]; // extract
-  /*# engine.vhdl:368:42 */
-  assign n3505 = {28'b0, n3502};  // uext
-  /*# engine.vhdl:368:55 */
-  assign n3506 = r[37:6]; // extract
-  /*# engine.vhdl:368:60 */
-  assign n3507 = r[69:38]; // extract
-  /*# engine.vhdl:368:71 */
-  assign n3508 = r[101:70]; // extract
-  /*# engine.vhdl:368:78 */
-  assign n3509 = r[133:102]; // extract
-  /*# engine.vhdl:147:17 */
-  assign n3515 = n3505 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:148:17 */
-  assign n3517 = n3505 == 31'b0000000000000000000000000000001;
-  /*# engine.vhdl:149:17 */
-  assign n3519 = n3505 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:150:17 */
-  assign n3522 = n3505 == 31'b0000000000000000000000000000011;
-  /*# engine.vhdl:151:17 */
-  assign n3524 = n3505 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:152:17 */
-  assign n3526 = n3505 == 31'b0000000000000000000000000000101;
-  /*# engine.vhdl:153:17 */
-  assign n3528 = n3505 == 31'b0000000000000000000000000000110;
-  /*# engine.vhdl:146:13 */
-  assign n3529 = {n3528, n3526, n3524, n3522, n3519, n3517, n3515};
-  /*# engine.vhdl:146:13 */
+  /*# engine.vhdl:309:25 */
   always @*
-    case (n3529)
-      7'b1000000: n3530 = n3508;
-      7'b0100000: n3530 = tb24;
-      7'b0010000: n3530 = n2760;
-      7'b0001000: n3530 = 32'b00000000000000000000000000000000;
-      7'b0000100: n3530 = n3507;
-      7'b0000010: n3530 = n3506;
-      7'b0000001: n3530 = n4242;
-      default: n3530 = n3509;
+    case (n3472)
+      7'b1000000: n3498 = 6'b000000;
+      7'b0100000: n3498 = 6'b000000;
+      7'b0010000: n3498 = 6'b000000;
+      7'b0001000: n3498 = n2919;
+      7'b0000100: n3498 = 6'b000000;
+      7'b0000010: n3498 = 6'b000000;
+      7'b0000001: n3498 = n2919;
+      default: n3498 = 6'b000000;
     endcase
-  /*# engine.vhdl:369:33 */
-  assign n3531 = {29'b0, n3502};  // uext
-  /*# engine.vhdl:369:33 */
-  assign n3533 = n3531 == 32'b00000000000000000000000000000100;
-  /*# engine.vhdl:369:25 */
-  assign n3535 = n3533 ? 1'b0 : n2759;
-  /*# engine.vhdl:373:84 */
-  assign n3536 = n2670[9:5]; // extract
-  /*# engine.vhdl:373:69 */
-  assign n3537 = {26'b0, n3536};  // uext
-  /*# engine.vhdl:373:29 */
-  assign n3540 = n3498 == 3'b000;
-  /*# engine.vhdl:374:48 */
-  assign n3541 = r[37:6]; // extract
-  /*# engine.vhdl:374:29 */
-  assign n3543 = n3498 == 3'b001;
-  /*# engine.vhdl:375:48 */
-  assign n3544 = r[69:38]; // extract
-  /*# engine.vhdl:375:29 */
-  assign n3546 = n3498 == 3'b010;
-  /*# engine.vhdl:376:48 */
-  assign n3547 = r[177:146]; // extract
-  /*# engine.vhdl:376:29 */
-  assign n3549 = n3498 == 3'b011;
+  /*# engine.vhdl:309:25 */
+  always @*
+    case (n3472)
+      7'b1000000: n3500 = 32'b00000000000000000000000000000000;
+      7'b0100000: n3500 = 32'b00000000000000000000000000000000;
+      7'b0010000: n3500 = 32'b00000000000000000000000000000000;
+      7'b0001000: n3500 = n3429;
+      7'b0000100: n3500 = 32'b00000000000000000000000000000000;
+      7'b0000010: n3500 = 32'b00000000000000000000000000000000;
+      7'b0000001: n3500 = n3429;
+      default: n3500 = 32'b00000000000000000000000000000000;
+    endcase
+  /*# engine.vhdl:300:21 */
+  assign n3502 = n2799 == 3'b011;
+  /*# engine.vhdl:321:44 */
+  assign n3503 = instr[8:7]; // extract
+  /*# engine.vhdl:321:30 */
+  assign n3504 = {29'b0, n3503};  // uext
+  /*# engine.vhdl:323:44 */
+  assign n3505 = instr[6]; // extract
+  /*# engine.vhdl:323:60 */
+  assign n3506 = r[139:134]; // extract
+  /*# engine.vhdl:323:74 */
+  assign n3507 = n2670[57:52]; // extract
+  /*# engine.vhdl:323:68 */
+  assign n3508 = $unsigned(n3506) < $unsigned(n3507);
+  /*# engine.vhdl:323:54 */
+  assign n3509 = n3508 & n3505;
+  /*# engine.vhdl:323:36 */
+  assign n3510 = ~n3509;
+  /*# engine.vhdl:324:42 */
+  assign n3511 = r[430:428]; // extract
+  /*# engine.vhdl:324:47 */
+  assign n3512 = {28'b0, n3511};  // uext
+  /*# engine.vhdl:324:47 */
+  assign n3514 = $unsigned(n3512) >= $unsigned(31'b0000000000000000000000000000010);
+  /*# engine.vhdl:325:47 */
+  assign n3515 = instr[5]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n3519 = r[101:70]; // extract
+  /*# engine.vhdl:325:41 */
+  assign n3520 = n3515 ? n3519 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:107:18 */
+  assign n3521 = r[139:134]; // extract
+  /*# engine.vhdl:325:41 */
+  assign n3522 = n3515 ? n3521 : 6'b000000;
+  /*# engine.vhdl:107:18 */
+  assign n3523 = r[218]; // extract
+  /*# engine.vhdl:325:41 */
+  assign n3524 = n3515 ? n3523 : 1'b1;
+  /*# engine.vhdl:325:41 */
+  assign n3527 = n3515 ? 1'b1 : 1'b0;
+  /*# engine.vhdl:334:53 */
+  assign n3528 = r[101:70]; // extract
+  /*# engine.vhdl:324:37 */
+  assign n3531 = n3514 ? n3520 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:324:37 */
+  assign n3532 = n3514 ? n3522 : 6'b000000;
+  /*# engine.vhdl:107:18 */
+  assign n3533 = r[218]; // extract
+  /*# engine.vhdl:323:33 */
+  assign n3534 = n3547 ? n3524 : n3533;
+  /*# engine.vhdl:324:37 */
+  assign n3536 = n3514 ? n3527 : 1'b0;
+  /*# engine.vhdl:324:37 */
+  assign n3539 = n3514 ? 1'b0 : 1'b1;
+  /*# engine.vhdl:324:37 */
+  assign n3541 = n3514 ? 32'b00000000000000000000000000000000 : n3528;
+  /*# engine.vhdl:107:18 */
+  assign n3542 = r[101:70]; // extract
+  /*# engine.vhdl:323:33 */
+  assign n3543 = n3510 ? n3531 : n3542;
+  /*# engine.vhdl:107:18 */
+  assign n3544 = r[139:134]; // extract
+  /*# engine.vhdl:323:33 */
+  assign n3545 = n3510 ? n3532 : n3544;
+  /*# engine.vhdl:323:33 */
+  assign n3547 = n3514 & n3510;
+  /*# engine.vhdl:323:33 */
+  assign n3549 = n3510 ? n3536 : 1'b0;
+  /*# engine.vhdl:323:33 */
+  assign n3551 = n3510 ? n3539 : 1'b0;
+  /*# engine.vhdl:323:33 */
+  assign n3553 = n3510 ? n3541 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:322:29 */
+  assign n3555 = n3504 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:340:44 */
+  assign n3556 = instr[6]; // extract
+  /*# engine.vhdl:340:60 */
+  assign n3557 = r[145:140]; // extract
+  /*# engine.vhdl:340:74 */
+  assign n3558 = n2670[63:58]; // extract
+  /*# engine.vhdl:340:68 */
+  assign n3559 = $unsigned(n3557) < $unsigned(n3558);
+  /*# engine.vhdl:340:54 */
+  assign n3560 = n3559 & n3556;
+  /*# engine.vhdl:340:36 */
+  assign n3561 = ~n3560;
+  /*# engine.vhdl:341:42 */
+  assign n3562 = r[427:425]; // extract
+  /*# engine.vhdl:341:47 */
+  assign n3563 = {28'b0, n3562};  // uext
+  /*# engine.vhdl:341:47 */
+  assign n3565 = n3563 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:342:47 */
+  assign n3566 = instr[5]; // extract
+  /*# engine.vhdl:345:56 */
+  assign n3567 = r[37:6]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n3569 = r[133:102]; // extract
+  /*# engine.vhdl:342:41 */
+  assign n3570 = n3566 ? n3569 : n3567;
+  /*# engine.vhdl:107:18 */
+  assign n3571 = r[145:140]; // extract
+  /*# engine.vhdl:342:41 */
+  assign n3572 = n3566 ? n3571 : 6'b000000;
+  /*# engine.vhdl:342:41 */
+  assign n3575 = n3566 ? 1'b1 : 1'b0;
+  /*# engine.vhdl:350:54 */
+  assign n3576 = r[360:329]; // extract
+  /*# engine.vhdl:341:37 */
+  assign n3578 = n3565 ? n3570 : n3576;
+  /*# engine.vhdl:341:37 */
+  assign n3579 = n3565 ? n3572 : 6'b000000;
+  /*# engine.vhdl:341:37 */
+  assign n3581 = n3565 ? n3575 : 1'b0;
+  /*# engine.vhdl:341:37 */
+  assign n3584 = n3565 ? 1'b0 : 1'b1;
+  /*# engine.vhdl:107:18 */
+  assign n3585 = r[133:102]; // extract
+  /*# engine.vhdl:340:33 */
+  assign n3586 = n3561 ? n3578 : n3585;
+  /*# engine.vhdl:107:18 */
+  assign n3587 = r[145:140]; // extract
+  /*# engine.vhdl:340:33 */
+  assign n3588 = n3561 ? n3579 : n3587;
+  /*# engine.vhdl:340:33 */
+  assign n3590 = n3561 ? n3581 : 1'b0;
+  /*# engine.vhdl:340:33 */
+  assign n3592 = n3561 ? n3584 : 1'b0;
+  /*# engine.vhdl:339:29 */
+  assign n3594 = n3504 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:355:54 */
+  assign n3595 = instr[2:0]; // extract
+  /*# engine.vhdl:356:39 */
+  assign n3597 = instr[6]; // extract
+  /*# engine.vhdl:358:41 */
+  assign n3602 = r[223]; // extract
+  /*# engine.vhdl:358:50 */
+  assign n3603 = ~n3602;
+  /*# engine.vhdl:360:43 */
+  assign n3608 = instr[5]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n3610 = r[223]; // extract
+  /*# engine.vhdl:360:37 */
+  assign n3611 = n3608 ? 1'b1 : n3610;
+  /*# engine.vhdl:360:37 */
+  assign n3614 = n3608 ? 1'b1 : 1'b0;
+  /*# engine.vhdl:366:40 */
+  assign n3617 = ~n4541;
+  /*# engine.vhdl:107:18 */
+  assign n3619 = r[223]; // extract
+  /*# engine.vhdl:366:37 */
+  assign n3620 = n3617 ? 1'b0 : n3619;
+  /*# engine.vhdl:358:33 */
+  assign n3621 = n3603 ? n3611 : n3620;
+  /*# engine.vhdl:358:33 */
+  assign n3622 = n3603 ? n3614 : n4541;
+  /*# engine.vhdl:358:33 */
+  assign n3624 = n3603 ? n4540 : 8'b00000000;
+  /*# engine.vhdl:107:18 */
+  assign n3625 = r[223]; // extract
+  /*# engine.vhdl:356:33 */
+  assign n3626 = n3597 ? n3625 : n3621;
+  /*# engine.vhdl:356:33 */
+  assign n3628 = n3597 ? 1'b0 : n3622;
+  /*# engine.vhdl:356:33 */
+  assign n3630 = n3597 ? 8'b00000000 : n3624;
+  /*# engine.vhdl:356:33 */
+  assign n3632 = n3597 ? n4505 : 8'b00000000;
+  /*# engine.vhdl:354:29 */
+  assign n3634 = n3504 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:321:25 */
+  assign n3635 = {n3634, n3594, n3555};
+  /*# engine.vhdl:107:18 */
+  assign n3636 = r[101:70]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3637 = n3636;
+      3'b010: n3637 = n3636;
+      3'b001: n3637 = n3543;
+      default: n3637 = n3636;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3638 = r[133:102]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3639 = n3638;
+      3'b010: n3639 = n3586;
+      3'b001: n3639 = n3638;
+      default: n3639 = n3638;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3640 = r[139:134]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3641 = n3640;
+      3'b010: n3641 = n3640;
+      3'b001: n3641 = n3545;
+      default: n3641 = n3640;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3642 = r[145:140]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3643 = n3642;
+      3'b010: n3643 = n3588;
+      3'b001: n3643 = n3642;
+      default: n3643 = n3642;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3644 = r[218]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3645 = n3644;
+      3'b010: n3645 = n3644;
+      3'b001: n3645 = n3534;
+      default: n3645 = n3644;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3646 = r[223]; // extract
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3647 = n3626;
+      3'b010: n3647 = n3646;
+      3'b001: n3647 = n3646;
+      default: n3647 = n3646;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3649 = n3628;
+      3'b010: n3649 = n3590;
+      3'b001: n3649 = n3549;
+      default: n3649 = 1'b0;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3651 = n3630;
+      3'b010: n3651 = 8'b00000000;
+      3'b001: n3651 = 8'b00000000;
+      default: n3651 = 8'b00000000;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3653 = n3632;
+      3'b010: n3653 = 8'b00000000;
+      3'b001: n3653 = 8'b00000000;
+      default: n3653 = 8'b00000000;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3655 = 1'b0;
+      3'b010: n3655 = n3592;
+      3'b001: n3655 = 1'b0;
+      default: n3655 = 1'b0;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3657 = 1'b0;
+      3'b010: n3657 = 1'b0;
+      3'b001: n3657 = n3551;
+      default: n3657 = 1'b0;
+    endcase
+  /*# engine.vhdl:321:25 */
+  always @*
+    case (n3635)
+      3'b100: n3659 = 32'b00000000000000000000000000000000;
+      3'b010: n3659 = 32'b00000000000000000000000000000000;
+      3'b001: n3659 = n3553;
+      default: n3659 = 32'b00000000000000000000000000000000;
+    endcase
+  /*# engine.vhdl:320:21 */
+  assign n3662 = n2799 == 3'b100;
+  /*# engine.vhdl:374:47 */
+  assign n3663 = instr[8:6]; // extract
+  /*# engine.vhdl:375:47 */
+  assign n3665 = instr[5:4]; // extract
+  /*# engine.vhdl:376:47 */
+  assign n3667 = instr[2:0]; // extract
+  /*# engine.vhdl:377:42 */
+  assign n3670 = {28'b0, n3667};  // uext
   /*# engine.vhdl:377:55 */
-  assign n3550 = r[5:0]; // extract
-  /*# engine.vhdl:377:46 */
-  assign n3551 = {26'b0, n3550};  // uext
-  /*# engine.vhdl:377:29 */
-  assign n3553 = n3498 == 3'b100;
-  /*# engine.vhdl:378:48 */
-  assign n3554 = r[101:70]; // extract
-  /*# engine.vhdl:378:29 */
-  assign n3556 = n3498 == 3'b101;
-  /*# engine.vhdl:379:48 */
-  assign n3557 = r[133:102]; // extract
-  /*# engine.vhdl:379:29 */
-  assign n3559 = n3498 == 3'b110;
-  /*# engine.vhdl:380:53 */
-  assign n3560 = r[209:178]; // extract
-  /*# engine.vhdl:372:25 */
-  assign n3561 = {n3559, n3556, n3553, n3549, n3546, n3543, n3540};
-  /*# engine.vhdl:372:25 */
+  assign n3671 = r[37:6]; // extract
+  /*# engine.vhdl:377:60 */
+  assign n3672 = r[69:38]; // extract
+  /*# engine.vhdl:377:71 */
+  assign n3673 = r[101:70]; // extract
+  /*# engine.vhdl:377:78 */
+  assign n3674 = r[133:102]; // extract
+  /*# engine.vhdl:157:17 */
+  assign n3680 = n3670 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:158:17 */
+  assign n3682 = n3670 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:159:17 */
+  assign n3684 = n3670 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:160:17 */
+  assign n3687 = n3670 == 31'b0000000000000000000000000000011;
+  /*# engine.vhdl:161:17 */
+  assign n3689 = n3670 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:162:17 */
+  assign n3691 = n3670 == 31'b0000000000000000000000000000101;
+  /*# engine.vhdl:163:17 */
+  assign n3693 = n3670 == 31'b0000000000000000000000000000110;
+  /*# engine.vhdl:156:13 */
+  assign n3694 = {n3693, n3691, n3689, n3687, n3684, n3682, n3680};
+  /*# engine.vhdl:156:13 */
   always @*
-    case (n3561)
-      7'b1000000: n3562 = n3557;
-      7'b0100000: n3562 = n3554;
-      7'b0010000: n3562 = n3551;
-      7'b0001000: n3562 = n3547;
-      7'b0000100: n3562 = n3544;
-      7'b0000010: n3562 = n3541;
-      7'b0000001: n3562 = n4377;
-      default: n3562 = n3560;
+    case (n3694)
+      7'b1000000: n3695 = n3673;
+      7'b0100000: n3695 = tb24;
+      7'b0010000: n3695 = n2771;
+      7'b0001000: n3695 = 32'b00000000000000000000000000000000;
+      7'b0000100: n3695 = n3672;
+      7'b0000010: n3695 = n3671;
+      7'b0000001: n3695 = n4431;
+      default: n3695 = n3674;
     endcase
+  /*# engine.vhdl:378:33 */
+  assign n3696 = {29'b0, n3667};  // uext
+  /*# engine.vhdl:378:33 */
+  assign n3698 = n3696 == 32'b00000000000000000000000000000100;
+  /*# engine.vhdl:378:25 */
+  assign n3700 = n3698 ? 1'b0 : n2770;
+  /*# engine.vhdl:382:29 */
+  assign n3702 = n3663 == 3'b000;
+  /*# engine.vhdl:383:48 */
+  assign n3703 = r[37:6]; // extract
   /*# engine.vhdl:383:29 */
-  assign n3564 = n3500 == 2'b00;
-  /*# engine.vhdl:384:46 */
-  assign n3565 = ~n3530;
+  assign n3705 = n3663 == 3'b001;
+  /*# engine.vhdl:384:48 */
+  assign n3706 = r[69:38]; // extract
   /*# engine.vhdl:384:29 */
-  assign n3567 = n3500 == 2'b01;
-  /*# engine.vhdl:385:50 */
-  assign n3568 = n3562 + n3530;
+  assign n3708 = n3663 == 3'b010;
+  /*# engine.vhdl:385:48 */
+  assign n3709 = r[177:146]; // extract
   /*# engine.vhdl:385:29 */
-  assign n3570 = n3500 == 2'b10;
-  /*# engine.vhdl:387:44 */
-  assign n3571 = n3562 - n3530;
-  /*# engine.vhdl:388:53 */
-  assign n3572 = $unsigned(n3562) < $unsigned(n3530);
-  /*# engine.vhdl:388:44 */
-  assign n3574 = n3572 ? 1'b1 : 1'b0;
-  /*# engine.vhdl:382:25 */
-  assign n3576 = {n3570, n3567, n3564};
-  /*# engine.vhdl:97:18 */
-  assign n3577 = r[242]; // extract
-  /*# engine.vhdl:382:25 */
+  assign n3711 = n3663 == 3'b011;
+  /*# engine.vhdl:386:55 */
+  assign n3712 = r[5:0]; // extract
+  /*# engine.vhdl:386:46 */
+  assign n3713 = {26'b0, n3712};  // uext
+  /*# engine.vhdl:386:29 */
+  assign n3715 = n3663 == 3'b100;
+  /*# engine.vhdl:387:48 */
+  assign n3716 = r[101:70]; // extract
+  /*# engine.vhdl:387:29 */
+  assign n3718 = n3663 == 3'b101;
+  /*# engine.vhdl:388:48 */
+  assign n3719 = r[133:102]; // extract
+  /*# engine.vhdl:388:29 */
+  assign n3721 = n3663 == 3'b110;
+  /*# engine.vhdl:389:60 */
+  assign n3722 = r[197:178]; // extract
+  /*# engine.vhdl:389:51 */
+  assign n3723 = {12'b0, n3722};  // uext
+  /*# engine.vhdl:381:25 */
+  assign n3724 = {n3721, n3718, n3715, n3711, n3708, n3705, n3702};
+  /*# engine.vhdl:381:25 */
   always @*
-    case (n3576)
-      3'b100: n3578 = n3577;
-      3'b010: n3578 = n3577;
-      3'b001: n3578 = n3577;
-      default: n3578 = n3574;
+    case (n3724)
+      7'b1000000: n3726 = n3719;
+      7'b0100000: n3726 = n3716;
+      7'b0010000: n3726 = n3713;
+      7'b0001000: n3726 = n3709;
+      7'b0000100: n3726 = n3706;
+      7'b0000010: n3726 = n3703;
+      7'b0000001: n3726 = 32'b00000000000000000000000000000000;
+      default: n3726 = n3723;
     endcase
-  /*# engine.vhdl:382:25 */
-  always @*
-    case (n3576)
-      3'b100: n3579 = n3568;
-      3'b010: n3579 = n3565;
-      3'b001: n3579 = n3530;
-      default: n3579 = n3571;
-    endcase
-  /*# engine.vhdl:391:54 */
-  assign n3581 = n2670[9:5]; // extract
-  /*# engine.vhdl:391:79 */
-  assign n3582 = n2670[30:25]; // extract
-  /*# engine.vhdl:391:64 */
-  assign n3583 = {25'b0, n3582};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3594 = {1'b0, n3583};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3596 = $signed(n3594) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3597 = {1'b0, n3583};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3599 = $signed(n3597) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3601 = 32'b00000000000000000000000000000001 << n3583;
-  /*# engine.vhdl:81:56 */
-  assign n3603 = n3601 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3605 = n3599 ? n3603 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3607 = n3596 ? 32'b11111111111111111111111111111111 : n3605;
-  /*# engine.vhdl:84:35 */
-  assign n3609 = {26'b0, n3581};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3618 = {1'b0, n3583};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3620 = $signed(n3618) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3621 = {1'b0, n3583};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3623 = $signed(n3621) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3625 = 32'b00000000000000000000000000000001 << n3583;
-  /*# engine.vhdl:81:56 */
-  assign n3627 = n3625 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3629 = n3623 ? n3627 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3631 = n3620 ? 32'b11111111111111111111111111111111 : n3629;
-  /*# engine.vhdl:86:30 */
-  assign n3633 = n3579 & n3631;
-  /*# engine.vhdl:86:37 */
-  assign n3634 = {26'b0, n3581};  // uext
-  /*# engine.vhdl:139:26 */
-  assign n3637 = n2906 | n4382;
-  /*# engine.vhdl:140:31 */
-  assign n3638 = ~n4382;
-  /*# engine.vhdl:140:27 */
-  assign n3639 = n2908 & n3638;
-  /*# engine.vhdl:140:39 */
-  assign n3640 = n3639 | n4387;
-  /*# engine.vhdl:391:29 */
-  assign n3642 = n3498 == 3'b000;
   /*# engine.vhdl:392:29 */
-  assign n3644 = n3498 == 3'b001;
+  assign n3728 = n3665 == 2'b00;
+  /*# engine.vhdl:393:46 */
+  assign n3729 = ~n3695;
   /*# engine.vhdl:393:29 */
-  assign n3646 = n3498 == 3'b010;
+  assign n3731 = n3665 == 2'b01;
+  /*# engine.vhdl:394:50 */
+  assign n3732 = n3726 + n3695;
   /*# engine.vhdl:394:29 */
-  assign n3648 = n3498 == 3'b011;
-  /*# engine.vhdl:395:49 */
-  assign n3649 = n3579[5:0]; // extract
-  /*# engine.vhdl:395:29 */
-  assign n3651 = n3498 == 3'b100;
-  /*# engine.vhdl:396:29 */
-  assign n3654 = n3498 == 3'b101;
-  /*# engine.vhdl:397:29 */
-  assign n3657 = n3498 == 3'b110;
-  /*# engine.vhdl:390:25 */
-  assign n3659 = {n3657, n3654, n3651, n3648, n3646, n3644, n3642};
-  /*# engine.vhdl:97:18 */
-  assign n3660 = r[37:6]; // extract
-  /*# engine.vhdl:390:25 */
+  assign n3734 = n3665 == 2'b10;
+  /*# engine.vhdl:396:44 */
+  assign n3735 = n3726 - n3695;
+  /*# engine.vhdl:397:53 */
+  assign n3736 = $unsigned(n3726) < $unsigned(n3695);
+  /*# engine.vhdl:397:44 */
+  assign n3738 = n3736 ? 1'b1 : 1'b0;
+  /*# engine.vhdl:391:25 */
+  assign n3740 = {n3734, n3731, n3728};
+  /*# engine.vhdl:107:18 */
+  assign n3741 = r[218]; // extract
+  /*# engine.vhdl:391:25 */
   always @*
-    case (n3659)
-      7'b1000000: n3661 = n3660;
-      7'b0100000: n3661 = n3660;
-      7'b0010000: n3661 = n3660;
-      7'b0001000: n3661 = n3660;
-      7'b0000100: n3661 = n3660;
-      7'b0000010: n3661 = n3579;
-      7'b0000001: n3661 = n3660;
-      default: n3661 = n3660;
+    case (n3740)
+      3'b100: n3742 = n3741;
+      3'b010: n3742 = n3741;
+      3'b001: n3742 = n3741;
+      default: n3742 = n3738;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3662 = r[69:38]; // extract
-  /*# engine.vhdl:390:25 */
+  /*# engine.vhdl:391:25 */
   always @*
-    case (n3659)
-      7'b1000000: n3663 = n3662;
-      7'b0100000: n3663 = n3662;
-      7'b0010000: n3663 = n3662;
-      7'b0001000: n3663 = n3662;
-      7'b0000100: n3663 = n3579;
-      7'b0000010: n3663 = n3662;
-      7'b0000001: n3663 = n3662;
-      default: n3663 = n3662;
+    case (n3740)
+      3'b100: n3743 = n3732;
+      3'b010: n3743 = n3729;
+      3'b001: n3743 = n3695;
+      default: n3743 = n3735;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3664 = r[101:70]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3665 = n3664;
-      7'b0100000: n3665 = n3579;
-      7'b0010000: n3665 = n3664;
-      7'b0001000: n3665 = n3664;
-      7'b0000100: n3665 = n3664;
-      7'b0000010: n3665 = n3664;
-      7'b0000001: n3665 = n3664;
-      default: n3665 = n3664;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3666 = r[133:102]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3667 = n3579;
-      7'b0100000: n3667 = n3666;
-      7'b0010000: n3667 = n3666;
-      7'b0001000: n3667 = n3666;
-      7'b0000100: n3667 = n3666;
-      7'b0000010: n3667 = n3666;
-      7'b0000001: n3667 = n3666;
-      default: n3667 = n3666;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3668 = r[139:134]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3669 = n3668;
-      7'b0100000: n3669 = 6'b000000;
-      7'b0010000: n3669 = n3668;
-      7'b0001000: n3669 = n3668;
-      7'b0000100: n3669 = n3668;
-      7'b0000010: n3669 = n3668;
-      7'b0000001: n3669 = n3668;
-      default: n3669 = n3668;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3670 = r[145:140]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3671 = 6'b000000;
-      7'b0100000: n3671 = n3670;
-      7'b0010000: n3671 = n3670;
-      7'b0001000: n3671 = n3670;
-      7'b0000100: n3671 = n3670;
-      7'b0000010: n3671 = n3670;
-      7'b0000001: n3671 = n3670;
-      default: n3671 = n3670;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3672 = r[177:146]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3673 = n3672;
-      7'b0100000: n3673 = n3672;
-      7'b0010000: n3673 = n3672;
-      7'b0001000: n3673 = n3579;
-      7'b0000100: n3673 = n3672;
-      7'b0000010: n3673 = n3672;
-      7'b0000001: n3673 = n3672;
-      default: n3673 = n3672;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3674 = r[209:178]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3675 = n3674;
-      7'b0100000: n3675 = n3674;
-      7'b0010000: n3675 = n3674;
-      7'b0001000: n3675 = n3674;
-      7'b0000100: n3675 = n3674;
-      7'b0000010: n3675 = n3674;
-      7'b0000001: n3675 = n3674;
-      default: n3675 = n3579;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3676 = r[241:210]; // extract
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3677 = n3676;
-      7'b0100000: n3677 = n3676;
-      7'b0010000: n3677 = n3676;
-      7'b0001000: n3677 = n3676;
-      7'b0000100: n3677 = n3676;
-      7'b0000010: n3677 = n3676;
-      7'b0000001: n3677 = n3676;
-      default: n3677 = 32'b00000000000000000000000000000000;
-    endcase
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3678 = n2912;
-      7'b0100000: n3678 = n2912;
-      7'b0010000: n3678 = n3649;
-      7'b0001000: n3678 = n2912;
-      7'b0000100: n3678 = n2912;
-      7'b0000010: n3678 = n2912;
-      7'b0000001: n3678 = n2912;
-      default: n3678 = n2912;
-    endcase
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3681 = 1'b0;
-      7'b0100000: n3681 = 1'b0;
-      7'b0010000: n3681 = 1'b1;
-      7'b0001000: n3681 = 1'b0;
-      7'b0000100: n3681 = 1'b0;
-      7'b0000010: n3681 = 1'b0;
-      7'b0000001: n3681 = 1'b0;
-      default: n3681 = 1'b0;
-    endcase
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3682 = n2906;
-      7'b0100000: n3682 = n2906;
-      7'b0010000: n3682 = n2906;
-      7'b0001000: n3682 = n2906;
-      7'b0000100: n3682 = n2906;
-      7'b0000010: n3682 = n2906;
-      7'b0000001: n3682 = n3637;
-      default: n3682 = n2906;
-    endcase
-  /*# engine.vhdl:390:25 */
-  always @*
-    case (n3659)
-      7'b1000000: n3683 = n2908;
-      7'b0100000: n3683 = n2908;
-      7'b0010000: n3683 = n2908;
-      7'b0001000: n3683 = n2908;
-      7'b0000100: n3683 = n2908;
-      7'b0000010: n3683 = n2908;
-      7'b0000001: n3683 = n3640;
-      default: n3683 = n2908;
-    endcase
-  /*# engine.vhdl:364:21 */
-  assign n3685 = n2788 == 3'b101;
-  /*# engine.vhdl:402:42 */
-  assign n3686 = instr[5:0]; // extract
-  /*# engine.vhdl:402:32 */
-  assign n3687 = {26'b0, n3686};  // uext
-  /*# engine.vhdl:403:44 */
-  assign n3688 = instr[8:6]; // extract
-  /*# engine.vhdl:403:30 */
-  assign n3689 = {28'b0, n3688};  // uext
-  /*# engine.vhdl:404:54 */
-  assign n3691 = n2670[14:10]; // extract
-  /*# engine.vhdl:404:79 */
-  assign n3692 = n2670[33:31]; // extract
-  /*# engine.vhdl:404:64 */
-  assign n3693 = {28'b0, n3692};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3704 = {1'b0, n3693};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3706 = $signed(n3704) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3707 = {1'b0, n3693};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3709 = $signed(n3707) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3711 = 32'b00000000000000000000000000000001 << n3693;
-  /*# engine.vhdl:81:56 */
-  assign n3713 = n3711 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3715 = n3709 ? n3713 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3717 = n3706 ? 32'b11111111111111111111111111111111 : n3715;
-  /*# engine.vhdl:84:35 */
-  assign n3719 = {26'b0, n3691};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3728 = {1'b0, n3693};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3730 = $signed(n3728) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3731 = {1'b0, n3693};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3733 = $signed(n3731) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3735 = 32'b00000000000000000000000000000001 << n3693;
-  /*# engine.vhdl:81:56 */
-  assign n3737 = n3735 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3739 = n3733 ? n3737 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3741 = n3730 ? 32'b11111111111111111111111111111111 : n3739;
-  /*# engine.vhdl:86:30 */
-  assign n3743 = n3687 & n3741;
-  /*# engine.vhdl:86:37 */
-  assign n3744 = {26'b0, n3691};  // uext
-  /*# engine.vhdl:139:26 */
-  assign n3747 = n2906 | n4392;
-  /*# engine.vhdl:140:31 */
-  assign n3748 = ~n4392;
-  /*# engine.vhdl:140:27 */
-  assign n3749 = n2908 & n3748;
-  /*# engine.vhdl:140:39 */
-  assign n3750 = n3749 | n4397;
+  /*# engine.vhdl:400:54 */
+  assign n3745 = n2670[9:5]; // extract
+  /*# engine.vhdl:400:79 */
+  assign n3746 = n2670[30:25]; // extract
+  /*# engine.vhdl:400:29 */
+  assign n3751 = n3663 == 3'b000;
+  /*# engine.vhdl:401:29 */
+  assign n3753 = n3663 == 3'b001;
+  /*# engine.vhdl:402:29 */
+  assign n3755 = n3663 == 3'b010;
+  /*# engine.vhdl:403:29 */
+  assign n3757 = n3663 == 3'b011;
+  /*# engine.vhdl:404:49 */
+  assign n3758 = n3743[5:0]; // extract
   /*# engine.vhdl:404:29 */
-  assign n3752 = n3689 == 31'b0000000000000000000000000000000;
+  assign n3760 = n3663 == 3'b100;
   /*# engine.vhdl:405:29 */
-  assign n3754 = n3689 == 31'b0000000000000000000000000000001;
+  assign n3763 = n3663 == 3'b101;
   /*# engine.vhdl:406:29 */
-  assign n3756 = n3689 == 31'b0000000000000000000000000000010;
-  /*# engine.vhdl:407:54 */
-  assign n3758 = n2670[14:10]; // extract
-  /*# engine.vhdl:407:79 */
-  assign n3759 = n2670[33:31]; // extract
-  /*# engine.vhdl:407:64 */
-  assign n3760 = {28'b0, n3759};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3771 = {1'b0, n3760};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3773 = $signed(n3771) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3774 = {1'b0, n3760};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3776 = $signed(n3774) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3778 = 32'b00000000000000000000000000000001 << n3760;
-  /*# engine.vhdl:81:56 */
-  assign n3780 = n3778 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3782 = n3776 ? n3780 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3784 = n3773 ? 32'b11111111111111111111111111111111 : n3782;
-  /*# engine.vhdl:84:35 */
-  assign n3786 = {26'b0, n3758};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3795 = {1'b0, n3760};  // uext
-  /*# engine.vhdl:78:18 */
-  assign n3797 = $signed(n3795) >= $signed(32'b00000000000000000000000000100000);
-  /*# engine.vhdl:80:21 */
-  assign n3798 = {1'b0, n3760};  // uext
-  /*# engine.vhdl:80:21 */
-  assign n3800 = $signed(n3798) > $signed(32'b00000000000000000000000000000000);
-  /*# engine.vhdl:81:18 */
-  assign n3802 = 32'b00000000000000000000000000000001 << n3760;
-  /*# engine.vhdl:81:56 */
-  assign n3804 = n3802 - 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:80:9 */
-  assign n3806 = n3800 ? n3804 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:78:9 */
-  assign n3808 = n3797 ? 32'b11111111111111111111111111111111 : n3806;
-  /*# engine.vhdl:86:30 */
-  assign n3810 = n3687 & n3808;
-  /*# engine.vhdl:86:37 */
-  assign n3811 = {26'b0, n3758};  // uext
-  /*# engine.vhdl:136:26 */
-  assign n3815 = 32'b00000000000000000000000000000000 | n4402;
-  /*# engine.vhdl:137:31 */
-  assign n3816 = ~n4402;
-  /*# engine.vhdl:137:27 */
-  assign n3818 = 32'b00000000000000000000000000000000 & n3816;
-  /*# engine.vhdl:137:39 */
-  assign n3819 = n3818 | n4407;
-  /*# engine.vhdl:407:29 */
-  assign n3821 = n3689 == 31'b0000000000000000000000000000011;
-  /*# engine.vhdl:408:29 */
-  assign n3824 = n3689 == 31'b0000000000000000000000000000100;
-  /*# engine.vhdl:409:53 */
-  assign n3825 = instr[5:0]; // extract
-  /*# engine.vhdl:409:29 */
-  assign n3828 = n3689 == 31'b0000000000000000000000000000101;
-  /*# engine.vhdl:410:69 */
-  assign n3829 = instr[1:0]; // extract
-  /*# engine.vhdl:410:29 */
-  assign n3832 = n3689 == 31'b0000000000000000000000000000110;
-  /*# engine.vhdl:411:54 */
-  assign n3833 = instr[0]; // extract
-  /*# engine.vhdl:403:25 */
-  assign n3834 = {n3832, n3828, n3824, n3821, n3756, n3754, n3752};
-  /*# engine.vhdl:97:18 */
-  assign n3835 = r[37:6]; // extract
-  /*# engine.vhdl:403:25 */
+  assign n3766 = n3663 == 3'b110;
+  /*# engine.vhdl:407:57 */
+  assign n3767 = n3743[19:0]; // extract
+  /*# engine.vhdl:399:25 */
+  assign n3769 = {n3766, n3763, n3760, n3757, n3755, n3753, n3751};
+  /*# engine.vhdl:107:18 */
+  assign n3770 = r[37:6]; // extract
+  /*# engine.vhdl:399:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3836 = n3835;
-      7'b0100000: n3836 = n3835;
-      7'b0010000: n3836 = n3835;
-      7'b0001000: n3836 = n3835;
-      7'b0000100: n3836 = n3835;
-      7'b0000010: n3836 = n3687;
-      7'b0000001: n3836 = n3835;
-      default: n3836 = n3835;
+    case (n3769)
+      7'b1000000: n3771 = n3770;
+      7'b0100000: n3771 = n3770;
+      7'b0010000: n3771 = n3770;
+      7'b0001000: n3771 = n3770;
+      7'b0000100: n3771 = n3770;
+      7'b0000010: n3771 = n3743;
+      7'b0000001: n3771 = n3770;
+      default: n3771 = n3770;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3837 = r[69:38]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3772 = r[69:38]; // extract
+  /*# engine.vhdl:399:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3838 = n3837;
-      7'b0100000: n3838 = n3837;
-      7'b0010000: n3838 = n3837;
-      7'b0001000: n3838 = n3837;
-      7'b0000100: n3838 = n3687;
-      7'b0000010: n3838 = n3837;
-      7'b0000001: n3838 = n3837;
-      default: n3838 = n3837;
+    case (n3769)
+      7'b1000000: n3773 = n3772;
+      7'b0100000: n3773 = n3772;
+      7'b0010000: n3773 = n3772;
+      7'b0001000: n3773 = n3772;
+      7'b0000100: n3773 = n3743;
+      7'b0000010: n3773 = n3772;
+      7'b0000001: n3773 = n3772;
+      default: n3773 = n3772;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3839 = r[209:178]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3774 = r[101:70]; // extract
+  /*# engine.vhdl:399:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3840 = n3839;
-      7'b0100000: n3840 = n3839;
-      7'b0010000: n3840 = n3687;
-      7'b0001000: n3840 = n3839;
-      7'b0000100: n3840 = n3839;
-      7'b0000010: n3840 = n3839;
-      7'b0000001: n3840 = n3839;
-      default: n3840 = n3839;
+    case (n3769)
+      7'b1000000: n3775 = n3774;
+      7'b0100000: n3775 = n3743;
+      7'b0010000: n3775 = n3774;
+      7'b0001000: n3775 = n3774;
+      7'b0000100: n3775 = n3774;
+      7'b0000010: n3775 = n3774;
+      7'b0000001: n3775 = n3774;
+      default: n3775 = n3774;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3841 = r[241:210]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3776 = r[133:102]; // extract
+  /*# engine.vhdl:399:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3842 = n3841;
-      7'b0100000: n3842 = n3841;
-      7'b0010000: n3842 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3842 = n3841;
-      7'b0000100: n3842 = n3841;
-      7'b0000010: n3842 = n3841;
-      7'b0000001: n3842 = n3841;
-      default: n3842 = n3841;
+    case (n3769)
+      7'b1000000: n3777 = n3743;
+      7'b0100000: n3777 = n3776;
+      7'b0010000: n3777 = n3776;
+      7'b0001000: n3777 = n3776;
+      7'b0000100: n3777 = n3776;
+      7'b0000010: n3777 = n3776;
+      7'b0000001: n3777 = n3776;
+      default: n3777 = n3776;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3843 = r[242]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3778 = r[139:134]; // extract
+  /*# engine.vhdl:399:25 */
   always @*
-    case (n3834)
+    case (n3769)
+      7'b1000000: n3779 = n3778;
+      7'b0100000: n3779 = 6'b000000;
+      7'b0010000: n3779 = n3778;
+      7'b0001000: n3779 = n3778;
+      7'b0000100: n3779 = n3778;
+      7'b0000010: n3779 = n3778;
+      7'b0000001: n3779 = n3778;
+      default: n3779 = n3778;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3780 = r[145:140]; // extract
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3781 = 6'b000000;
+      7'b0100000: n3781 = n3780;
+      7'b0010000: n3781 = n3780;
+      7'b0001000: n3781 = n3780;
+      7'b0000100: n3781 = n3780;
+      7'b0000010: n3781 = n3780;
+      7'b0000001: n3781 = n3780;
+      default: n3781 = n3780;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3782 = r[177:146]; // extract
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3783 = n3782;
+      7'b0100000: n3783 = n3782;
+      7'b0010000: n3783 = n3782;
+      7'b0001000: n3783 = n3743;
+      7'b0000100: n3783 = n3782;
+      7'b0000010: n3783 = n3782;
+      7'b0000001: n3783 = n3782;
+      default: n3783 = n3782;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3784 = r[197:178]; // extract
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3785 = n3784;
+      7'b0100000: n3785 = n3784;
+      7'b0010000: n3785 = n3784;
+      7'b0001000: n3785 = n3784;
+      7'b0000100: n3785 = n3784;
+      7'b0000010: n3785 = n3784;
+      7'b0000001: n3785 = n3784;
+      default: n3785 = n3767;
+    endcase
+  /*# engine.vhdl:107:18 */
+  assign n3786 = r[217:198]; // extract
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3787 = n3786;
+      7'b0100000: n3787 = n3786;
+      7'b0010000: n3787 = n3786;
+      7'b0001000: n3787 = n3786;
+      7'b0000100: n3787 = n3786;
+      7'b0000010: n3787 = n3786;
+      7'b0000001: n3787 = n3786;
+      default: n3787 = 20'b00000000000000000000;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3788 = n3276;
+      7'b0100000: n3788 = n3276;
+      7'b0010000: n3788 = n3758;
+      7'b0001000: n3788 = n3276;
+      7'b0000100: n3788 = n3276;
+      7'b0000010: n3788 = n3276;
+      7'b0000001: n3788 = n3276;
+      default: n3788 = n3276;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3791 = 1'b0;
+      7'b0100000: n3791 = 1'b0;
+      7'b0010000: n3791 = 1'b1;
+      7'b0001000: n3791 = 1'b0;
+      7'b0000100: n3791 = 1'b0;
+      7'b0000010: n3791 = 1'b0;
+      7'b0000001: n3791 = 1'b0;
+      default: n3791 = 1'b0;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3794 = 1'b0;
+      7'b0100000: n3794 = 1'b0;
+      7'b0010000: n3794 = 1'b0;
+      7'b0001000: n3794 = 1'b0;
+      7'b0000100: n3794 = 1'b0;
+      7'b0000010: n3794 = 1'b0;
+      7'b0000001: n3794 = 1'b1;
+      default: n3794 = 1'b0;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3796 = 5'b00000;
+      7'b0100000: n3796 = 5'b00000;
+      7'b0010000: n3796 = 5'b00000;
+      7'b0001000: n3796 = 5'b00000;
+      7'b0000100: n3796 = 5'b00000;
+      7'b0000010: n3796 = 5'b00000;
+      7'b0000001: n3796 = n3745;
+      default: n3796 = 5'b00000;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3798 = 6'b000000;
+      7'b0100000: n3798 = 6'b000000;
+      7'b0010000: n3798 = 6'b000000;
+      7'b0001000: n3798 = 6'b000000;
+      7'b0000100: n3798 = 6'b000000;
+      7'b0000010: n3798 = 6'b000000;
+      7'b0000001: n3798 = n3746;
+      default: n3798 = 6'b000000;
+    endcase
+  /*# engine.vhdl:399:25 */
+  always @*
+    case (n3769)
+      7'b1000000: n3800 = 32'b00000000000000000000000000000000;
+      7'b0100000: n3800 = 32'b00000000000000000000000000000000;
+      7'b0010000: n3800 = 32'b00000000000000000000000000000000;
+      7'b0001000: n3800 = 32'b00000000000000000000000000000000;
+      7'b0000100: n3800 = 32'b00000000000000000000000000000000;
+      7'b0000010: n3800 = 32'b00000000000000000000000000000000;
+      7'b0000001: n3800 = n3743;
+      default: n3800 = 32'b00000000000000000000000000000000;
+    endcase
+  /*# engine.vhdl:373:21 */
+  assign n3802 = n2799 == 3'b101;
+  /*# engine.vhdl:411:42 */
+  assign n3803 = instr[5:0]; // extract
+  /*# engine.vhdl:411:32 */
+  assign n3804 = {26'b0, n3803};  // uext
+  /*# engine.vhdl:412:44 */
+  assign n3805 = instr[8:6]; // extract
+  /*# engine.vhdl:412:30 */
+  assign n3806 = {28'b0, n3805};  // uext
+  /*# engine.vhdl:413:54 */
+  assign n3808 = n2670[14:10]; // extract
+  /*# engine.vhdl:413:79 */
+  assign n3809 = n2670[33:31]; // extract
+  /*# engine.vhdl:151:13 */
+  assign n3813 = {3'b0, n3809};  // uext
+  /*# engine.vhdl:413:29 */
+  assign n3815 = n3806 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:414:29 */
+  assign n3817 = n3806 == 31'b0000000000000000000000000000001;
+  /*# engine.vhdl:415:29 */
+  assign n3819 = n3806 == 31'b0000000000000000000000000000010;
+  /*# engine.vhdl:416:54 */
+  assign n3821 = n2670[14:10]; // extract
+  /*# engine.vhdl:416:79 */
+  assign n3822 = n2670[33:31]; // extract
+  /*# engine.vhdl:151:13 */
+  assign n3826 = {3'b0, n3822};  // uext
+  /*# engine.vhdl:416:29 */
+  assign n3828 = n3806 == 31'b0000000000000000000000000000011;
+  /*# engine.vhdl:417:52 */
+  assign n3829 = n3804[19:0]; // extract
+  /*# engine.vhdl:417:29 */
+  assign n3832 = n3806 == 31'b0000000000000000000000000000100;
+  /*# engine.vhdl:418:53 */
+  assign n3833 = instr[5:0]; // extract
+  /*# engine.vhdl:418:29 */
+  assign n3836 = n3806 == 31'b0000000000000000000000000000101;
+  /*# engine.vhdl:419:69 */
+  assign n3837 = instr[1:0]; // extract
+  /*# engine.vhdl:419:29 */
+  assign n3840 = n3806 == 31'b0000000000000000000000000000110;
+  /*# engine.vhdl:420:54 */
+  assign n3841 = instr[0]; // extract
+  /*# engine.vhdl:412:25 */
+  assign n3842 = {n3840, n3836, n3832, n3828, n3819, n3817, n3815};
+  /*# engine.vhdl:107:18 */
+  assign n3843 = r[37:6]; // extract
+  /*# engine.vhdl:412:25 */
+  always @*
+    case (n3842)
       7'b1000000: n3844 = n3843;
       7'b0100000: n3844 = n3843;
       7'b0010000: n3844 = n3843;
       7'b0001000: n3844 = n3843;
       7'b0000100: n3844 = n3843;
-      7'b0000010: n3844 = n3843;
+      7'b0000010: n3844 = n3804;
       7'b0000001: n3844 = n3843;
-      default: n3844 = n3833;
+      default: n3844 = n3843;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3845 = r[285:280]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3845 = r[69:38]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
+    case (n3842)
       7'b1000000: n3846 = n3845;
-      7'b0100000: n3846 = n3825;
+      7'b0100000: n3846 = n3845;
       7'b0010000: n3846 = n3845;
       7'b0001000: n3846 = n3845;
-      7'b0000100: n3846 = n3845;
+      7'b0000100: n3846 = n3804;
       7'b0000010: n3846 = n3845;
       7'b0000001: n3846 = n3845;
       default: n3846 = n3845;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3847 = r[287:286]; // extract
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3847 = r[197:178]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3848 = n3829;
+    case (n3842)
+      7'b1000000: n3848 = n3847;
       7'b0100000: n3848 = n3847;
-      7'b0010000: n3848 = n3847;
+      7'b0010000: n3848 = n3829;
       7'b0001000: n3848 = n3847;
       7'b0000100: n3848 = n3847;
       7'b0000010: n3848 = n3847;
       7'b0000001: n3848 = n3847;
       default: n3848 = n3847;
     endcase
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3849 = r[217:198]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3849 = 1'b0;
-      7'b0100000: n3849 = 1'b0;
-      7'b0010000: n3849 = n2759;
-      7'b0001000: n3849 = n2759;
-      7'b0000100: n3849 = n2759;
-      7'b0000010: n3849 = n2759;
-      7'b0000001: n3849 = n2759;
-      default: n3849 = n2759;
+    case (n3842)
+      7'b1000000: n3850 = n3849;
+      7'b0100000: n3850 = n3849;
+      7'b0010000: n3850 = 20'b00000000000000000000;
+      7'b0001000: n3850 = n3849;
+      7'b0000100: n3850 = n3849;
+      7'b0000010: n3850 = n3849;
+      7'b0000001: n3850 = n3849;
+      default: n3850 = n3849;
     endcase
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3851 = r[218]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3850 = n2906;
-      7'b0100000: n3850 = n2906;
-      7'b0010000: n3850 = n2906;
-      7'b0001000: n3850 = n2906;
-      7'b0000100: n3850 = n2906;
-      7'b0000010: n3850 = n2906;
-      7'b0000001: n3850 = n3747;
-      default: n3850 = n2906;
+    case (n3842)
+      7'b1000000: n3852 = n3851;
+      7'b0100000: n3852 = n3851;
+      7'b0010000: n3852 = n3851;
+      7'b0001000: n3852 = n3851;
+      7'b0000100: n3852 = n3851;
+      7'b0000010: n3852 = n3851;
+      7'b0000001: n3852 = n3851;
+      default: n3852 = n3841;
     endcase
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3853 = r[261:256]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3851 = n2908;
-      7'b0100000: n3851 = n2908;
-      7'b0010000: n3851 = n2908;
-      7'b0001000: n3851 = n2908;
-      7'b0000100: n3851 = n2908;
-      7'b0000010: n3851 = n2908;
-      7'b0000001: n3851 = n3750;
-      default: n3851 = n2908;
+    case (n3842)
+      7'b1000000: n3854 = n3853;
+      7'b0100000: n3854 = n3833;
+      7'b0010000: n3854 = n3853;
+      7'b0001000: n3854 = n3853;
+      7'b0000100: n3854 = n3853;
+      7'b0000010: n3854 = n3853;
+      7'b0000001: n3854 = n3853;
+      default: n3854 = n3853;
     endcase
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:107:18 */
+  assign n3855 = r[263:262]; // extract
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3853 = 32'b00000000000000000000000000000000;
-      7'b0100000: n3853 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3853 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3853 = n3815;
-      7'b0000100: n3853 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3853 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3853 = 32'b00000000000000000000000000000000;
-      default: n3853 = 32'b00000000000000000000000000000000;
+    case (n3842)
+      7'b1000000: n3856 = n3837;
+      7'b0100000: n3856 = n3855;
+      7'b0010000: n3856 = n3855;
+      7'b0001000: n3856 = n3855;
+      7'b0000100: n3856 = n3855;
+      7'b0000010: n3856 = n3855;
+      7'b0000001: n3856 = n3855;
+      default: n3856 = n3855;
     endcase
-  /*# engine.vhdl:403:25 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3834)
-      7'b1000000: n3855 = 32'b00000000000000000000000000000000;
-      7'b0100000: n3855 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3855 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3855 = n3819;
-      7'b0000100: n3855 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3855 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3855 = 32'b00000000000000000000000000000000;
-      default: n3855 = 32'b00000000000000000000000000000000;
+    case (n3842)
+      7'b1000000: n3857 = 1'b0;
+      7'b0100000: n3857 = 1'b0;
+      7'b0010000: n3857 = n2770;
+      7'b0001000: n3857 = n2770;
+      7'b0000100: n3857 = n2770;
+      7'b0000010: n3857 = n2770;
+      7'b0000001: n3857 = n2770;
+      default: n3857 = n2770;
     endcase
-  /*# engine.vhdl:401:21 */
-  assign n3857 = n2788 == 3'b110;
-  /*# engine.vhdl:415:31 */
-  assign n3858 = instr[8:6]; // extract
-  /*# engine.vhdl:415:44 */
-  assign n3859 = {28'b0, n3858};  // uext
-  /*# engine.vhdl:415:44 */
-  assign n3861 = n3859 == 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:417:48 */
-  assign n3862 = instr[0]; // extract
-  /*# engine.vhdl:417:38 */
-  assign n3894 = {n3862, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0};
-  /*# engine.vhdl:415:25 */
-  assign n3895 = n3861 ? n3894 : n2781;
-  /*# engine.vhdl:217:17 */
-  assign n3896 = {n3857, n3685, n3497, n3337, n3121, n3037, n2967};
-  /*# engine.vhdl:97:18 */
-  assign n3897 = r[37:6]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3896)
-      7'b1000000: n3898 = n3836;
-      7'b0100000: n3898 = n3661;
-      7'b0010000: n3898 = n3897;
-      7'b0001000: n3898 = n3317;
-      7'b0000100: n3898 = n3897;
-      7'b0000010: n3898 = n3897;
-      7'b0000001: n3898 = n2959;
-      default: n3898 = n3897;
+    case (n3842)
+      7'b1000000: n3861 = 1'b0;
+      7'b0100000: n3861 = 1'b0;
+      7'b0010000: n3861 = 1'b0;
+      7'b0001000: n3861 = 1'b1;
+      7'b0000100: n3861 = 1'b0;
+      7'b0000010: n3861 = 1'b0;
+      7'b0000001: n3861 = 1'b1;
+      default: n3861 = 1'b0;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3899 = r[69:38]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3896)
-      7'b1000000: n3900 = n3838;
-      7'b0100000: n3900 = n3663;
-      7'b0010000: n3900 = n3899;
-      7'b0001000: n3900 = n3319;
-      7'b0000100: n3900 = n3899;
-      7'b0000010: n3900 = n3899;
-      7'b0000001: n3900 = n2961;
-      default: n3900 = n3899;
+    case (n3842)
+      7'b1000000: n3865 = 1'b0;
+      7'b0100000: n3865 = 1'b0;
+      7'b0010000: n3865 = 1'b0;
+      7'b0001000: n3865 = 1'b1;
+      7'b0000100: n3865 = 1'b0;
+      7'b0000010: n3865 = 1'b0;
+      7'b0000001: n3865 = 1'b0;
+      default: n3865 = 1'b0;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3901 = r[101:70]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3896)
-      7'b1000000: n3902 = n3901;
-      7'b0100000: n3902 = n3665;
-      7'b0010000: n3902 = n3472;
-      7'b0001000: n3902 = n3321;
-      7'b0000100: n3902 = n3105;
-      7'b0000010: n3902 = n3901;
-      7'b0000001: n3902 = n3901;
-      default: n3902 = n3901;
+    case (n3842)
+      7'b1000000: n3867 = 5'b00000;
+      7'b0100000: n3867 = 5'b00000;
+      7'b0010000: n3867 = 5'b00000;
+      7'b0001000: n3867 = n3821;
+      7'b0000100: n3867 = 5'b00000;
+      7'b0000010: n3867 = 5'b00000;
+      7'b0000001: n3867 = n3808;
+      default: n3867 = 5'b00000;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3903 = r[133:102]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3896)
-      7'b1000000: n3904 = n3903;
-      7'b0100000: n3904 = n3667;
-      7'b0010000: n3904 = n3474;
-      7'b0001000: n3904 = n3159;
-      7'b0000100: n3904 = n3903;
-      7'b0000010: n3904 = n3903;
-      7'b0000001: n3904 = n3903;
-      default: n3904 = n3903;
+    case (n3842)
+      7'b1000000: n3869 = 6'b000000;
+      7'b0100000: n3869 = 6'b000000;
+      7'b0010000: n3869 = 6'b000000;
+      7'b0001000: n3869 = n3826;
+      7'b0000100: n3869 = 6'b000000;
+      7'b0000010: n3869 = 6'b000000;
+      7'b0000001: n3869 = n3813;
+      default: n3869 = 6'b000000;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3905 = r[139:134]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:412:25 */
   always @*
-    case (n3896)
-      7'b1000000: n3906 = n3905;
-      7'b0100000: n3906 = n3669;
-      7'b0010000: n3906 = n3476;
-      7'b0001000: n3906 = n3323;
-      7'b0000100: n3906 = n3119;
-      7'b0000010: n3906 = n3905;
-      7'b0000001: n3906 = n3905;
-      default: n3906 = n3905;
+    case (n3842)
+      7'b1000000: n3871 = 32'b00000000000000000000000000000000;
+      7'b0100000: n3871 = 32'b00000000000000000000000000000000;
+      7'b0010000: n3871 = 32'b00000000000000000000000000000000;
+      7'b0001000: n3871 = n3804;
+      7'b0000100: n3871 = 32'b00000000000000000000000000000000;
+      7'b0000010: n3871 = 32'b00000000000000000000000000000000;
+      7'b0000001: n3871 = n3804;
+      default: n3871 = 32'b00000000000000000000000000000000;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3907 = r[145:140]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:410:21 */
+  assign n3873 = n2799 == 3'b110;
+  /*# engine.vhdl:424:31 */
+  assign n3874 = instr[8:6]; // extract
+  /*# engine.vhdl:424:44 */
+  assign n3875 = {28'b0, n3874};  // uext
+  /*# engine.vhdl:424:44 */
+  assign n3877 = n3875 == 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:426:48 */
+  assign n3878 = instr[0]; // extract
+  /*# engine.vhdl:426:38 */
+  assign n3910 = {n3878, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0};
+  /*# engine.vhdl:424:25 */
+  assign n3911 = n3877 ? n3910 : n2792;
+  /*# engine.vhdl:246:17 */
+  assign n3912 = {n3873, n3802, n3662, n3502, n3426, n3401, n3331};
+  /*# engine.vhdl:107:18 */
+  assign n3913 = r[37:6]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3908 = n3907;
-      7'b0100000: n3908 = n3671;
-      7'b0010000: n3908 = n3478;
-      7'b0001000: n3908 = n3174;
-      7'b0000100: n3908 = n3907;
-      7'b0000010: n3908 = n3907;
-      7'b0000001: n3908 = n3907;
-      default: n3908 = n3907;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3909 = r[177:146]; // extract
-  /*# engine.vhdl:217:17 */
-  always @*
-    case (n3896)
-      7'b1000000: n3910 = n3909;
-      7'b0100000: n3910 = n3673;
-      7'b0010000: n3910 = n3909;
-      7'b0001000: n3910 = n3325;
-      7'b0000100: n3910 = n3909;
-      7'b0000010: n3910 = n3909;
-      7'b0000001: n3910 = n3909;
-      default: n3910 = n3909;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3911 = r[209:178]; // extract
-  /*# engine.vhdl:217:17 */
-  always @*
-    case (n3896)
-      7'b1000000: n3912 = n3840;
-      7'b0100000: n3912 = n3675;
-      7'b0010000: n3912 = n3911;
-      7'b0001000: n3912 = n3911;
-      7'b0000100: n3912 = n3911;
-      7'b0000010: n3912 = n3911;
-      7'b0000001: n3912 = n3911;
-      default: n3912 = n3911;
-    endcase
-  /*# engine.vhdl:97:18 */
-  assign n3913 = r[241:210]; // extract
-  /*# engine.vhdl:217:17 */
-  always @*
-    case (n3896)
-      7'b1000000: n3914 = n3842;
-      7'b0100000: n3914 = n3677;
+    case (n3912)
+      7'b1000000: n3914 = n3844;
+      7'b0100000: n3914 = n3771;
       7'b0010000: n3914 = n3913;
-      7'b0001000: n3914 = n3913;
+      7'b0001000: n3914 = n3474;
       7'b0000100: n3914 = n3913;
       7'b0000010: n3914 = n3913;
-      7'b0000001: n3914 = n3913;
+      7'b0000001: n3914 = n3323;
       default: n3914 = n3913;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3915 = r[242]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3915 = r[69:38]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3916 = n3844;
-      7'b0100000: n3916 = n3578;
-      7'b0010000: n3916 = n3480;
-      7'b0001000: n3916 = n3915;
+    case (n3912)
+      7'b1000000: n3916 = n3846;
+      7'b0100000: n3916 = n3773;
+      7'b0010000: n3916 = n3915;
+      7'b0001000: n3916 = n3476;
       7'b0000100: n3916 = n3915;
       7'b0000010: n3916 = n3915;
-      7'b0000001: n3916 = n2963;
+      7'b0000001: n3916 = n3325;
       default: n3916 = n3915;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3917 = r[247]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3917 = r[101:70]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
+    case (n3912)
       7'b1000000: n3918 = n3917;
-      7'b0100000: n3918 = n3917;
-      7'b0010000: n3918 = n3482;
-      7'b0001000: n3918 = n3917;
-      7'b0000100: n3918 = n3917;
+      7'b0100000: n3918 = n3775;
+      7'b0010000: n3918 = n3637;
+      7'b0001000: n3918 = n3478;
+      7'b0000100: n3918 = n3411;
       7'b0000010: n3918 = n3917;
       7'b0000001: n3918 = n3917;
       default: n3918 = n3917;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3919 = r[133:102]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3919 = n2781;
-      7'b0100000: n3919 = n2781;
-      7'b0010000: n3919 = n2781;
-      7'b0001000: n3919 = n2781;
-      7'b0000100: n3919 = n2781;
-      7'b0000010: n3919 = n2781;
-      7'b0000001: n3919 = n2781;
-      default: n3919 = n3895;
+    case (n3912)
+      7'b1000000: n3920 = n3919;
+      7'b0100000: n3920 = n3777;
+      7'b0010000: n3920 = n3639;
+      7'b0001000: n3920 = n3118;
+      7'b0000100: n3920 = n3919;
+      7'b0000010: n3920 = n3919;
+      7'b0000001: n3920 = n3919;
+      default: n3920 = n3919;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3920 = r[285:280]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3921 = r[139:134]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3921 = n3846;
-      7'b0100000: n3921 = n3920;
-      7'b0010000: n3921 = n3920;
-      7'b0001000: n3921 = n3920;
-      7'b0000100: n3921 = n3920;
-      7'b0000010: n3921 = n3920;
-      7'b0000001: n3921 = n3920;
-      default: n3921 = n3920;
+    case (n3912)
+      7'b1000000: n3922 = n3921;
+      7'b0100000: n3922 = n3779;
+      7'b0010000: n3922 = n3641;
+      7'b0001000: n3922 = n3480;
+      7'b0000100: n3922 = n3424;
+      7'b0000010: n3922 = n3921;
+      7'b0000001: n3922 = n3921;
+      default: n3922 = n3921;
     endcase
-  /*# engine.vhdl:97:18 */
-  assign n3922 = r[287:286]; // extract
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3923 = r[145:140]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3923 = n3848;
-      7'b0100000: n3923 = n3922;
-      7'b0010000: n3923 = n3922;
-      7'b0001000: n3923 = n3922;
-      7'b0000100: n3923 = n3922;
-      7'b0000010: n3923 = n3922;
-      7'b0000001: n3923 = n3922;
-      default: n3923 = n3922;
+    case (n3912)
+      7'b1000000: n3924 = n3923;
+      7'b0100000: n3924 = n3781;
+      7'b0010000: n3924 = n3643;
+      7'b0001000: n3924 = n3443;
+      7'b0000100: n3924 = n3923;
+      7'b0000010: n3924 = n3923;
+      7'b0000001: n3924 = n3923;
+      default: n3924 = n3923;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3925 = r[177:146]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3924 = n3849;
-      7'b0100000: n3924 = n3535;
-      7'b0010000: n3924 = n2759;
-      7'b0001000: n3924 = n2759;
-      7'b0000100: n3924 = n3080;
-      7'b0000010: n3924 = n2759;
-      7'b0000001: n3924 = n2759;
-      default: n3924 = n2759;
+    case (n3912)
+      7'b1000000: n3926 = n3925;
+      7'b0100000: n3926 = n3783;
+      7'b0010000: n3926 = n3925;
+      7'b0001000: n3926 = n3482;
+      7'b0000100: n3926 = n3925;
+      7'b0000010: n3926 = n3925;
+      7'b0000001: n3926 = n3925;
+      default: n3926 = n3925;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3927 = r[197:178]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3925 = n2912;
-      7'b0100000: n3925 = n3678;
-      7'b0010000: n3925 = n2912;
-      7'b0001000: n3925 = n3326;
-      7'b0000100: n3925 = n2912;
-      7'b0000010: n3925 = n2912;
-      7'b0000001: n3925 = n2913;
-      default: n3925 = n2912;
+    case (n3912)
+      7'b1000000: n3928 = n3848;
+      7'b0100000: n3928 = n3785;
+      7'b0010000: n3928 = n3927;
+      7'b0001000: n3928 = n3927;
+      7'b0000100: n3928 = n3927;
+      7'b0000010: n3928 = n3927;
+      7'b0000001: n3928 = n3927;
+      default: n3928 = n3927;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3929 = r[217:198]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3927 = 1'b0;
-      7'b0100000: n3927 = n3681;
-      7'b0010000: n3927 = 1'b0;
-      7'b0001000: n3927 = n3329;
-      7'b0000100: n3927 = 1'b0;
-      7'b0000010: n3927 = 1'b0;
-      7'b0000001: n3927 = n2965;
-      default: n3927 = 1'b0;
+    case (n3912)
+      7'b1000000: n3930 = n3850;
+      7'b0100000: n3930 = n3787;
+      7'b0010000: n3930 = n3929;
+      7'b0001000: n3930 = n3929;
+      7'b0000100: n3930 = n3929;
+      7'b0000010: n3930 = n3929;
+      7'b0000001: n3930 = n3929;
+      default: n3930 = n3929;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3931 = r[218]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3930 = 1'b0;
-      7'b0100000: n3930 = 1'b0;
-      7'b0010000: n3930 = n3484;
-      7'b0001000: n3930 = 1'b0;
-      7'b0000100: n3930 = 1'b0;
-      7'b0000010: n3930 = n3035;
-      7'b0000001: n3930 = 1'b0;
-      default: n3930 = 1'b0;
+    case (n3912)
+      7'b1000000: n3932 = n3852;
+      7'b0100000: n3932 = n3742;
+      7'b0010000: n3932 = n3645;
+      7'b0001000: n3932 = n3931;
+      7'b0000100: n3932 = n3931;
+      7'b0000010: n3932 = n3931;
+      7'b0000001: n3932 = n3327;
+      default: n3932 = n3931;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3933 = r[223]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3938 = n3850;
-      7'b0100000: n3938 = n3682;
-      7'b0010000: n3938 = n2906;
-      7'b0001000: n3938 = n3330;
-      7'b0000100: n3938 = n2906;
-      7'b0000010: n3938 = n2906;
-      7'b0000001: n3938 = n2906;
-      default: n3938 = n2906;
+    case (n3912)
+      7'b1000000: n3934 = n3933;
+      7'b0100000: n3934 = n3933;
+      7'b0010000: n3934 = n3647;
+      7'b0001000: n3934 = n3933;
+      7'b0000100: n3934 = n3933;
+      7'b0000010: n3934 = n3933;
+      7'b0000001: n3934 = n3933;
+      default: n3934 = n3933;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3939 = n3851;
-      7'b0100000: n3939 = n3683;
-      7'b0010000: n3939 = n2908;
-      7'b0001000: n3939 = n3331;
-      7'b0000100: n3939 = n2908;
-      7'b0000010: n3939 = n2908;
-      7'b0000001: n3939 = n2908;
-      default: n3939 = n2908;
+    case (n3912)
+      7'b1000000: n3935 = n2792;
+      7'b0100000: n3935 = n2792;
+      7'b0010000: n3935 = n2792;
+      7'b0001000: n3935 = n2792;
+      7'b0000100: n3935 = n2792;
+      7'b0000010: n3935 = n2792;
+      7'b0000001: n3935 = n2792;
+      default: n3935 = n3911;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3936 = r[261:256]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3941 = n3853;
-      7'b0100000: n3941 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3941 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3941 = n3333;
-      7'b0000100: n3941 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3941 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3941 = 32'b00000000000000000000000000000000;
-      default: n3941 = 32'b00000000000000000000000000000000;
+    case (n3912)
+      7'b1000000: n3937 = n3854;
+      7'b0100000: n3937 = n3936;
+      7'b0010000: n3937 = n3936;
+      7'b0001000: n3937 = n3936;
+      7'b0000100: n3937 = n3936;
+      7'b0000010: n3937 = n3936;
+      7'b0000001: n3937 = n3936;
+      default: n3937 = n3936;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:107:18 */
+  assign n3938 = r[263:262]; // extract
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3943 = n3855;
-      7'b0100000: n3943 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3943 = 32'b00000000000000000000000000000000;
-      7'b0001000: n3943 = n3335;
-      7'b0000100: n3943 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3943 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3943 = 32'b00000000000000000000000000000000;
-      default: n3943 = 32'b00000000000000000000000000000000;
+    case (n3912)
+      7'b1000000: n3939 = n3856;
+      7'b0100000: n3939 = n3938;
+      7'b0010000: n3939 = n3938;
+      7'b0001000: n3939 = n3938;
+      7'b0000100: n3939 = n3938;
+      7'b0000010: n3939 = n3938;
+      7'b0000001: n3939 = n3938;
+      default: n3939 = n3938;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3945 = 8'b00000000;
-      7'b0100000: n3945 = 8'b00000000;
-      7'b0010000: n3945 = n3486;
-      7'b0001000: n3945 = 8'b00000000;
-      7'b0000100: n3945 = 8'b00000000;
-      7'b0000010: n3945 = 8'b00000000;
-      7'b0000001: n3945 = 8'b00000000;
-      default: n3945 = 8'b00000000;
+    case (n3912)
+      7'b1000000: n3940 = n3857;
+      7'b0100000: n3940 = n3700;
+      7'b0010000: n3940 = n2770;
+      7'b0001000: n3940 = n2770;
+      7'b0000100: n3940 = n3407;
+      7'b0000010: n3940 = n2770;
+      7'b0000001: n3940 = n2770;
+      default: n3940 = n2770;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3947 = 8'b00000000;
-      7'b0100000: n3947 = 8'b00000000;
-      7'b0010000: n3947 = n3488;
-      7'b0001000: n3947 = 8'b00000000;
-      7'b0000100: n3947 = 8'b00000000;
-      7'b0000010: n3947 = n3033;
-      7'b0000001: n3947 = 8'b00000000;
-      default: n3947 = 8'b00000000;
+    case (n3912)
+      7'b1000000: n3941 = n3276;
+      7'b0100000: n3941 = n3788;
+      7'b0010000: n3941 = n3276;
+      7'b0001000: n3941 = n3483;
+      7'b0000100: n3941 = n3276;
+      7'b0000010: n3941 = n3276;
+      7'b0000001: n3941 = n3277;
+      default: n3941 = n3276;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3949 = 1'b0;
-      7'b0100000: n3949 = 1'b0;
-      7'b0010000: n3949 = n3490;
-      7'b0001000: n3949 = 1'b0;
-      7'b0000100: n3949 = 1'b0;
-      7'b0000010: n3949 = 1'b0;
-      7'b0000001: n3949 = 1'b0;
-      default: n3949 = 1'b0;
+    case (n3912)
+      7'b1000000: n3943 = 1'b0;
+      7'b0100000: n3943 = n3791;
+      7'b0010000: n3943 = 1'b0;
+      7'b0001000: n3943 = n3486;
+      7'b0000100: n3943 = 1'b0;
+      7'b0000010: n3943 = 1'b0;
+      7'b0000001: n3943 = n3329;
+      default: n3943 = 1'b0;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3951 = 1'b0;
-      7'b0100000: n3951 = 1'b0;
-      7'b0010000: n3951 = n3492;
-      7'b0001000: n3951 = 1'b0;
-      7'b0000100: n3951 = 1'b0;
-      7'b0000010: n3951 = 1'b0;
-      7'b0000001: n3951 = 1'b0;
-      default: n3951 = 1'b0;
+    case (n3912)
+      7'b1000000: n3946 = 1'b0;
+      7'b0100000: n3946 = 1'b0;
+      7'b0010000: n3946 = n3649;
+      7'b0001000: n3946 = 1'b0;
+      7'b0000100: n3946 = 1'b0;
+      7'b0000010: n3946 = n3399;
+      7'b0000001: n3946 = 1'b0;
+      default: n3946 = 1'b0;
     endcase
-  /*# engine.vhdl:217:17 */
+  /*# engine.vhdl:246:17 */
   always @*
-    case (n3896)
-      7'b1000000: n3953 = 32'b00000000000000000000000000000000;
-      7'b0100000: n3953 = 32'b00000000000000000000000000000000;
-      7'b0010000: n3953 = n3494;
-      7'b0001000: n3953 = 32'b00000000000000000000000000000000;
-      7'b0000100: n3953 = 32'b00000000000000000000000000000000;
-      7'b0000010: n3953 = 32'b00000000000000000000000000000000;
-      7'b0000001: n3953 = 32'b00000000000000000000000000000000;
-      default: n3953 = 32'b00000000000000000000000000000000;
+    case (n3912)
+      7'b1000000: n3953 = 8'b00000000;
+      7'b0100000: n3953 = 8'b00000000;
+      7'b0010000: n3953 = n3651;
+      7'b0001000: n3953 = 8'b00000000;
+      7'b0000100: n3953 = 8'b00000000;
+      7'b0000010: n3953 = 8'b00000000;
+      7'b0000001: n3953 = 8'b00000000;
+      default: n3953 = 8'b00000000;
     endcase
-  /*# engine.vhdl:422:26 */
-  assign n3959 = r[209:178]; // extract
-  /*# engine.vhdl:422:31 */
-  assign n3961 = n3959 != 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:423:39 */
-  assign n3962 = r[241:210]; // extract
-  /*# engine.vhdl:423:46 */
-  assign n3964 = n3962 + 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:424:30 */
-  assign n3965 = r[241:210]; // extract
-  /*# engine.vhdl:424:37 */
-  assign n3967 = n3965 + 32'b00000000000000000000000000000001;
-  /*# engine.vhdl:424:46 */
-  assign n3968 = r[209:178]; // extract
-  /*# engine.vhdl:424:41 */
-  assign n3969 = $unsigned(n3967) >= $unsigned(n3968);
-  /*# engine.vhdl:428:59 */
-  assign n3973 = r[5:0]; // extract
-  /*# engine.vhdl:428:69 */
-  assign n3974 = n2670[45:40]; // extract
-  /*# engine.vhdl:428:62 */
-  assign n3975 = n3973 != n3974;
-  /*# engine.vhdl:428:45 */
-  assign n3976 = r[5:0]; // extract
-  /*# engine.vhdl:428:48 */
-  assign n3978 = n3976 + 6'b000001;
-  /*# engine.vhdl:428:52 */
-  assign n3979 = n3975 ? n3978 : n3980;
-  /*# engine.vhdl:428:87 */
-  assign n3980 = n2670[51:46]; // extract
-  /*# engine.vhdl:424:25 */
-  assign n3981 = {1'b1, 32'b00000000000000000000000000000000};
-  /*# engine.vhdl:97:18 */
-  assign n3982 = r[5:0]; // extract
-  /*# engine.vhdl:422:21 */
-  assign n3983 = n3988 ? n3979 : n3982;
-  /*# engine.vhdl:97:18 */
-  assign n3984 = {n3916, n3964};
-  /*# engine.vhdl:424:25 */
-  assign n3985 = n3969 ? n3981 : n3984;
-  /*# engine.vhdl:421:17 */
-  assign n3986 = n4009 ? 1'b0 : n3918;
-  /*# engine.vhdl:422:21 */
-  assign n3988 = n3969 & n3961;
-  /*# engine.vhdl:97:18 */
-  assign n3989 = {n3916, n3914};
-  /*# engine.vhdl:422:21 */
-  assign n3990 = n3961 ? n3985 : n3989;
-  /*# engine.vhdl:422:21 */
-  assign n3991 = n3969 & n3961;
-  /*# engine.vhdl:435:29 */
-  assign n3993 = r[5:0]; // extract
-  /*# engine.vhdl:435:38 */
-  assign n3994 = n2670[45:40]; // extract
-  /*# engine.vhdl:435:32 */
-  assign n3995 = n3993 == n3994;
-  /*# engine.vhdl:436:37 */
-  assign n3996 = n2670[51:46]; // extract
-  /*# engine.vhdl:438:35 */
-  assign n3997 = r[5:0]; // extract
-  /*# engine.vhdl:438:38 */
-  assign n3999 = n3997 + 6'b000001;
-  /*# engine.vhdl:435:21 */
-  assign n4000 = n3995 ? n3996 : n3999;
-  /*# engine.vhdl:433:21 */
-  assign n4001 = n3927 ? n3925 : n4000;
-  /*# engine.vhdl:421:17 */
-  assign n4002 = n3930 ? n3983 : n4001;
-  /*# engine.vhdl:422:21 */
-  assign n4003 = n3990[31:0]; // extract
-  /*# engine.vhdl:421:17 */
-  assign n4004 = n3930 ? n4003 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:422:21 */
-  assign n4005 = n3990[32]; // extract
-  /*# engine.vhdl:421:17 */
-  assign n4006 = n3930 ? n4005 : n3916;
-  /*# engine.vhdl:97:18 */
-  assign n4007 = r[246:243]; // extract
-  /*# engine.vhdl:421:17 */
-  assign n4008 = n3930 ? n4007 : n2811;
-  /*# engine.vhdl:421:17 */
-  assign n4009 = n3991 & n3930;
-  /*# engine.vhdl:193:13 */
-  assign n4010 = {n3923, n3921, n3919, n3986, n4008, n4006, n4004, n3912, n3910, n3908, n3906, n3904, n3902, n3900, n3898, n4002};
-  /*# engine.vhdl:193:13 */
-  assign n4011 = n4010[242:0]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4012 = r[242:0]; // extract
-  /*# engine.vhdl:193:13 */
-  assign n4013 = n2795 ? n4012 : n4011;
-  /*# engine.vhdl:193:13 */
-  assign n4014 = n4010[246:243]; // extract
-  /*# engine.vhdl:193:13 */
-  assign n4015 = n2795 ? n2798 : n4014;
-  /*# engine.vhdl:193:13 */
-  assign n4016 = n4010[287:247]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4017 = r[247]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4018 = {n2782, n2781, n4017};
-  /*# engine.vhdl:193:13 */
-  assign n4019 = n2795 ? n4018 : n4016;
-  /*# engine.vhdl:193:13 */
-  assign n4020 = n2795 ? n2759 : n3924;
-  /*# engine.vhdl:193:13 */
-  assign n4036 = n2795 ? 32'b00000000000000000000000000000000 : n3938;
-  /*# engine.vhdl:193:13 */
-  assign n4038 = n2795 ? 32'b00000000000000000000000000000000 : n3939;
-  /*# engine.vhdl:193:13 */
-  assign n4040 = n2795 ? 32'b00000000000000000000000000000000 : n3941;
-  /*# engine.vhdl:193:13 */
-  assign n4042 = n2795 ? 32'b00000000000000000000000000000000 : n3943;
-  /*# engine.vhdl:193:13 */
-  assign n4044 = n2795 ? 8'b00000000 : n3945;
-  /*# engine.vhdl:193:13 */
-  assign n4046 = n2795 ? 8'b00000000 : n3947;
-  /*# engine.vhdl:193:13 */
-  assign n4048 = n2795 ? 1'b0 : n3949;
-  /*# engine.vhdl:193:13 */
-  assign n4050 = n2795 ? 1'b0 : n3951;
-  /*# engine.vhdl:193:13 */
-  assign n4052 = n2795 ? 32'b00000000000000000000000000000000 : n3953;
-  /*# engine.vhdl:192:9 */
-  assign n4058 = {n4019, n4015, n4013};
-  /*# engine.vhdl:97:18 */
-  assign n4059 = {n2782, n2781, n2783};
-  /*# engine.vhdl:192:9 */
-  assign n4060 = enable ? n4058 : n4059;
-  /*# engine.vhdl:192:9 */
-  assign n4061 = enable ? n4020 : n2759;
-  /*# engine.vhdl:192:9 */
-  assign n4077 = enable ? n4036 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:192:9 */
-  assign n4080 = enable ? n4038 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:192:9 */
-  assign n4083 = enable ? n4040 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:192:9 */
-  assign n4086 = enable ? n4042 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:192:9 */
-  assign n4089 = enable ? n4044 : 8'b00000000;
-  /*# engine.vhdl:192:9 */
-  assign n4092 = enable ? n4046 : 8'b00000000;
-  /*# engine.vhdl:192:9 */
-  assign n4095 = enable ? n4048 : 1'b0;
-  /*# engine.vhdl:192:9 */
-  assign n4098 = enable ? n4050 : 1'b0;
-  /*# engine.vhdl:192:9 */
-  assign n4101 = enable ? n4052 : 32'b00000000000000000000000000000000;
-  /*# engine.vhdl:449:32 */
-  assign n4108 = r[416:385]; // extract
-  /*# engine.vhdl:449:32 */
-  assign n4109 = r[384:353]; // extract
-  /*# engine.vhdl:449:32 */
-  assign n4110 = r[352:321]; // extract
-  /*# engine.vhdl:451:25 */
-  assign n4111 = r[579:577]; // extract
-  /*# engine.vhdl:451:30 */
-  assign n4113 = n4111 - 3'b001;
-  /*# engine.vhdl:447:9 */
-  assign n4114 = {n4108, n4109, n4110};
-  /*# engine.vhdl:97:18 */
-  assign n4115 = r[448:353]; // extract
-  /*# engine.vhdl:447:9 */
-  assign n4116 = n4095 ? n4114 : n4115;
-  /*# engine.vhdl:97:18 */
-  assign n4117 = r[579:577]; // extract
-  /*# engine.vhdl:447:9 */
-  assign n4118 = n4095 ? n4113 : n4117;
-  /*# engine.vhdl:97:18 */
-  assign n4120 = r[352:321]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4121 = r[582:580]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4122 = r[576:449]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4123 = {n4121, n4118, n4122, n4116, n4120, n4061, n2760, n4060};
-  /*# engine.vhdl:453:32 */
-  assign n4124 = n4123[579:577]; // extract
-  /*# engine.vhdl:453:37 */
-  assign n4125 = {28'b0, n4124};  // uext
-  /*# engine.vhdl:453:37 */
-  assign n4127 = $unsigned(n4125) < $unsigned(31'b0000000000000000000000000000100);
-  /*# engine.vhdl:453:26 */
-  assign n4128 = n4127 & tx_push;
-  /*# engine.vhdl:97:18 */
-  assign n4129 = {n4121, n4118, n4122, n4116, n4120, n4061, n2760, n4060};
-  /*# engine.vhdl:454:31 */
-  assign n4130 = n4129[579:577]; // extract
-  /*# engine.vhdl:454:18 */
-  assign n4132 = n4130[1:0];  // trunc
-  /*# engine.vhdl:454:18 */
-  assign n4134 = 2'b11 - n4132;
-  /*# engine.vhdl:97:18 */
-  assign n4136 = {n4116, n4120};
-  /*# engine.vhdl:97:18 */
-  assign n4138 = {n4121, n4118, n4122, n4424, n4061, n2760, n4060};
-  /*# engine.vhdl:455:25 */
-  assign n4139 = n4138[579:577]; // extract
-  /*# engine.vhdl:455:30 */
-  assign n4141 = n4139 + 3'b001;
-  /*# engine.vhdl:97:18 */
-  assign n4142 = {n4116, n4120};
-  /*# engine.vhdl:453:9 */
-  assign n4143 = n4128 ? n4424 : n4142;
-  /*# engine.vhdl:453:9 */
-  assign n4144 = n4128 ? n4141 : n4118;
-  /*# engine.vhdl:457:31 */
-  assign n4145 = r[582:580]; // extract
-  /*# engine.vhdl:457:36 */
-  assign n4146 = {28'b0, n4145};  // uext
-  /*# engine.vhdl:457:36 */
-  assign n4148 = n4146 != 31'b0000000000000000000000000000000;
-  /*# engine.vhdl:457:25 */
-  assign n4149 = n4148 & rx_pop;
-  /*# engine.vhdl:459:32 */
-  assign n4150 = r[544:513]; // extract
-  /*# engine.vhdl:459:32 */
-  assign n4151 = r[512:481]; // extract
-  /*# engine.vhdl:459:32 */
-  assign n4152 = r[480:449]; // extract
-  /*# engine.vhdl:461:25 */
-  assign n4153 = r[582:580]; // extract
-  /*# engine.vhdl:461:30 */
-  assign n4155 = n4153 - 3'b001;
-  /*# engine.vhdl:457:9 */
-  assign n4156 = {n4150, n4151, n4152};
-  /*# engine.vhdl:97:18 */
-  assign n4157 = r[576:481]; // extract
-  /*# engine.vhdl:457:9 */
-  assign n4158 = n4149 ? n4156 : n4157;
-  /*# engine.vhdl:457:9 */
-  assign n4159 = n4149 ? n4155 : n4121;
-  /*# engine.vhdl:97:18 */
-  assign n4160 = r[480:449]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4161 = {n4159, n4144, n4158, n4160, n4143, n4061, n2760, n4060};
-  /*# engine.vhdl:464:31 */
-  assign n4162 = n4161[582:580]; // extract
-  /*# engine.vhdl:464:18 */
-  assign n4164 = n4162[1:0];  // trunc
-  /*# engine.vhdl:464:18 */
-  assign n4166 = 2'b11 - n4164;
-  /*# engine.vhdl:97:18 */
-  assign n4168 = {n4158, n4160};
-  /*# engine.vhdl:97:18 */
-  assign n4170 = {n4159, n4144, n4441, n4143, n4061, n2760, n4060};
-  /*# engine.vhdl:465:25 */
-  assign n4171 = n4170[582:580]; // extract
-  /*# engine.vhdl:465:30 */
-  assign n4173 = n4171 + 3'b001;
-  /*# engine.vhdl:97:18 */
-  assign n4174 = {n4158, n4160};
-  /*# engine.vhdl:463:9 */
-  assign n4175 = n4098 ? n4441 : n4174;
-  /*# engine.vhdl:463:9 */
-  assign n4176 = n4098 ? n4173 : n4159;
-  /*# engine.vhdl:471:23 */
-  assign n4179 = r[448:321]; // extract
-  /*# engine.vhdl:97:18 */
-  assign n4181 = n4177[320:6]; // extract
-  /*# engine.vhdl:471:39 */
-  assign n4182 = r[579:577]; // extract
-  /*# engine.vhdl:472:23 */
-  assign n4185 = r[576:449]; // extract
-  /*# engine.vhdl:472:39 */
-  assign n4186 = r[582:580]; // extract
-  /*# engine.vhdl:468:9 */
-  assign n4187 = {n4186, n4182, n4185, n4179, n4181, start_pc};
-  /*# engine.vhdl:97:18 */
-  assign n4188 = {n4176, n4144, n4175, n4143, n4061, n2760, n4060};
-  /*# engine.vhdl:468:9 */
-  assign n4189 = restart ? n4187 : n4188;
-  /*# engine.vhdl:484:22 */
-  assign n4200 = ~rst_n;
-  /*# engine.vhdl:484:13 */
-  assign n4202 = n4200 ? 583'b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : rin;
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3955 = 8'b00000000;
+      7'b0100000: n3955 = 8'b00000000;
+      7'b0010000: n3955 = n3653;
+      7'b0001000: n3955 = 8'b00000000;
+      7'b0000100: n3955 = 8'b00000000;
+      7'b0000010: n3955 = n3397;
+      7'b0000001: n3955 = 8'b00000000;
+      default: n3955 = 8'b00000000;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3957 = 1'b0;
+      7'b0100000: n3957 = 1'b0;
+      7'b0010000: n3957 = n3655;
+      7'b0001000: n3957 = 1'b0;
+      7'b0000100: n3957 = 1'b0;
+      7'b0000010: n3957 = 1'b0;
+      7'b0000001: n3957 = 1'b0;
+      default: n3957 = 1'b0;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3959 = 1'b0;
+      7'b0100000: n3959 = 1'b0;
+      7'b0010000: n3959 = n3657;
+      7'b0001000: n3959 = 1'b0;
+      7'b0000100: n3959 = 1'b0;
+      7'b0000010: n3959 = 1'b0;
+      7'b0000001: n3959 = 1'b0;
+      default: n3959 = 1'b0;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3961 = 32'b00000000000000000000000000000000;
+      7'b0100000: n3961 = 32'b00000000000000000000000000000000;
+      7'b0010000: n3961 = n3659;
+      7'b0001000: n3961 = 32'b00000000000000000000000000000000;
+      7'b0000100: n3961 = 32'b00000000000000000000000000000000;
+      7'b0000010: n3961 = 32'b00000000000000000000000000000000;
+      7'b0000001: n3961 = 32'b00000000000000000000000000000000;
+      default: n3961 = 32'b00000000000000000000000000000000;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3968 = n3861;
+      7'b0100000: n3968 = n3794;
+      7'b0010000: n3968 = 1'b0;
+      7'b0001000: n3968 = n3490;
+      7'b0000100: n3968 = 1'b0;
+      7'b0000010: n3968 = 1'b0;
+      7'b0000001: n3968 = 1'b0;
+      default: n3968 = 1'b0;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3971 = n3865;
+      7'b0100000: n3971 = 1'b0;
+      7'b0010000: n3971 = 1'b0;
+      7'b0001000: n3971 = n3494;
+      7'b0000100: n3971 = 1'b0;
+      7'b0000010: n3971 = 1'b0;
+      7'b0000001: n3971 = 1'b0;
+      default: n3971 = 1'b0;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3973 = n3867;
+      7'b0100000: n3973 = n3796;
+      7'b0010000: n3973 = 5'b00000;
+      7'b0001000: n3973 = n3496;
+      7'b0000100: n3973 = 5'b00000;
+      7'b0000010: n3973 = 5'b00000;
+      7'b0000001: n3973 = 5'b00000;
+      default: n3973 = 5'b00000;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3975 = n3869;
+      7'b0100000: n3975 = n3798;
+      7'b0010000: n3975 = 6'b000000;
+      7'b0001000: n3975 = n3498;
+      7'b0000100: n3975 = 6'b000000;
+      7'b0000010: n3975 = 6'b000000;
+      7'b0000001: n3975 = 6'b000000;
+      default: n3975 = 6'b000000;
+    endcase
+  /*# engine.vhdl:246:17 */
+  always @*
+    case (n3912)
+      7'b1000000: n3977 = n3871;
+      7'b0100000: n3977 = n3800;
+      7'b0010000: n3977 = 32'b00000000000000000000000000000000;
+      7'b0001000: n3977 = n3500;
+      7'b0000100: n3977 = 32'b00000000000000000000000000000000;
+      7'b0000010: n3977 = 32'b00000000000000000000000000000000;
+      7'b0000001: n3977 = 32'b00000000000000000000000000000000;
+      default: n3977 = 32'b00000000000000000000000000000000;
+    endcase
+  /*# engine.vhdl:432:46 */
+  assign n3979 = {25'b0, n3975};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n3985 = {1'b0, n3979};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n3987 = $signed(n3985) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n3988 = {1'b0, n3979};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n3990 = $signed(n3988) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n3992 = 32'b00000000000000000000000000000001 << n3979;
+  /*# engine.vhdl:91:56 */
+  assign n3994 = n3992 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n3996 = n3990 ? n3994 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n3998 = n3987 ? 32'b11111111111111111111111111111111 : n3996;
+  /*# engine.vhdl:94:35 */
+  assign n4000 = {26'b0, n3973};  // uext
+  /*# engine.vhdl:433:46 */
+  assign n4003 = {25'b0, n3975};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4009 = {1'b0, n4003};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4011 = $signed(n4009) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n4012 = {1'b0, n4003};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n4014 = $signed(n4012) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n4016 = 32'b00000000000000000000000000000001 << n4003;
+  /*# engine.vhdl:91:56 */
+  assign n4018 = n4016 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n4020 = n4014 ? n4018 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n4022 = n4011 ? 32'b11111111111111111111111111111111 : n4020;
+  /*# engine.vhdl:96:30 */
+  assign n4024 = n3977 & n4022;
+  /*# engine.vhdl:96:37 */
+  assign n4025 = {26'b0, n3973};  // uext
+  /*# engine.vhdl:435:58 */
+  assign n4028 = {25'b0, n3975};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4034 = {1'b0, n4028};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4036 = $signed(n4034) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n4037 = {1'b0, n4028};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n4039 = $signed(n4037) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n4041 = 32'b00000000000000000000000000000001 << n4028;
+  /*# engine.vhdl:91:56 */
+  assign n4043 = n4041 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n4045 = n4039 ? n4043 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n4047 = n4036 ? 32'b11111111111111111111111111111111 : n4045;
+  /*# engine.vhdl:94:35 */
+  assign n4049 = {26'b0, n3973};  // uext
+  /*# engine.vhdl:435:39 */
+  assign n4051 = ~n4556;
+  /*# engine.vhdl:435:35 */
+  assign n4052 = n2910 & n4051;
+  /*# engine.vhdl:436:49 */
+  assign n4054 = {25'b0, n3975};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4060 = {1'b0, n4054};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4062 = $signed(n4060) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n4063 = {1'b0, n4054};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n4065 = $signed(n4063) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n4067 = 32'b00000000000000000000000000000001 << n4054;
+  /*# engine.vhdl:91:56 */
+  assign n4069 = n4067 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n4071 = n4065 ? n4069 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n4073 = n4062 ? 32'b11111111111111111111111111111111 : n4071;
+  /*# engine.vhdl:96:30 */
+  assign n4075 = n3977 & n4073;
+  /*# engine.vhdl:96:37 */
+  assign n4076 = {26'b0, n3973};  // uext
+  /*# engine.vhdl:436:31 */
+  assign n4078 = n4052 | n4561;
+  /*# engine.vhdl:437:52 */
+  assign n4080 = {25'b0, n3975};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4086 = {1'b0, n4080};  // uext
+  /*# engine.vhdl:88:18 */
+  assign n4088 = $signed(n4086) >= $signed(32'b00000000000000000000000000100000);
+  /*# engine.vhdl:90:21 */
+  assign n4089 = {1'b0, n4080};  // uext
+  /*# engine.vhdl:90:21 */
+  assign n4091 = $signed(n4089) > $signed(32'b00000000000000000000000000000000);
+  /*# engine.vhdl:91:18 */
+  assign n4093 = 32'b00000000000000000000000000000001 << n4080;
+  /*# engine.vhdl:91:56 */
+  assign n4095 = n4093 - 32'b00000000000000000000000000000001;
+  /*# engine.vhdl:90:9 */
+  assign n4097 = n4091 ? n4095 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:88:9 */
+  assign n4099 = n4088 ? 32'b11111111111111111111111111111111 : n4097;
+  /*# engine.vhdl:94:35 */
+  assign n4101 = {26'b0, n3973};  // uext
+  /*# engine.vhdl:437:34 */
+  assign n4103 = n2908 | n4566;
+  /*# engine.vhdl:431:21 */
+  assign n4104 = n3971 ? n2908 : n4103;
+  /*# engine.vhdl:431:21 */
+  assign n4105 = n3971 ? n2910 : n4078;
+  /*# engine.vhdl:431:21 */
+  assign n4107 = n3971 ? n4546 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:431:21 */
+  assign n4109 = n3971 ? n4551 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:430:17 */
+  assign n4110 = n3968 ? n4104 : n2908;
+  /*# engine.vhdl:430:17 */
+  assign n4111 = n3968 ? n4105 : n2910;
+  /*# engine.vhdl:430:17 */
+  assign n4113 = n3968 ? n4107 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:430:17 */
+  assign n4115 = n3968 ? n4109 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:442:26 */
+  assign n4116 = r[197:178]; // extract
+  /*# engine.vhdl:442:31 */
+  assign n4117 = {11'b0, n4116};  // uext
+  /*# engine.vhdl:442:31 */
+  assign n4119 = n4117 != 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:443:39 */
+  assign n4120 = r[217:198]; // extract
+  /*# engine.vhdl:443:46 */
+  assign n4122 = n4120 + 20'b00000000000000000001;
+  /*# engine.vhdl:444:30 */
+  assign n4123 = r[217:198]; // extract
+  /*# engine.vhdl:444:37 */
+  assign n4125 = n4123 + 20'b00000000000000000001;
+  /*# engine.vhdl:444:46 */
+  assign n4126 = r[197:178]; // extract
+  /*# engine.vhdl:444:41 */
+  assign n4127 = $unsigned(n4125) >= $unsigned(n4126);
+  /*# engine.vhdl:448:59 */
+  assign n4131 = r[5:0]; // extract
+  /*# engine.vhdl:448:69 */
+  assign n4132 = n2670[45:40]; // extract
+  /*# engine.vhdl:448:62 */
+  assign n4133 = n4131 != n4132;
+  /*# engine.vhdl:448:45 */
+  assign n4134 = r[5:0]; // extract
+  /*# engine.vhdl:448:48 */
+  assign n4136 = n4134 + 6'b000001;
+  /*# engine.vhdl:448:52 */
+  assign n4137 = n4133 ? n4136 : n4138;
+  /*# engine.vhdl:448:87 */
+  assign n4138 = n2670[51:46]; // extract
+  /*# engine.vhdl:444:25 */
+  assign n4139 = {1'b1, 20'b00000000000000000000};
+  /*# engine.vhdl:107:18 */
+  assign n4140 = r[5:0]; // extract
+  /*# engine.vhdl:442:21 */
+  assign n4141 = n4146 ? n4137 : n4140;
+  /*# engine.vhdl:107:18 */
+  assign n4142 = {n3932, n4122};
+  /*# engine.vhdl:444:25 */
+  assign n4143 = n4127 ? n4139 : n4142;
+  /*# engine.vhdl:441:17 */
+  assign n4144 = n4167 ? 1'b0 : n3934;
+  /*# engine.vhdl:442:21 */
+  assign n4146 = n4127 & n4119;
+  /*# engine.vhdl:107:18 */
+  assign n4147 = {n3932, n3930};
+  /*# engine.vhdl:442:21 */
+  assign n4148 = n4119 ? n4143 : n4147;
+  /*# engine.vhdl:442:21 */
+  assign n4149 = n4127 & n4119;
+  /*# engine.vhdl:455:29 */
+  assign n4151 = r[5:0]; // extract
+  /*# engine.vhdl:455:38 */
+  assign n4152 = n2670[45:40]; // extract
+  /*# engine.vhdl:455:32 */
+  assign n4153 = n4151 == n4152;
+  /*# engine.vhdl:456:37 */
+  assign n4154 = n2670[51:46]; // extract
+  /*# engine.vhdl:458:35 */
+  assign n4155 = r[5:0]; // extract
+  /*# engine.vhdl:458:38 */
+  assign n4157 = n4155 + 6'b000001;
+  /*# engine.vhdl:455:21 */
+  assign n4158 = n4153 ? n4154 : n4157;
+  /*# engine.vhdl:453:21 */
+  assign n4159 = n3943 ? n3941 : n4158;
+  /*# engine.vhdl:441:17 */
+  assign n4160 = n3946 ? n4141 : n4159;
+  /*# engine.vhdl:442:21 */
+  assign n4161 = n4148[19:0]; // extract
+  /*# engine.vhdl:441:17 */
+  assign n4162 = n3946 ? n4161 : 20'b00000000000000000000;
+  /*# engine.vhdl:442:21 */
+  assign n4163 = n4148[20]; // extract
+  /*# engine.vhdl:441:17 */
+  assign n4164 = n3946 ? n4163 : n3932;
+  /*# engine.vhdl:107:18 */
+  assign n4165 = r[222:219]; // extract
+  /*# engine.vhdl:441:17 */
+  assign n4166 = n3946 ? n4165 : n2822;
+  /*# engine.vhdl:441:17 */
+  assign n4167 = n4149 & n3946;
+  /*# engine.vhdl:205:13 */
+  assign n4168 = {n3939, n3937, n3935, n4144, n4166, n4164, n4162, n3928, n3926, n3924, n3922, n3920, n3918, n3916, n3914, n4160};
+  /*# engine.vhdl:205:13 */
+  assign n4169 = n4168[218:0]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4170 = r[218:0]; // extract
+  /*# engine.vhdl:205:13 */
+  assign n4171 = n2806 ? n4170 : n4169;
+  /*# engine.vhdl:205:13 */
+  assign n4172 = n4168[222:219]; // extract
+  /*# engine.vhdl:205:13 */
+  assign n4173 = n2806 ? n2809 : n4172;
+  /*# engine.vhdl:205:13 */
+  assign n4174 = n4168[263:223]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4175 = r[223]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4176 = {n2793, n2792, n4175};
+  /*# engine.vhdl:205:13 */
+  assign n4177 = n2806 ? n4176 : n4174;
+  /*# engine.vhdl:205:13 */
+  assign n4178 = n2806 ? n2770 : n3940;
+  /*# engine.vhdl:205:13 */
+  assign n4194 = n2806 ? 32'b00000000000000000000000000000000 : n4110;
+  /*# engine.vhdl:205:13 */
+  assign n4196 = n2806 ? 32'b00000000000000000000000000000000 : n4111;
+  /*# engine.vhdl:205:13 */
+  assign n4198 = n2806 ? 32'b00000000000000000000000000000000 : n4113;
+  /*# engine.vhdl:205:13 */
+  assign n4200 = n2806 ? 32'b00000000000000000000000000000000 : n4115;
+  /*# engine.vhdl:205:13 */
+  assign n4202 = n2806 ? 8'b00000000 : n3953;
+  /*# engine.vhdl:205:13 */
+  assign n4204 = n2806 ? 8'b00000000 : n3955;
+  /*# engine.vhdl:205:13 */
+  assign n4206 = n2806 ? 1'b0 : n3957;
+  /*# engine.vhdl:205:13 */
+  assign n4208 = n2806 ? 1'b0 : n3959;
+  /*# engine.vhdl:205:13 */
+  assign n4210 = n2806 ? 32'b00000000000000000000000000000000 : n3961;
+  /*# engine.vhdl:204:9 */
+  assign n4232 = {n4177, n4173, n4171};
+  /*# engine.vhdl:107:18 */
+  assign n4233 = {n2793, n2792, n2794};
+  /*# engine.vhdl:204:9 */
+  assign n4234 = enable ? n4232 : n4233;
+  /*# engine.vhdl:204:9 */
+  assign n4235 = enable ? n4178 : n2770;
+  /*# engine.vhdl:204:9 */
+  assign n4251 = enable ? n4194 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:204:9 */
+  assign n4254 = enable ? n4196 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:204:9 */
+  assign n4257 = enable ? n4198 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:204:9 */
+  assign n4260 = enable ? n4200 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:204:9 */
+  assign n4263 = enable ? n4202 : 8'b00000000;
+  /*# engine.vhdl:204:9 */
+  assign n4266 = enable ? n4204 : 8'b00000000;
+  /*# engine.vhdl:204:9 */
+  assign n4269 = enable ? n4206 : 1'b0;
+  /*# engine.vhdl:204:9 */
+  assign n4272 = enable ? n4208 : 1'b0;
+  /*# engine.vhdl:204:9 */
+  assign n4275 = enable ? n4210 : 32'b00000000000000000000000000000000;
+  /*# engine.vhdl:469:32 */
+  assign n4303 = r[328:297]; // extract
+  /*# engine.vhdl:471:25 */
+  assign n4304 = r[427:425]; // extract
+  /*# engine.vhdl:471:30 */
+  assign n4306 = n4304 - 3'b001;
+  /*# engine.vhdl:107:18 */
+  assign n4307 = r[360:329]; // extract
+  /*# engine.vhdl:467:9 */
+  assign n4308 = n4269 ? n4303 : n4307;
+  /*# engine.vhdl:107:18 */
+  assign n4309 = r[427:425]; // extract
+  /*# engine.vhdl:467:9 */
+  assign n4310 = n4269 ? n4306 : n4309;
+  /*# engine.vhdl:107:18 */
+  assign n4312 = r[328:297]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4313 = r[430:428]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4314 = r[424:361]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4315 = {n4313, n4310, n4314, n4308, n4312, n4235, n2771, n4234};
+  /*# engine.vhdl:473:32 */
+  assign n4316 = n4315[427:425]; // extract
+  /*# engine.vhdl:473:37 */
+  assign n4317 = {28'b0, n4316};  // uext
+  /*# engine.vhdl:473:37 */
+  assign n4319 = $unsigned(n4317) < $unsigned(31'b0000000000000000000000000000010);
+  /*# engine.vhdl:473:26 */
+  assign n4320 = n4319 & tx_push;
+  /*# engine.vhdl:107:18 */
+  assign n4321 = {n4313, n4310, n4314, n4308, n4312, n4235, n2771, n4234};
+  /*# engine.vhdl:474:31 */
+  assign n4322 = n4321[427:425]; // extract
+  /*# engine.vhdl:474:18 */
+  assign n4324 = n4322[0];  // trunc
+  /*# engine.vhdl:474:18 */
+  assign n4326 = 1'b1 - n4324;
+  /*# engine.vhdl:107:18 */
+  assign n4328 = {n4308, n4312};
+  /*# engine.vhdl:107:18 */
+  assign n4330 = {n4313, n4310, n4314, n4573, n4235, n2771, n4234};
+  /*# engine.vhdl:475:25 */
+  assign n4331 = n4330[427:425]; // extract
+  /*# engine.vhdl:475:30 */
+  assign n4333 = n4331 + 3'b001;
+  /*# engine.vhdl:107:18 */
+  assign n4334 = {n4308, n4312};
+  /*# engine.vhdl:473:9 */
+  assign n4335 = n4320 ? n4573 : n4334;
+  /*# engine.vhdl:473:9 */
+  assign n4336 = n4320 ? n4333 : n4310;
+  /*# engine.vhdl:477:31 */
+  assign n4337 = r[430:428]; // extract
+  /*# engine.vhdl:477:36 */
+  assign n4338 = {28'b0, n4337};  // uext
+  /*# engine.vhdl:477:36 */
+  assign n4340 = n4338 != 31'b0000000000000000000000000000000;
+  /*# engine.vhdl:477:25 */
+  assign n4341 = n4340 & rx_pop;
+  /*# engine.vhdl:479:32 */
+  assign n4342 = r[392:361]; // extract
+  /*# engine.vhdl:481:25 */
+  assign n4343 = r[430:428]; // extract
+  /*# engine.vhdl:481:30 */
+  assign n4345 = n4343 - 3'b001;
+  /*# engine.vhdl:107:18 */
+  assign n4346 = r[424:393]; // extract
+  /*# engine.vhdl:477:9 */
+  assign n4347 = n4341 ? n4342 : n4346;
+  /*# engine.vhdl:477:9 */
+  assign n4348 = n4341 ? n4345 : n4313;
+  /*# engine.vhdl:107:18 */
+  assign n4349 = r[392:361]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4350 = {n4348, n4336, n4347, n4349, n4335, n4235, n2771, n4234};
+  /*# engine.vhdl:484:31 */
+  assign n4351 = n4350[430:428]; // extract
+  /*# engine.vhdl:484:18 */
+  assign n4353 = n4351[0];  // trunc
+  /*# engine.vhdl:484:18 */
+  assign n4355 = 1'b1 - n4353;
+  /*# engine.vhdl:107:18 */
+  assign n4357 = {n4347, n4349};
+  /*# engine.vhdl:107:18 */
+  assign n4359 = {n4348, n4336, n4580, n4335, n4235, n2771, n4234};
+  /*# engine.vhdl:485:25 */
+  assign n4360 = n4359[430:428]; // extract
+  /*# engine.vhdl:485:30 */
+  assign n4362 = n4360 + 3'b001;
+  /*# engine.vhdl:107:18 */
+  assign n4363 = {n4347, n4349};
   /*# engine.vhdl:483:9 */
+  assign n4364 = n4272 ? n4580 : n4363;
+  /*# engine.vhdl:483:9 */
+  assign n4365 = n4272 ? n4362 : n4348;
+  /*# engine.vhdl:491:23 */
+  assign n4368 = r[360:297]; // extract
+  /*# engine.vhdl:107:18 */
+  assign n4370 = n4366[296:6]; // extract
+  /*# engine.vhdl:491:39 */
+  assign n4371 = r[427:425]; // extract
+  /*# engine.vhdl:492:23 */
+  assign n4374 = r[424:361]; // extract
+  /*# engine.vhdl:492:39 */
+  assign n4375 = r[430:428]; // extract
+  /*# engine.vhdl:488:9 */
+  assign n4376 = {n4375, n4371, n4374, n4368, n4370, start_pc};
+  /*# engine.vhdl:107:18 */
+  assign n4377 = {n4365, n4336, n4364, n4335, n4235, n2771, n4234};
+  /*# engine.vhdl:488:9 */
+  assign n4378 = restart ? n4376 : n4377;
+  /*# engine.vhdl:504:22 */
+  assign n4389 = ~rst_n;
+  /*# engine.vhdl:504:13 */
+  assign n4391 = n4389 ? 431'b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 : rin;
+  /*# engine.vhdl:503:9 */
   always @(posedge clk)
-    n4205 <= n4202;
-  /*# engine.vhdl:170:20 */
-  assign n4206 = vis[n2738 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:170:31 */
-  assign n4207 = prev[n2738 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:171:22 */
-  assign n4208 = vis[n2738 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:171:60 */
-  assign n4209 = vis[n2738 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:205:39 */
-  assign n4210 = n2816[n2825 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:206:21 */
-  assign n4211 = n2829[1]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4212 = ~n4211;
-  /*# engine.vhdl:206:21 */
-  assign n4213 = n2829[0]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4214 = ~n4213;
-  /*# engine.vhdl:206:21 */
-  assign n4215 = n4212 & n4214;
-  /*# engine.vhdl:206:21 */
-  assign n4216 = n4212 & n4213;
-  /*# engine.vhdl:206:21 */
-  assign n4217 = n4211 & n4214;
-  /*# engine.vhdl:206:21 */
-  assign n4218 = n4211 & n4213;
-  /*# engine.vhdl:206:21 */
-  assign n4219 = n2816[0]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4220 = n4215 ? 1'b0 : n4219;
-  /*# engine.vhdl:206:21 */
-  assign n4221 = n2816[1]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4222 = n4216 ? 1'b0 : n4221;
-  /*# engine.vhdl:206:21 */
-  assign n4223 = n2816[2]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4224 = n4217 ? 1'b0 : n4223;
-  /*# engine.vhdl:206:21 */
-  assign n4225 = n2816[3]; // extract
-  /*# engine.vhdl:206:21 */
-  assign n4226 = n4218 ? 1'b0 : n4225;
-  /*# engine.vhdl:206:21 */
-  assign n4227 = {n4226, n4224, n4222, n4220};
-  /*# engine.vhdl:84:20 */
-  assign n4228 = n2869 << n2871;
-  /*# engine.vhdl:84:20 */
-  assign n4230 = 5'b00000 - n2842;
-  /*# engine.vhdl:84:20 */
-  assign n4231 = n2869 >> n4230;
-  /*# engine.vhdl:84:20 */
-  assign n4232 = n4228 | n4231;
-  /*# engine.vhdl:86:16 */
-  assign n4233 = n2895 << n2896;
-  /*# engine.vhdl:86:16 */
-  assign n4235 = 5'b00000 - n2842;
-  /*# engine.vhdl:86:16 */
-  assign n4236 = n2895 >> n4235;
-  /*# engine.vhdl:86:16 */
-  assign n4237 = n4233 | n4236;
-  /*# engine.vhdl:212:26 */
-  assign n4238 = vis >> n2910;
-  /*# engine.vhdl:212:26 */
-  assign n4240 = 5'b00000 - n2909;
-  /*# engine.vhdl:212:26 */
-  assign n4241 = vis << n4240;
-  /*# engine.vhdl:212:26 */
-  assign n4242 = n4238 | n4241;
-  /*# engine.vhdl:227:51 */
-  assign n4243 = vis[n2949 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:234:49 */
-  assign n4244 = vis[n2972 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:235:49 */
-  assign n4245 = n4242[n2980 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:237:46 */
-  assign n4246 = irq_in[n2968 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:239:37 */
-  assign n4247 = n2968[2]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4248 = ~n4247;
-  /*# engine.vhdl:239:37 */
-  assign n4249 = n2968[1]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4250 = ~n4249;
-  /*# engine.vhdl:239:37 */
-  assign n4251 = n4248 & n4250;
-  /*# engine.vhdl:239:37 */
-  assign n4252 = n4248 & n4249;
-  /*# engine.vhdl:239:37 */
-  assign n4253 = n4247 & n4250;
-  /*# engine.vhdl:239:37 */
-  assign n4254 = n4247 & n4249;
-  /*# engine.vhdl:239:37 */
-  assign n4255 = n2968[0]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4256 = ~n4255;
-  /*# engine.vhdl:239:37 */
-  assign n4257 = n4251 & n4256;
-  /*# engine.vhdl:239:37 */
-  assign n4258 = n4251 & n4255;
-  /*# engine.vhdl:239:37 */
-  assign n4259 = n4252 & n4256;
-  /*# engine.vhdl:239:37 */
-  assign n4260 = n4252 & n4255;
-  /*# engine.vhdl:239:37 */
-  assign n4261 = n4253 & n4256;
-  /*# engine.vhdl:239:37 */
-  assign n4262 = n4253 & n4255;
-  /*# engine.vhdl:239:37 */
-  assign n4263 = n4254 & n4256;
-  /*# engine.vhdl:239:37 */
-  assign n4264 = n4254 & n4255;
-  /*# engine.vhdl:239:37 */
-  assign n4265 = n2995[0]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4266 = n4257 ? 1'b1 : n4265;
-  /*# engine.vhdl:239:37 */
-  assign n4267 = n2995[1]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4268 = n4258 ? 1'b1 : n4267;
-  /*# engine.vhdl:239:37 */
-  assign n4269 = n2995[2]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4270 = n4259 ? 1'b1 : n4269;
-  /*# engine.vhdl:239:37 */
-  assign n4271 = n2995[3]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4272 = n4260 ? 1'b1 : n4271;
-  /*# engine.vhdl:239:37 */
-  assign n4273 = n2995[4]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4274 = n4261 ? 1'b1 : n4273;
-  /*# engine.vhdl:239:37 */
-  assign n4275 = n2995[5]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4276 = n4262 ? 1'b1 : n4275;
-  /*# engine.vhdl:239:37 */
-  assign n4277 = n2995[6]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4278 = n4263 ? 1'b1 : n4277;
-  /*# engine.vhdl:239:37 */
-  assign n4279 = n2995[7]; // extract
-  /*# engine.vhdl:239:37 */
-  assign n4280 = n4264 ? 1'b1 : n4279;
-  /*# engine.vhdl:239:37 */
-  assign n4281 = {n4280, n4278, n4276, n4274, n4272, n4270, n4268, n4266};
-  /*# engine.vhdl:84:20 */
-  assign n4282 = n3203 << n3205;
-  /*# engine.vhdl:84:20 */
-  assign n4284 = 5'b00000 - n3178;
-  /*# engine.vhdl:84:20 */
-  assign n4285 = n3203 >> n4284;
-  /*# engine.vhdl:84:20 */
-  assign n4286 = n4282 | n4285;
-  /*# engine.vhdl:86:16 */
-  assign n4287 = n3229 << n3230;
-  /*# engine.vhdl:86:16 */
-  assign n4289 = 5'b00000 - n3178;
-  /*# engine.vhdl:86:16 */
-  assign n4290 = n3229 >> n4289;
-  /*# engine.vhdl:86:16 */
-  assign n4291 = n4287 | n4290;
-  /*# engine.vhdl:84:20 */
-  assign n4292 = n3269 << n3271;
-  /*# engine.vhdl:84:20 */
-  assign n4294 = 5'b00000 - n3244;
-  /*# engine.vhdl:84:20 */
-  assign n4295 = n3269 >> n4294;
-  /*# engine.vhdl:84:20 */
-  assign n4296 = n4292 | n4295;
-  /*# engine.vhdl:86:16 */
-  assign n4297 = n3295 << n3296;
-  /*# engine.vhdl:86:16 */
-  assign n4299 = 5'b00000 - n3244;
-  /*# engine.vhdl:86:16 */
-  assign n4300 = n3295 >> n4299;
-  /*# engine.vhdl:86:16 */
-  assign n4301 = n4297 | n4300;
-  /*# engine.vhdl:348:37 */
-  assign n4302 = n3430[2]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4303 = ~n4302;
-  /*# engine.vhdl:348:37 */
-  assign n4304 = n3430[1]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4305 = ~n4304;
-  /*# engine.vhdl:348:37 */
-  assign n4306 = n4303 & n4305;
-  /*# engine.vhdl:348:37 */
-  assign n4307 = n4303 & n4304;
-  /*# engine.vhdl:348:37 */
-  assign n4308 = n4302 & n4305;
-  /*# engine.vhdl:348:37 */
-  assign n4309 = n4302 & n4304;
-  /*# engine.vhdl:348:37 */
-  assign n4310 = n3430[0]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4311 = ~n4310;
-  /*# engine.vhdl:348:37 */
-  assign n4312 = n4306 & n4311;
-  /*# engine.vhdl:348:37 */
-  assign n4313 = n4306 & n4310;
-  /*# engine.vhdl:348:37 */
-  assign n4314 = n4307 & n4311;
-  /*# engine.vhdl:348:37 */
-  assign n4315 = n4307 & n4310;
-  /*# engine.vhdl:348:37 */
-  assign n4316 = n4308 & n4311;
-  /*# engine.vhdl:348:37 */
-  assign n4317 = n4308 & n4310;
-  /*# engine.vhdl:348:37 */
-  assign n4318 = n4309 & n4311;
-  /*# engine.vhdl:348:37 */
-  assign n4319 = n4309 & n4310;
-  /*# engine.vhdl:348:37 */
-  assign n4320 = n3434[0]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4321 = n4312 ? 1'b1 : n4320;
-  /*# engine.vhdl:348:37 */
-  assign n4322 = n3434[1]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4323 = n4313 ? 1'b1 : n4322;
-  /*# engine.vhdl:348:37 */
-  assign n4324 = n3434[2]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4325 = n4314 ? 1'b1 : n4324;
-  /*# engine.vhdl:348:37 */
-  assign n4326 = n3434[3]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4327 = n4315 ? 1'b1 : n4326;
-  /*# engine.vhdl:348:37 */
-  assign n4328 = n3434[4]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4329 = n4316 ? 1'b1 : n4328;
-  /*# engine.vhdl:348:37 */
-  assign n4330 = n3434[5]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4331 = n4317 ? 1'b1 : n4330;
-  /*# engine.vhdl:348:37 */
-  assign n4332 = n3434[6]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4333 = n4318 ? 1'b1 : n4332;
-  /*# engine.vhdl:348:37 */
-  assign n4334 = n3434[7]; // extract
-  /*# engine.vhdl:348:37 */
-  assign n4335 = n4319 ? 1'b1 : n4334;
-  /*# engine.vhdl:348:37 */
-  assign n4336 = {n4335, n4333, n4331, n4329, n4327, n4325, n4323, n4321};
-  /*# engine.vhdl:350:37 */
-  assign n4337 = n3430[2]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4338 = ~n4337;
-  /*# engine.vhdl:350:37 */
-  assign n4339 = n3430[1]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4340 = ~n4339;
-  /*# engine.vhdl:350:37 */
-  assign n4341 = n4338 & n4340;
-  /*# engine.vhdl:350:37 */
-  assign n4342 = n4338 & n4339;
-  /*# engine.vhdl:350:37 */
-  assign n4343 = n4337 & n4340;
-  /*# engine.vhdl:350:37 */
-  assign n4344 = n4337 & n4339;
-  /*# engine.vhdl:350:37 */
-  assign n4345 = n3430[0]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4346 = ~n4345;
-  /*# engine.vhdl:350:37 */
-  assign n4347 = n4341 & n4346;
-  /*# engine.vhdl:350:37 */
-  assign n4348 = n4341 & n4345;
-  /*# engine.vhdl:350:37 */
-  assign n4349 = n4342 & n4346;
-  /*# engine.vhdl:350:37 */
-  assign n4350 = n4342 & n4345;
-  /*# engine.vhdl:350:37 */
-  assign n4351 = n4343 & n4346;
-  /*# engine.vhdl:350:37 */
-  assign n4352 = n4343 & n4345;
-  /*# engine.vhdl:350:37 */
-  assign n4353 = n4344 & n4346;
-  /*# engine.vhdl:350:37 */
-  assign n4354 = n4344 & n4345;
-  /*# engine.vhdl:350:37 */
-  assign n4355 = n3440[0]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4356 = n4347 ? 1'b1 : n4355;
-  /*# engine.vhdl:350:37 */
-  assign n4357 = n3440[1]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4358 = n4348 ? 1'b1 : n4357;
-  /*# engine.vhdl:350:37 */
-  assign n4359 = n3440[2]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4360 = n4349 ? 1'b1 : n4359;
-  /*# engine.vhdl:350:37 */
-  assign n4361 = n3440[3]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4362 = n4350 ? 1'b1 : n4361;
-  /*# engine.vhdl:350:37 */
-  assign n4363 = n3440[4]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4364 = n4351 ? 1'b1 : n4363;
-  /*# engine.vhdl:350:37 */
-  assign n4365 = n3440[5]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4366 = n4352 ? 1'b1 : n4365;
-  /*# engine.vhdl:350:37 */
-  assign n4367 = n3440[6]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4368 = n4353 ? 1'b1 : n4367;
-  /*# engine.vhdl:350:37 */
-  assign n4369 = n3440[7]; // extract
-  /*# engine.vhdl:350:37 */
-  assign n4370 = n4354 ? 1'b1 : n4369;
-  /*# engine.vhdl:350:37 */
-  assign n4371 = {n4370, n4368, n4366, n4364, n4362, n4360, n4358, n4356};
-  /*# engine.vhdl:356:53 */
-  assign n4372 = irq_in[n3430 * 1 +: 1]; //(Bmux)
-  /*# engine.vhdl:373:46 */
-  assign n4373 = pins_now >> n3537;
-  /*# engine.vhdl:373:46 */
-  assign n4375 = 5'b00000 - n3536;
-  /*# engine.vhdl:373:46 */
-  assign n4376 = pins_now << n4375;
-  /*# engine.vhdl:373:46 */
-  assign n4377 = n4373 | n4376;
-  /*# engine.vhdl:84:20 */
-  assign n4378 = n3607 << n3609;
-  /*# engine.vhdl:84:20 */
-  assign n4380 = 5'b00000 - n3581;
-  /*# engine.vhdl:84:20 */
-  assign n4381 = n3607 >> n4380;
-  /*# engine.vhdl:84:20 */
-  assign n4382 = n4378 | n4381;
-  /*# engine.vhdl:86:16 */
-  assign n4383 = n3633 << n3634;
-  /*# engine.vhdl:86:16 */
-  assign n4385 = 5'b00000 - n3581;
-  /*# engine.vhdl:86:16 */
-  assign n4386 = n3633 >> n4385;
-  /*# engine.vhdl:86:16 */
-  assign n4387 = n4383 | n4386;
-  /*# engine.vhdl:84:20 */
-  assign n4388 = n3717 << n3719;
-  /*# engine.vhdl:84:20 */
-  assign n4390 = 5'b00000 - n3691;
-  /*# engine.vhdl:84:20 */
-  assign n4391 = n3717 >> n4390;
-  /*# engine.vhdl:84:20 */
-  assign n4392 = n4388 | n4391;
-  /*# engine.vhdl:86:16 */
-  assign n4393 = n3743 << n3744;
-  /*# engine.vhdl:86:16 */
-  assign n4395 = 5'b00000 - n3691;
-  /*# engine.vhdl:86:16 */
-  assign n4396 = n3743 >> n4395;
-  /*# engine.vhdl:86:16 */
-  assign n4397 = n4393 | n4396;
-  /*# engine.vhdl:84:20 */
-  assign n4398 = n3784 << n3786;
-  /*# engine.vhdl:84:20 */
-  assign n4400 = 5'b00000 - n3758;
-  /*# engine.vhdl:84:20 */
-  assign n4401 = n3784 >> n4400;
-  /*# engine.vhdl:84:20 */
-  assign n4402 = n4398 | n4401;
-  /*# engine.vhdl:86:16 */
-  assign n4403 = n3810 << n3811;
-  /*# engine.vhdl:86:16 */
-  assign n4405 = 5'b00000 - n3758;
-  /*# engine.vhdl:86:16 */
-  assign n4406 = n3810 >> n4405;
-  /*# engine.vhdl:86:16 */
-  assign n4407 = n4403 | n4406;
-  /*# engine.vhdl:454:13 */
-  assign n4408 = n4134[1]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4409 = ~n4408;
-  /*# engine.vhdl:454:13 */
-  assign n4410 = n4134[0]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4411 = ~n4410;
-  /*# engine.vhdl:454:13 */
-  assign n4412 = n4409 & n4411;
-  /*# engine.vhdl:454:13 */
-  assign n4413 = n4409 & n4410;
-  /*# engine.vhdl:454:13 */
-  assign n4414 = n4408 & n4411;
-  /*# engine.vhdl:454:13 */
-  assign n4415 = n4408 & n4410;
-  /*# engine.vhdl:454:13 */
-  assign n4416 = n4136[31:0]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4417 = n4412 ? tx_data : n4416;
-  /*# engine.vhdl:454:13 */
-  assign n4418 = n4136[63:32]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4419 = n4413 ? tx_data : n4418;
-  /*# engine.vhdl:454:13 */
-  assign n4420 = n4136[95:64]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4421 = n4414 ? tx_data : n4420;
-  /*# engine.vhdl:454:13 */
-  assign n4422 = n4136[127:96]; // extract
-  /*# engine.vhdl:454:13 */
-  assign n4423 = n4415 ? tx_data : n4422;
-  /*# engine.vhdl:454:13 */
-  assign n4424 = {n4423, n4421, n4419, n4417};
-  /*# engine.vhdl:464:13 */
-  assign n4425 = n4166[1]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4426 = ~n4425;
-  /*# engine.vhdl:464:13 */
-  assign n4427 = n4166[0]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4428 = ~n4427;
-  /*# engine.vhdl:464:13 */
-  assign n4429 = n4426 & n4428;
-  /*# engine.vhdl:464:13 */
-  assign n4430 = n4426 & n4427;
-  /*# engine.vhdl:464:13 */
-  assign n4431 = n4425 & n4428;
-  /*# engine.vhdl:464:13 */
-  assign n4432 = n4425 & n4427;
-  /*# engine.vhdl:464:13 */
-  assign n4433 = n4168[31:0]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4434 = n4429 ? n4101 : n4433;
-  /*# engine.vhdl:464:13 */
-  assign n4435 = n4168[63:32]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4436 = n4430 ? n4101 : n4435;
-  /*# engine.vhdl:464:13 */
-  assign n4437 = n4168[95:64]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4438 = n4431 ? n4101 : n4437;
-  /*# engine.vhdl:464:13 */
-  assign n4439 = n4168[127:96]; // extract
-  /*# engine.vhdl:464:13 */
-  assign n4440 = n4432 ? n4101 : n4439;
-  /*# engine.vhdl:464:13 */
-  assign n4441 = {n4440, n4438, n4436, n4434};
+    n4394 <= n4391;
+  /*# engine.vhdl:182:20 */
+  assign n4395 = vis[n2749 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:182:31 */
+  assign n4396 = prev[n2749 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:183:22 */
+  assign n4397 = vis[n2749 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:183:60 */
+  assign n4398 = vis[n2749 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:217:39 */
+  assign n4399 = n2827[n2836 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:218:21 */
+  assign n4400 = n2840[1]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4401 = ~n4400;
+  /*# engine.vhdl:218:21 */
+  assign n4402 = n2840[0]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4403 = ~n4402;
+  /*# engine.vhdl:218:21 */
+  assign n4404 = n4401 & n4403;
+  /*# engine.vhdl:218:21 */
+  assign n4405 = n4401 & n4402;
+  /*# engine.vhdl:218:21 */
+  assign n4406 = n4400 & n4403;
+  /*# engine.vhdl:218:21 */
+  assign n4407 = n4400 & n4402;
+  /*# engine.vhdl:218:21 */
+  assign n4408 = n2827[0]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4409 = n4404 ? 1'b0 : n4408;
+  /*# engine.vhdl:218:21 */
+  assign n4410 = n2827[1]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4411 = n4405 ? 1'b0 : n4410;
+  /*# engine.vhdl:218:21 */
+  assign n4412 = n2827[2]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4413 = n4406 ? 1'b0 : n4412;
+  /*# engine.vhdl:218:21 */
+  assign n4414 = n2827[3]; // extract
+  /*# engine.vhdl:218:21 */
+  assign n4415 = n4407 ? 1'b0 : n4414;
+  /*# engine.vhdl:218:21 */
+  assign n4416 = {n4415, n4413, n4411, n4409};
+  /*# engine.vhdl:94:20 */
+  assign n4417 = n2875 << n2877;
+  /*# engine.vhdl:94:20 */
+  assign n4419 = 5'b00000 - n2853;
+  /*# engine.vhdl:94:20 */
+  assign n4420 = n2875 >> n4419;
+  /*# engine.vhdl:94:20 */
+  assign n4421 = n4417 | n4420;
+  /*# engine.vhdl:96:16 */
+  assign n4422 = n2904 << n2905;
+  /*# engine.vhdl:96:16 */
+  assign n4424 = 5'b00000 - n2880;
+  /*# engine.vhdl:96:16 */
+  assign n4425 = n2904 >> n4424;
+  /*# engine.vhdl:96:16 */
+  assign n4426 = n4422 | n4425;
+  /*# engine.vhdl:225:26 */
+  assign n4427 = vis >> n2912;
+  /*# engine.vhdl:225:26 */
+  assign n4429 = 5'b00000 - n2911;
+  /*# engine.vhdl:225:26 */
+  assign n4430 = vis << n4429;
+  /*# engine.vhdl:225:26 */
+  assign n4431 = n4427 | n4430;
+  /*# engine.vhdl:256:51 */
+  assign n4432 = vis[n3313 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:263:49 */
+  assign n4433 = vis[n3336 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:264:49 */
+  assign n4434 = n4431[n3344 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:266:46 */
+  assign n4435 = irq_in[n3332 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:268:37 */
+  assign n4436 = n3332[2]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4437 = ~n4436;
+  /*# engine.vhdl:268:37 */
+  assign n4438 = n3332[1]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4439 = ~n4438;
+  /*# engine.vhdl:268:37 */
+  assign n4440 = n4437 & n4439;
+  /*# engine.vhdl:268:37 */
+  assign n4441 = n4437 & n4438;
+  /*# engine.vhdl:268:37 */
+  assign n4442 = n4436 & n4439;
+  /*# engine.vhdl:268:37 */
+  assign n4443 = n4436 & n4438;
+  /*# engine.vhdl:268:37 */
+  assign n4444 = n3332[0]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4445 = ~n4444;
+  /*# engine.vhdl:268:37 */
+  assign n4446 = n4440 & n4445;
+  /*# engine.vhdl:268:37 */
+  assign n4447 = n4440 & n4444;
+  /*# engine.vhdl:268:37 */
+  assign n4448 = n4441 & n4445;
+  /*# engine.vhdl:268:37 */
+  assign n4449 = n4441 & n4444;
+  /*# engine.vhdl:268:37 */
+  assign n4450 = n4442 & n4445;
+  /*# engine.vhdl:268:37 */
+  assign n4451 = n4442 & n4444;
+  /*# engine.vhdl:268:37 */
+  assign n4452 = n4443 & n4445;
+  /*# engine.vhdl:268:37 */
+  assign n4453 = n4443 & n4444;
+  /*# engine.vhdl:268:37 */
+  assign n4454 = n3359[0]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4455 = n4446 ? 1'b1 : n4454;
+  /*# engine.vhdl:268:37 */
+  assign n4456 = n3359[1]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4457 = n4447 ? 1'b1 : n4456;
+  /*# engine.vhdl:268:37 */
+  assign n4458 = n3359[2]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4459 = n4448 ? 1'b1 : n4458;
+  /*# engine.vhdl:268:37 */
+  assign n4460 = n3359[3]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4461 = n4449 ? 1'b1 : n4460;
+  /*# engine.vhdl:268:37 */
+  assign n4462 = n3359[4]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4463 = n4450 ? 1'b1 : n4462;
+  /*# engine.vhdl:268:37 */
+  assign n4464 = n3359[5]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4465 = n4451 ? 1'b1 : n4464;
+  /*# engine.vhdl:268:37 */
+  assign n4466 = n3359[6]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4467 = n4452 ? 1'b1 : n4466;
+  /*# engine.vhdl:268:37 */
+  assign n4468 = n3359[7]; // extract
+  /*# engine.vhdl:268:37 */
+  assign n4469 = n4453 ? 1'b1 : n4468;
+  /*# engine.vhdl:268:37 */
+  assign n4470 = {n4469, n4467, n4465, n4463, n4461, n4459, n4457, n4455};
+  /*# engine.vhdl:357:37 */
+  assign n4471 = n3595[2]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4472 = ~n4471;
+  /*# engine.vhdl:357:37 */
+  assign n4473 = n3595[1]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4474 = ~n4473;
+  /*# engine.vhdl:357:37 */
+  assign n4475 = n4472 & n4474;
+  /*# engine.vhdl:357:37 */
+  assign n4476 = n4472 & n4473;
+  /*# engine.vhdl:357:37 */
+  assign n4477 = n4471 & n4474;
+  /*# engine.vhdl:357:37 */
+  assign n4478 = n4471 & n4473;
+  /*# engine.vhdl:357:37 */
+  assign n4479 = n3595[0]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4480 = ~n4479;
+  /*# engine.vhdl:357:37 */
+  assign n4481 = n4475 & n4480;
+  /*# engine.vhdl:357:37 */
+  assign n4482 = n4475 & n4479;
+  /*# engine.vhdl:357:37 */
+  assign n4483 = n4476 & n4480;
+  /*# engine.vhdl:357:37 */
+  assign n4484 = n4476 & n4479;
+  /*# engine.vhdl:357:37 */
+  assign n4485 = n4477 & n4480;
+  /*# engine.vhdl:357:37 */
+  assign n4486 = n4477 & n4479;
+  /*# engine.vhdl:357:37 */
+  assign n4487 = n4478 & n4480;
+  /*# engine.vhdl:357:37 */
+  assign n4488 = n4478 & n4479;
+  /*# engine.vhdl:357:37 */
+  assign n4489 = n3599[0]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4490 = n4481 ? 1'b1 : n4489;
+  /*# engine.vhdl:357:37 */
+  assign n4491 = n3599[1]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4492 = n4482 ? 1'b1 : n4491;
+  /*# engine.vhdl:357:37 */
+  assign n4493 = n3599[2]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4494 = n4483 ? 1'b1 : n4493;
+  /*# engine.vhdl:357:37 */
+  assign n4495 = n3599[3]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4496 = n4484 ? 1'b1 : n4495;
+  /*# engine.vhdl:357:37 */
+  assign n4497 = n3599[4]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4498 = n4485 ? 1'b1 : n4497;
+  /*# engine.vhdl:357:37 */
+  assign n4499 = n3599[5]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4500 = n4486 ? 1'b1 : n4499;
+  /*# engine.vhdl:357:37 */
+  assign n4501 = n3599[6]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4502 = n4487 ? 1'b1 : n4501;
+  /*# engine.vhdl:357:37 */
+  assign n4503 = n3599[7]; // extract
+  /*# engine.vhdl:357:37 */
+  assign n4504 = n4488 ? 1'b1 : n4503;
+  /*# engine.vhdl:357:37 */
+  assign n4505 = {n4504, n4502, n4500, n4498, n4496, n4494, n4492, n4490};
+  /*# engine.vhdl:359:37 */
+  assign n4506 = n3595[2]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4507 = ~n4506;
+  /*# engine.vhdl:359:37 */
+  assign n4508 = n3595[1]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4509 = ~n4508;
+  /*# engine.vhdl:359:37 */
+  assign n4510 = n4507 & n4509;
+  /*# engine.vhdl:359:37 */
+  assign n4511 = n4507 & n4508;
+  /*# engine.vhdl:359:37 */
+  assign n4512 = n4506 & n4509;
+  /*# engine.vhdl:359:37 */
+  assign n4513 = n4506 & n4508;
+  /*# engine.vhdl:359:37 */
+  assign n4514 = n3595[0]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4515 = ~n4514;
+  /*# engine.vhdl:359:37 */
+  assign n4516 = n4510 & n4515;
+  /*# engine.vhdl:359:37 */
+  assign n4517 = n4510 & n4514;
+  /*# engine.vhdl:359:37 */
+  assign n4518 = n4511 & n4515;
+  /*# engine.vhdl:359:37 */
+  assign n4519 = n4511 & n4514;
+  /*# engine.vhdl:359:37 */
+  assign n4520 = n4512 & n4515;
+  /*# engine.vhdl:359:37 */
+  assign n4521 = n4512 & n4514;
+  /*# engine.vhdl:359:37 */
+  assign n4522 = n4513 & n4515;
+  /*# engine.vhdl:359:37 */
+  assign n4523 = n4513 & n4514;
+  /*# engine.vhdl:359:37 */
+  assign n4524 = n3605[0]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4525 = n4516 ? 1'b1 : n4524;
+  /*# engine.vhdl:359:37 */
+  assign n4526 = n3605[1]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4527 = n4517 ? 1'b1 : n4526;
+  /*# engine.vhdl:359:37 */
+  assign n4528 = n3605[2]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4529 = n4518 ? 1'b1 : n4528;
+  /*# engine.vhdl:359:37 */
+  assign n4530 = n3605[3]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4531 = n4519 ? 1'b1 : n4530;
+  /*# engine.vhdl:359:37 */
+  assign n4532 = n3605[4]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4533 = n4520 ? 1'b1 : n4532;
+  /*# engine.vhdl:359:37 */
+  assign n4534 = n3605[5]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4535 = n4521 ? 1'b1 : n4534;
+  /*# engine.vhdl:359:37 */
+  assign n4536 = n3605[6]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4537 = n4522 ? 1'b1 : n4536;
+  /*# engine.vhdl:359:37 */
+  assign n4538 = n3605[7]; // extract
+  /*# engine.vhdl:359:37 */
+  assign n4539 = n4523 ? 1'b1 : n4538;
+  /*# engine.vhdl:359:37 */
+  assign n4540 = {n4539, n4537, n4535, n4533, n4531, n4529, n4527, n4525};
+  /*# engine.vhdl:365:53 */
+  assign n4541 = irq_in[n3595 * 1 +: 1]; //(Bmux)
+  /*# engine.vhdl:94:20 */
+  assign n4542 = n3998 << n4000;
+  /*# engine.vhdl:94:20 */
+  assign n4544 = 5'b00000 - n3973;
+  /*# engine.vhdl:94:20 */
+  assign n4545 = n3998 >> n4544;
+  /*# engine.vhdl:94:20 */
+  assign n4546 = n4542 | n4545;
+  /*# engine.vhdl:96:16 */
+  assign n4547 = n4024 << n4025;
+  /*# engine.vhdl:96:16 */
+  assign n4549 = 5'b00000 - n3973;
+  /*# engine.vhdl:96:16 */
+  assign n4550 = n4024 >> n4549;
+  /*# engine.vhdl:96:16 */
+  assign n4551 = n4547 | n4550;
+  /*# engine.vhdl:94:20 */
+  assign n4552 = n4047 << n4049;
+  /*# engine.vhdl:94:20 */
+  assign n4554 = 5'b00000 - n3973;
+  /*# engine.vhdl:94:20 */
+  assign n4555 = n4047 >> n4554;
+  /*# engine.vhdl:94:20 */
+  assign n4556 = n4552 | n4555;
+  /*# engine.vhdl:96:16 */
+  assign n4557 = n4075 << n4076;
+  /*# engine.vhdl:96:16 */
+  assign n4559 = 5'b00000 - n3973;
+  /*# engine.vhdl:96:16 */
+  assign n4560 = n4075 >> n4559;
+  /*# engine.vhdl:96:16 */
+  assign n4561 = n4557 | n4560;
+  /*# engine.vhdl:94:20 */
+  assign n4562 = n4099 << n4101;
+  /*# engine.vhdl:94:20 */
+  assign n4564 = 5'b00000 - n3973;
+  /*# engine.vhdl:94:20 */
+  assign n4565 = n4099 >> n4564;
+  /*# engine.vhdl:94:20 */
+  assign n4566 = n4562 | n4565;
+  /*# engine.vhdl:474:13 */
+  assign n4567 = n4326; // extract
+  /*# engine.vhdl:474:13 */
+  assign n4568 = ~n4567;
+  /*# engine.vhdl:474:13 */
+  assign n4569 = n4328[31:0]; // extract
+  /*# engine.vhdl:474:13 */
+  assign n4570 = n4568 ? tx_data : n4569;
+  /*# engine.vhdl:474:13 */
+  assign n4571 = n4328[63:32]; // extract
+  /*# engine.vhdl:474:13 */
+  assign n4572 = n4567 ? tx_data : n4571;
+  /*# engine.vhdl:474:13 */
+  assign n4573 = {n4572, n4570};
+  /*# engine.vhdl:484:13 */
+  assign n4574 = n4355; // extract
+  /*# engine.vhdl:484:13 */
+  assign n4575 = ~n4574;
+  /*# engine.vhdl:484:13 */
+  assign n4576 = n4357[31:0]; // extract
+  /*# engine.vhdl:484:13 */
+  assign n4577 = n4575 ? n4275 : n4576;
+  /*# engine.vhdl:484:13 */
+  assign n4578 = n4357[63:32]; // extract
+  /*# engine.vhdl:484:13 */
+  assign n4579 = n4574 ? n4275 : n4578;
+  /*# engine.vhdl:484:13 */
+  assign n4580 = {n4579, n4577};
 endmodule
 
 module prog_mem_Brtl

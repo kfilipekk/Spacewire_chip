@@ -37,10 +37,10 @@ def cfg_regs(c):
 #the engine's state record as ghdl flattens it: unlike arrays, a record
 #starts from the bottom bit
 STATE = [("pc", 6), ("x", 32), ("y", 32), ("isr", 32), ("osr", 32),
-         ("isr_cnt", 6), ("osr_cnt", 6), ("t", 32), ("to", 32), ("to_cnt", 32),
+         ("isr_cnt", 6), ("osr_cnt", 6), ("t", 32), ("to", 20), ("to_cnt", 20),
          ("f", 1), ("delay", 4), ("irq_wait", 1), ("nco", 32), ("stsel", 6),
          ("edge", 2), ("st_val", 32), ("st_ready", 1)]
-STATE_BITS = 583
+STATE_BITS = 431
 
 
 def unpack(v):

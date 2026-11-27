@@ -14,7 +14,8 @@ package pemu_pkg is
     type word_arr  is array (natural range <>) of word_t;
     type paddr_arr is array (natural range <>) of paddr_t;
 
-    constant FIFO_N  : natural := 4;
+    constant FIFO_N  : natural := 2;
+    constant TO_BITS : natural := 20;  --timeouts up to 17 ms at 60 mhz
     subtype u32 is unsigned(31 downto 0);
     type u32_arr is array (natural range <>) of u32;
 
