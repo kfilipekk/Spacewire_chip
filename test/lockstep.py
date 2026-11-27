@@ -34,6 +34,32 @@ def cfg_regs(c):
     }
 
 
+#the engine's state record as ghdl flattens it: unlike arrays, a record
+#starts from the bottom bit
+STATE = [("pc", 6), ("x", 32), ("y", 32), ("isr", 32), ("osr", 32),
+         ("isr_cnt", 6), ("osr_cnt", 6), ("t", 32), ("to", 32), ("to_cnt", 32),
+         ("f", 1), ("delay", 4), ("irq_wait", 1), ("nco", 32), ("stsel", 6),
+         ("edge", 2), ("st_val", 32), ("st_ready", 1)]
+STATE_BITS = 583
+
+
+def unpack(v):
+    out, low = {}, 0
+    for name, w in STATE:
+        out[name] = (v >> low) & ((1 << w) - 1)
+        low += w
+    return out
+
+
+def model_state(e):
+    return {"pc": e.pc, "x": e.x, "y": e.y, "isr": e.isr, "osr": e.osr,
+            "isr_cnt": e.isr_cnt, "osr_cnt": e.osr_cnt, "t": e.t, "to": e.to,
+            "to_cnt": e.to_cnt, "f": e.f, "delay": e.delay,
+            "irq_wait": int(e.irq_wait is not None), "nco": e.nco,
+            "stsel": e.stsel, "edge": e.edge, "st_val": e.st_val,
+            "st_ready": int(e.st_ready)}
+
+
 class Lockstep:
     def __init__(self, dut, host, wave=None):
         self.dut, self.h = dut, host
@@ -50,14 +76,13 @@ class Lockstep:
         c = prog.config()
         c.update(cfg)
         self.chip.config(e, **c)
+        #one burst per bank, then the configuration in one burst too
         words = list(prog.words)
-        for i, w in enumerate(words):
-            a = i
-            bank = (e + a // 32) % 4
-            await self.h.write(64 * bank + (a % 32), [w])
-        full = self.chip.eng[e].cfg
-        for k, v in cfg_regs(full).items():
-            await self.h.write(ENG_BASE + 0x20 * e + k, [v])
+        for chunk in range(0, len(words), 32):
+            bank = (e + chunk // 32) % 4
+            await self.h.write(64 * bank, words[chunk:chunk + 32])
+        regs = cfg_regs(self.chip.eng[e].cfg)
+        await self.h.write(ENG_BASE + 0x20 * e + 1, [regs[k] for k in range(1, 8)])
         self.used |= 1 << e
         return prog
 
@@ -71,10 +96,12 @@ class Lockstep:
         await self.h.write(ENG_BASE + 0x20 * e + 8, [v & 0xFFFF, v >> 16])
 
     def _drive_inputs(self):
-        #ui[7:4] are pins 0-3, the host keeps ui[3:0]
-        ui = (int(self.dut.ui_in.value) & 0x0F) | ((self.ext & 0xF) << 4)
+        #ui[7:4] are pins 0-3, the host keeps ui[3:0]. built from the shadow
+        #the spi driver writes, the signal itself can lag a write by a step
+        pins = self.h.sck.pins
+        ui = (pins.shadow & 0x0F) | ((self.ext & 0xF) << 4)
+        pins.shadow = ui
         self.dut.ui_in.value = ui
-        self.h.sck.pins.shadow = ui
         oe = int(self.top.uio_oe.value) if self.top.uio_oe.value.is_resolvable else 0
         out = int(self.top.uio_out.value) if self.top.uio_out.value.is_resolvable else 0
         ext = (self.ext >> 10) & 0xFF
@@ -103,7 +130,7 @@ class Lockstep:
 
     async def run(self, clocks, check_pins=True):
         self.ext = self.wave.init
-        cocotb.start_soon(self._pads())
+        tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
         #the write returns a few clocks after enable is set, so watch for it
         #from before. signals read right at an edge still hold the old
@@ -121,11 +148,22 @@ class Lockstep:
             if self.used >> e & 1:
                 chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps")
-        cocotb.start_soon(self._wave(t0))
+        tasks.append(cocotb.start_soon(self._wave(t0)))
         for n in range(clocks):
             chip.step()
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
+            #what the engines saw this clock, the synchroniser's output
+            seen = int(self.top.s3.value) & MASK
+            want_seen = chip.hist[max(0, n - 1)] & MASK
+            assert seen == want_seen, f"clock {n}: pins seen rtl {seen:05x} model {want_seen:05x}"
+            for e in range(4):
+                if not self.used >> e & 1:
+                    continue
+                rtl = unpack(int(self.top[f"eng_g[{e}]_u_eng"].r.value))
+                mod = model_state(chip.eng[e])
+                bad = {k: (hex(rtl[k]), hex(mod[k])) for k in mod if rtl[k] != mod[k]}
+                assert not bad, f"clock {n}: engine {e} state rtl/model {bad}"
             pcs = self._rtl_pcs()
             want = [chip.eng[e].pc for e in range(4)]
             used = [e for e in range(4) if self.used >> e & 1]
@@ -138,3 +176,5 @@ class Lockstep:
                 assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
             irq = int(self.top.irq.value)
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
+        for t in tasks:
+            t.cancel()
