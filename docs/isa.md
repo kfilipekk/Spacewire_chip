@@ -49,7 +49,7 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
 | 4 | `PUSH / PULL / IRQ` | [8:7]: push (iffull, block), pull (ifempty, block), irq (clear, wait, idx) |
 | 5 | `MOV dst, op src` | dst[8:6] op[5:4] src[2:0]. op: copy, invert, add, sub (borrow sets F). dst: pins, X, Y, T, PC, ISR, OSR, TO; add and sub onto pins add to 0. src: pins, X, Y, zero, stamp, TB, ISR, OSR |
 | 6 | `SET dst, imm` | dst[8:6] imm[5:0]. dst: pins, X, Y, pindirs, TO, STSEL, EDGE, F |
-| 7 | `EXT` | sub[8:6]: NCO sync and resync, line code (later), reserved |
+| 7 | `EXT` | sub[8:6]: 0 `SYNC [half] [clear]`, 1 `STUFF [in]`, 2 `LC [load] [read] [reset]` |
 
 ## Engines and memory
 
@@ -60,6 +60,33 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
   stopped while its partner runs in the upper half.
 - A pin an engine sees was sampled one clock before, after two flops of
   synchroniser. A pin's sample shows what was driven over the clock before.
+
+## Line code unit
+
+Each engine has one in its shift path. It acts on `OUT PINS, 1` and
+`IN PINS, 1` when the host turns it on for that direction, and covers what
+USB, CAN, HDLC and friends need on the wire:
+
+- a CRC of any width up to 32. MSB first keeps the CRC at the top of the
+  register with the polynomial shifted up to match, LSB first takes the
+  reflected polynomial. `LC LOAD` sets it from X, `LC READ` copies it to X.
+- NRZI between the data and the wire, and a differential pair (the pin and
+  the one after it, inverted) for USB.
+- a stuffing count: after N equal bits, or N ones, it sets `F`. The program
+  answers `JMP F` with `STUFF`, which sends the opposite of the last bit, or
+  on receive `STUFF IN`, which takes the next bit off the wire and leaves
+  `F` set if it was not a stuff bit.
+
+`LC RESET` puts the wire idle high and clears the count.
+
+## NCO loop
+
+The NCO can follow a data stream instead of being resynced on start bits.
+On each edge picked on the stamp unit's pin, the phase error from half way
+between ticks is taken off the phase, shifted down by P, and with I set
+also off the rate, shifted down by I. P = 0 is a hard sync on every edge.
+P = 2, I = 8 locks to a sender 3% off at 20 clocks a bit and settles within
+0.1% of its rate. `SYNC CLEAR` forgets the learned rate.
 
 ## What the extras buy
 
@@ -75,5 +102,4 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
 
 - whether two stamp sources per engine are needed for one instruction
   measurements of two signals, or the program reads them in turn
-- the line code unit's commands under `EXT`
 - whether 64 instructions from a pair are enough for a USB-LS layer

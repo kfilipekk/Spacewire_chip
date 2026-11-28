@@ -237,3 +237,35 @@ def test_i2c_write_then_read_back():
 def test_i2c_wrong_address_is_not_acked():
     got, _ = run_i2c([i2c_word(0x51 << 1, start=True, stop=True)], {})
     assert got[0] & 1 == 1
+
+
+def ws2812_decode(trace, pin):
+    #bits from the length of each high pulse, against the 0.6 us split
+    bits, n, level = [], 0, [(v >> pin) & 1 for v in trace]
+    while n < len(level):
+        if level[n]:
+            k = n
+            while k < len(level) and level[k]:
+                k += 1
+            bits.append(int((k - n) / 60 > 0.6))
+            n = k
+        n += 1
+    return bits
+
+
+def test_ws2812_two_leds():
+    chip = Chip()
+    pin = 4
+    load(chip, 0, "ws2812", side_base=pin, out_right=False, pull_thresh=24,
+         nco_inc=round((1 << 32) / 25))  #60 mhz, 25 clocks a tick
+    chip.dirs |= 1 << pin
+    leds = [0x12A5F0, 0xFF0081]
+    feed = [g << 8 for g in leds]
+    for _ in range(80 * 24 * 3):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+    bits = ws2812_decode(chip.trace, pin)
+    want = [(g >> (23 - i)) & 1 for g in leds for i in range(24)]
+    assert bits == want
+

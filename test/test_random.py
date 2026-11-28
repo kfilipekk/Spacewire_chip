@@ -36,7 +36,13 @@ def random_cfg(rng):
                 wrap_top=rng.randrange(n), wrap_bottom=0,
                 push_thresh=rng.randrange(1, 33), pull_thresh=rng.randrange(1, 33),
                 nco_inc=rng.choice([0, rng.randrange(1 << 32)]),
-                pair=rng.random() < 0.25), n
+                pair=rng.random() < 0.25,
+                lc_poly=rng.randrange(1 << 32), lc_msb=rng.random() < 0.5,
+                lc_out=rng.random() < 0.5, lc_in=rng.random() < 0.5,
+                lc_nrzi=rng.random() < 0.5, lc_diff=rng.random() < 0.3,
+                lc_ones=rng.random() < 0.5, lc_stuff=rng.randrange(8),
+                pll_on=rng.random() < 0.5, pll_p=rng.randrange(16),
+                pll_i=rng.randrange(16)), n
 
 
 def random_wave(rng, clocks):

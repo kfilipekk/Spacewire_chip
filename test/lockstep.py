@@ -31,6 +31,12 @@ def cfg_regs(c):
         5: (c["push_thresh"] & 63) | ((c["pull_thresh"] & 63) << 8),
         6: c["nco_inc"] & 0xFFFF,
         7: c["nco_inc"] >> 16,
+        13: c["lc_poly"] & 0xFFFF,
+        14: c["lc_poly"] >> 16,
+        15: b(c["lc_msb"]) | (b(c["lc_out"]) << 1) | (b(c["lc_in"]) << 2)
+            | (b(c["lc_nrzi"]) << 3) | (b(c["lc_diff"]) << 4) | (b(c["lc_ones"]) << 5)
+            | (c["lc_stuff"] << 6),
+        16: c["pll_p"] | (c["pll_i"] << 4) | (b(c["pll_on"]) << 8),
     }
 
 
@@ -39,8 +45,9 @@ def cfg_regs(c):
 STATE = [("pc", 6), ("x", 32), ("y", 32), ("isr", 32), ("osr", 32),
          ("isr_cnt", 6), ("osr_cnt", 6), ("t", 32), ("to", 20), ("to_cnt", 20),
          ("f", 1), ("delay", 4), ("irq_wait", 1), ("nco", 32), ("stsel", 6),
-         ("edge", 2), ("st_val", 32), ("st_ready", 1)]
-STATE_BITS = 431
+         ("edge", 2), ("st_val", 32), ("st_ready", 1), ("adj", 32), ("crc", 32),
+         ("run", 3), ("last", 1), ("line", 1)]
+STATE_BITS = 500
 
 
 def unpack(v):
@@ -57,7 +64,8 @@ def model_state(e):
             "to_cnt": e.to_cnt, "f": e.f, "delay": e.delay,
             "irq_wait": int(e.irq_wait is not None), "nco": e.nco,
             "stsel": e.stsel, "edge": e.edge, "st_val": e.st_val,
-            "st_ready": int(e.st_ready)}
+            "st_ready": int(e.st_ready), "adj": e.adj, "crc": e.crc, "run": e.run,
+            "last": e.last, "line": e.line}
 
 
 class Lockstep:
@@ -83,6 +91,7 @@ class Lockstep:
             await self.h.write(64 * bank, words[chunk:chunk + 32])
         regs = cfg_regs(self.chip.eng[e].cfg)
         await self.h.write(ENG_BASE + 0x20 * e + 1, [regs[k] for k in range(1, 8)])
+        await self.h.write(ENG_BASE + 0x20 * e + 13, [regs[k] for k in range(13, 17)])
         self.used |= 1 << e
         return prog
 
