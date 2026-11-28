@@ -269,3 +269,136 @@ def test_ws2812_two_leds():
     want = [(g >> (23 - i)) & 1 for g in leds for i in range(24)]
     assert bits == want
 
+
+class OneWireDevice:
+    #answers a reset with a presence pulse, then takes bits from each slot
+    #at 30 us, or with bits queued to send holds the line for a 0
+    US = 60
+
+    def __init__(self, pin, send=b""):
+        self.pin = pin
+        self.send = [(b >> i) & 1 for b in send for i in range(8)]
+        self.got = []
+        self.prev = 1
+        self.fall = None
+        self.hold_until = -1
+        self.presence = None
+        self.slot = None
+        self.resets = 0
+
+    def drive(self, n, pad):
+        us = self.US
+        bus = (pad >> self.pin) & 1
+        mine = n < self.hold_until
+        if self.prev and not bus and not mine:
+            self.fall = n
+            self.slot = n
+            if self.send:
+                if not self.send[0]:
+                    self.hold_until = n + 30 * us
+        if not self.prev and bus and self.fall is not None:
+            if n - self.fall > 400 * us:
+                self.resets += 1
+                self.got = []  #a reset starts over, its own fall read as a 0
+                self.presence = n + 30 * us
+                self.slot = None
+            self.fall = None
+        if self.presence is not None and n >= self.presence:
+            self.hold_until = n + 120 * us
+            self.presence = None
+        if self.slot is not None and n - self.slot == 30 * us:
+            if self.send:
+                self.send.pop(0)
+            else:
+                self.got.append(bus)
+            self.slot = None
+        self.prev = bus
+        low = n < self.hold_until
+        return 1 << self.pin, (0 if low else 1) << self.pin
+
+
+def test_onewire_reset_write_read():
+    pin = 10
+    us = 60
+    chip = Chip(Waveform(init=1 << pin))
+    dev = OneWireDevice(pin)
+    chip.devices.append(dev)
+    load(chip, 0, "onewire", side_base=pin, out_base=pin, in_base=pin,
+         nco_inc=(1 << 32) // (3 * us))
+    chip.od |= 1 << pin
+    chip.dirs |= 1 << pin
+    chip.out |= 1 << pin
+    reset = 1 | ((480 * us) << 1) | ((69 * us) << 16)
+    feed = [reset, 0xCC << 1]
+    got = []
+
+    def go(clocks):
+        for _ in range(clocks):
+            if feed and chip.push_tx(0, feed[0]):
+                feed.pop(0)
+            chip.step()
+            v = chip.pop_rx(0)
+            if v is not None:
+                got.append(v)
+    go(1100 * us + 8 * 70 * us)
+    assert dev.resets == 1
+    assert got[0] >> 31 == 0  #present
+    assert sum(b << i for i, b in enumerate(dev.got)) == 0xCC
+    dev.send = [(0xA5 >> i) & 1 for i in range(8)]
+    feed.append(0xFF << 1)
+    go(8 * 70 * us)
+    assert got[1] >> 24 == 0xCC  #a write reads back what went out
+    assert got[2] >> 24 == 0xA5, hex(got[2])
+
+
+def can_crc(bits):
+    crc = 0
+    for b in bits:
+        fb = ((crc >> 14) & 1) ^ b
+        crc = (crc << 1) & 0x7FFF
+        if fb:
+            crc ^= 0x4599
+    return crc
+
+
+def can_frame(ident, data):
+    bits = [0] + [(ident >> (10 - i)) & 1 for i in range(11)] + [0, 0, 0]
+    bits += [(len(data) >> (3 - i)) & 1 for i in range(4)]
+    bits += [(b >> (7 - i)) & 1 for b in data for i in range(8)]
+    return bits
+
+
+def test_can_frame_between_two_engines():
+    bus, bit = 10, 30
+    lc = dict(lc_msb=True, lc_poly=0x4599 << 17, lc_stuff=5)
+    chip = Chip(Waveform(init=1 << bus))
+    load(chip, 0, "can_tx", out_base=bus, set_base=bus, in_base=bus,
+         out_right=False, nco_inc=(1 << 32) // bit, lc_out=True, **lc)
+    load(chip, 1, "can_rx", in_base=bus, side_base=bus, in_right=False, out_right=True,
+         pair=True, nco_inc=(1 << 32) // bit, lc_in=True, pll_on=True, pll_p=2, **lc)
+    chip.od |= 1 << bus
+    chip.dirs |= 1 << bus
+    chip.out |= 1 << bus
+    frame = can_frame(0x123, b"\x00\x00\xff\x55")  #zeros to make it stuff
+    words = [len(frame) - 1]
+    for k in range(0, len(frame), 32):
+        chunk = frame[k:k + 32]
+        words.append(sum(b << (31 - i) for i, b in enumerate(chunk)))
+    feed, rx, ack = list(words), [], []
+    for _ in range(bit * (len(frame) + 60)):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+        for e, out in ((0, ack), (1, rx)):
+            v = chip.pop_rx(e)
+            if v is not None:
+                out.append(v)
+    crc = can_crc(frame)
+    want = frame + [(crc >> (14 - i)) & 1 for i in range(15)]
+    #full words, then what was left over at the bottom of the last one
+    full, rest = divmod(len(want), 32)
+    got = [(w >> (31 - i)) & 1 for w in rx[:full] for i in range(32)]
+    got += [(rx[full] >> (rest - 1 - i)) & 1 for i in range(rest)]
+    assert got == want
+    assert rx[full + 1] == 0   #crc remainder
+    assert ack == [0]          #the receiver acked
