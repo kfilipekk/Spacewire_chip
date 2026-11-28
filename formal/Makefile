@@ -7,7 +7,7 @@ all:
 	@for f in $(SBY); do sby -f $$f || exit 1; done
 	@for m in */model/design_smt2.smt2; do \
 	    [ -f "$$m" ] || continue; \
-	    n=$$(grep -c check_assert "$$m"); echo "$${m%%/*}: $$n asserts"; \
+	    n=$$(grep -c "yosys-smt2-assert " "$$m"); echo "$${m%%/*}: $$n asserts"; \
 	    [ "$$n" -gt 0 ] || { echo "no asserts, the checker was dropped"; exit 1; }; \
 	done
 

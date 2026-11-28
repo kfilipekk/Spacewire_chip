@@ -173,3 +173,61 @@ async def loop_follows_a_fast_sender(dut):
                      in_right=False, pll_on=True, pll_p=2, pll_i=8)
     await ls.run(int(t) + 2 * bit)
     assert len(await rx_all(ls, 0)) == 2
+
+
+@cocotb.test(skip=GL)
+async def ws2812(dut):
+    ls = await setup(dut)
+    await ls.program(0, prog("ws2812"), side_base=TX, out_right=False, pull_thresh=24,
+                     nco_inc=(1 << 32) // 6)
+    await ls.pins(dirs=1 << TX)
+    for g in (0x12A5F0, 0x0F0081):
+        await ls.push(0, g << 8)
+    await ls.run(6 * 3 * 50)
+
+
+@cocotb.test(skip=GL)
+async def can_between_two_engines(dut):
+    from test_programs import can_frame
+    bus, bit = 10, 24
+    lc = dict(lc_msb=True, lc_poly=0x4599 << 17, lc_stuff=5)
+    ls = await setup(dut, Waveform(init=1 << bus))
+    await ls.program(0, prog("can_tx"), out_base=bus, set_base=bus, in_base=bus,
+                     out_right=False, nco_inc=(1 << 32) // bit, lc_out=True, **lc)
+    await ls.program(1, prog("can_rx"), in_base=bus, side_base=bus, in_right=False,
+                     pair=True, nco_inc=(1 << 32) // bit, lc_in=True, pll_on=True,
+                     pll_p=2, **lc)
+    await ls.pins(out=1 << bus, dirs=1 << bus, od=1 << bus)
+    frame = can_frame(0x123, b"\x00")
+    await ls.push(0, len(frame) - 1)
+    await ls.push(0, sum(b << (31 - i) for i, b in enumerate(frame)))
+    await ls.run(bit * (len(frame) + 40))
+    assert (await rx_all(ls, 0)) == [0]  #acked
+    await rx_all(ls, 1)
+
+
+@cocotb.test(skip=GL)
+async def onewire_slots(dut):
+    #nobody on the line, short timings so it runs in a few thousand clocks
+    pin = 10
+    ls = await setup(dut, Waveform(init=1 << pin))
+    await ls.program(0, prog("onewire"), side_base=pin, out_base=pin, in_base=pin,
+                     nco_inc=(1 << 32) // 4)
+    await ls.pins(out=1 << pin, dirs=1 << pin, od=1 << pin)
+    await ls.push(0, 1 | (300 << 1) | (40 << 16))
+    await ls.push(0, 0x5A << 1)
+    await ls.run(300 * 2 + 40 + 8 * 4 * 26 + 100)
+    got = await rx_all(ls, 0)
+    assert got[0] >> 31 == 1 and got[1] >> 24 == 0x5A, [hex(g) for g in got]
+
+
+@cocotb.test(skip=GL)
+async def nec_from_time_stamps(dut):
+    from test_programs import nec_wave
+    ms = 40
+    w, end = nec_wave(0, [0xF708FB04], ms, t=20.37)
+    ls = await setup(dut, w)
+    await ls.program(0, prog("nec_rx"), push_thresh=32)
+    await ls.push(0, int(1.7 * ms * 256))
+    await ls.run(int(end))
+    assert await rx_all(ls, 0) == [0xF708FB04]

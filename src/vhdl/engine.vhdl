@@ -627,6 +627,15 @@ begin
         irq_set <= iset_v; irq_clr <= iclr_v;
     end process;
 
+    --proved by formal/engine.sby, synthesis reads these as comments
+    --psl default clock is rising_edge(clk);
+    --psl reset_first : assume rst_n = '0';
+    --psl fifo_levels : assert always r.tx_n <= FIFO_N and r.rx_n <= FIFO_N;
+    --psl shift_counts : assert always r.isr_cnt <= 32 and r.osr_cnt <= 32;
+    --psl quiet_when_off : assert always enable = '0' -> (out_mask = 0 and dir_mask = 0 and irq_set = x"00" and irq_clr = x"00");
+    --psl held_when_off : assert always (enable = '0' and restart = '0') -> next (rst_n = '0' or r.pc = prev(r.pc));
+    --psl delay_counts_down : assert always (enable = '1' and restart = '0' and r.delay /= 0) -> next (rst_n = '0' or (r.pc = prev(r.pc) and r.delay = prev(r.delay) - 1));
+
     regs : process (clk, rst_n)
     begin
         if rst_n = '0' then

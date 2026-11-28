@@ -402,3 +402,37 @@ def test_can_frame_between_two_engines():
     assert got == want
     assert rx[full + 1] == 0   #crc remainder
     assert ack == [0]          #the receiver acked
+
+
+def nec_wave(pin, frames, ms, t=50.0):
+    #receiver output: low for each 562 us burst. a frame is a 9 ms burst,
+    #4.5 ms space, 32 bits lsb first and a last burst
+    w = Waveform(init=1 << pin)
+
+    def mark(t, low, space):
+        w.edge(pin, t, 0)
+        w.edge(pin, t + low, 1)
+        return t + low + space
+
+    for f in frames:
+        t = mark(t, 9 * ms, 4.5 * ms)
+        for i in range(32):
+            t = mark(t, 0.5625 * ms, (1.6875 if (f >> i) & 1 else 0.5625) * ms)
+        t = mark(t, 0.5625 * ms, 40 * ms)
+    return w, t
+
+
+def test_nec_from_time_stamps():
+    ms = 600  #a slow clock keeps the run short, the program only sees the split
+    frames = [0xF708FB04, 0x00FF00FF]
+    w, end = nec_wave(0, frames, ms)
+    chip = Chip(w)
+    load(chip, 0, "nec_rx", push_thresh=32)
+    chip.push_tx(0, int(1.7 * ms * 256))
+    got = []
+    for _ in range(int(end)):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v)
+    assert got == frames, [hex(g) for g in got]

@@ -1,0 +1,17 @@
+#one engine with everything around it free: program, configuration, pins,
+#host. the invariants in engine.vhdl's psl comments
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+plugin -i ghdl
+ghdl --std=08 -fpsl pemu_pkg.vhdl engine.vhdl -e engine
+prep -top engine
+
+[files]
+../src/vhdl/pemu_pkg.vhdl
+../src/vhdl/engine.vhdl
