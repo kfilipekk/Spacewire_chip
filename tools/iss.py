@@ -64,7 +64,10 @@ class Engine:
                         set_count=1, side_base=0, side_n=0, side_opt=False,
                         jmp_pin=0, wrap_top=31, wrap_bottom=0, in_right=True,
                         out_right=True, push_thresh=32, pull_thresh=32,
-                        pair=False, nco_inc=0)
+                        pair=False, nco_inc=0,
+                        lc_poly=0, lc_msb=False, lc_out=False, lc_in=False,
+                        lc_nrzi=False, lc_diff=False, lc_ones=False, lc_stuff=0,
+                        pll_on=False, pll_p=0, pll_i=0)
         self.reset()
 
     def reset(self):
@@ -83,7 +86,13 @@ class Engine:
         self.tx = []
         self.rx = []
         self.nco = 0
+        self.adj = 0      #what the loop has added to nco_inc
         self.tick = False
+        #line code unit
+        self.crc = 0
+        self.run = 0      #equal bits in a row, for stuffing
+        self.last = 1     #the last data bit
+        self.line = 1     #the last level on the wire, for nrzi
         #stamp unit
         self.stsel = 0
         self.edge = isa.EDGE_RISE
@@ -191,10 +200,17 @@ class Chip:
                 self._stamp(e, vis, prev)
             e.tick = False
             if e.cfg["nco_inc"] and e.enabled:
-                e.nco += e.cfg["nco_inc"]
+                e.nco += (e.cfg["nco_inc"] + e.adj) & M32
                 if e.nco >> 32:
                     e.tick = True
                     e.nco &= M32
+                if e.cfg["pll_on"] and self._pin_edge(e, vis, prev):
+                    #an edge should land half way between ticks. pull the
+                    #phase towards that, and with pll_i the rate too
+                    err = sx32(e.nco - (1 << 31))
+                    e.nco = (e.nco - (err >> e.cfg["pll_p"])) & M32
+                    if e.cfg["pll_i"]:
+                        e.adj = (e.adj - (err >> e.cfg["pll_i"])) & M32
             if e.enabled:
                 w, s, c = self._exec(e, vis)
                 writes += w
@@ -221,12 +237,51 @@ class Chip:
                     val = int(t * (1 << isa.STAMP_FRAC)) & M32
                     e.st_due = (n + TDC_LAT, val)
                     return
+        elif self._pin_edge(e, vis, prev):
+            e.st_val = (((n + self.tb0 - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
+            e.st_ready = True
+
+    def _pin_edge(self, e, vis, prev):
+        #an edge of the kind picked on the stamp unit's pin
+        if e.stsel >= isa.STSEL_TDC:
+            return False
+        b = e.stsel & 31
+        now, was = (vis >> b) & 1, (prev >> b) & 1
+        return now != was and bool((now and e.edge & isa.EDGE_RISE) or (not now and e.edge & isa.EDGE_FALL))
+
+    #line code unit. it works on one bit outs and ins to pins: data bits go
+    #through the crc and the stuffing count, and nrzi sits between the data
+    #and the wire
+    def _lc_run(self, e, b):
+        if e.cfg["lc_ones"]:
+            e.run = min(7, e.run + 1) if b else 0
         else:
-            b = e.stsel & 31
-            now, was = (vis >> b) & 1, (prev >> b) & 1
-            if now != was and ((now and e.edge & isa.EDGE_RISE) or (not now and e.edge & isa.EDGE_FALL)):
-                e.st_val = (((n + self.tb0 - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
-                e.st_ready = True
+            e.run = min(7, e.run + 1) if b == e.last else 1
+        e.last = b
+
+    def _lc_data(self, e, b):
+        c = e.cfg
+        if c["lc_msb"]:
+            fb = (e.crc >> 31) ^ b
+            e.crc = ((e.crc << 1) & M32) ^ (c["lc_poly"] if fb else 0)
+        else:
+            fb = (e.crc ^ b) & 1
+            e.crc = (e.crc >> 1) ^ (c["lc_poly"] if fb else 0)
+        self._lc_run(e, b)
+        if c["lc_stuff"] and e.run == c["lc_stuff"]:
+            e.f = 1  #a stuff bit is due
+
+    def _lc_send(self, e, b):
+        c = e.cfg
+        e.line = e.line ^ (1 - b) if c["lc_nrzi"] else b
+        if c["lc_diff"]:
+            return (*self._pins_field(c["out_base"], 2, e.line | ((1 - e.line) << 1)), False)
+        return (*self._pins_field(c["out_base"], 1, e.line), False)
+
+    def _lc_recv(self, e, p):
+        b = int(p == e.line) if e.cfg["lc_nrzi"] else p
+        e.line = p
+        return b
 
     def _read_stamp(self, e):
         v = e.st_val
@@ -322,6 +377,10 @@ class Chip:
         elif op == isa.OP_IN:
             src, cnt = arg >> 6, (arg & 31) or 32
             v = self._read_stamp(e) if src == 4 else src_val(src)
+            lc = src == 0 and cnt == 1 and c["lc_in"]
+            if lc:
+                v = self._lc_recv(e, rot & 1)
+                self._lc_data(e, v)
             v &= (1 << cnt) - 1
             if c["in_right"]:
                 e.isr = ((e.isr >> cnt) | (v << (32 - cnt))) & M32 if cnt < 32 else v
@@ -338,7 +397,10 @@ class Chip:
                 v = (e.osr >> (32 - cnt)) & mask
                 e.osr = (e.osr << cnt) & M32 if cnt < 32 else 0
             e.osr_cnt = min(32, e.osr_cnt + cnt)
-            if dst == 0:
+            if dst == 0 and cnt == 1 and c["lc_out"]:
+                self._lc_data(e, v)
+                writes.append(self._lc_send(e, v))
+            elif dst == 0:
                 writes.append((*self._pins_field(c["out_base"], cnt, v), False))
             elif dst == 1:
                 e.x = v
@@ -442,6 +504,28 @@ class Chip:
                 #nco sync: arg bit 0 starts the phase at half way, so the
                 #first tick lands half a period on, mid bit after an edge
                 e.nco = (1 << 31) if arg & 1 else 0
+                if arg & 2:
+                    e.adj = 0
+            elif sub == 1:
+                #a stuff bit, the opposite of the last data bit. sent, or
+                #taken from the pin with f set if it was not the opposite
+                if arg & 1:
+                    b = self._lc_recv(e, rot & 1)
+                    e.f = int(b == e.last)
+                else:
+                    b = 1 - e.last
+                    writes.append(self._lc_send(e, b))
+                    e.f = 0
+                e.run = 0
+                self._lc_run(e, b)
+            elif sub == 2:
+                crc = e.crc
+                if arg & 1:
+                    e.crc = e.x
+                if arg & 2:
+                    e.x = crc
+                if arg & 4:
+                    e.run, e.last, e.line = 0, 1, 1
 
         if stall:
             if e.to:
