@@ -20,6 +20,10 @@
 --    +8/9 tx lo/hi, writing hi pushes
 --    +10/11 rx lo/hi, reading lo pops and holds hi
 --    +12 status: tx level 2:0, rx level 6:4, f 8, pc 15:10
+--    +13/14 crc polynomial lo/hi
+--    +15 line code: msb first 0, on out 1, on in 2, nrzi 3, diff 4,
+--        ones only 5, stuff after 8:6
+--    +16 nco loop: p shift 3:0, i shift 7:4 (0 off), on 8
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -65,6 +69,8 @@ architecture rtl of tt_um_kfilipekk_pemu is
 
     signal pin_out, pin_dir, pin_od : u32;
     signal pad, s1, s2, s3 : u32;
+    signal rst_q         : std_logic_vector(1 downto 0);
+    signal rst           : std_logic;
     signal tb            : unsigned(47 downto 0);
     signal tb24          : u32;
     signal irq           : std_logic_vector(7 downto 0);
@@ -112,9 +118,20 @@ architecture rtl of tt_um_kfilipekk_pemu is
         return -1;
     end function;
 begin
+    --reset goes in at once and comes out on a clock
+    rsync : process (clk, rst_n)
+    begin
+        if rst_n = '0' then
+            rst_q <= "00";
+        elsif rising_edge(clk) then
+            rst_q <= rst_q(0) & '1';
+        end if;
+    end process;
+    rst <= rst_q(1);
+
     u_host : entity work.host_spi
         port map (
-            clk => clk, rst_n => rst_n,
+            clk => clk, rst_n => rst,
             sck => ui_in(0), mosi => ui_in(1), cs_n => ui_in(2), miso => miso,
             bus_addr => addr, bus_wdat => wdat, bus_we => we, bus_re => re,
             bus_rdat => rdat
@@ -132,7 +149,7 @@ begin
 
     u_prog : entity work.prog_mem
         port map (
-            clk => clk, we => we and prog_sel, waddr => addr(7 downto 0),
+            clk => clk, rst_n => rst, we => we and prog_sel, waddr => addr(7 downto 0),
             wdata => wdat, pair => pair_v, raddr => prog_raddr, rdata => instr_arr
         );
 
@@ -152,7 +169,7 @@ begin
     eng_g : for e in 0 to ENGINES - 1 generate
         u_eng : entity work.engine
             port map (
-                clk => clk, rst_n => rst_n, cfg => cfg(e),
+                clk => clk, rst_n => rst, cfg => cfg(e),
                 enable => enable(e), restart => restart(e), start_pc => start_pc(e),
                 pc_out => pc_arr(e), instr => instr_arr(e),
                 vis => s2, prev => s3, pins_now => pin_out, tb24 => tb24,
@@ -187,144 +204,157 @@ begin
         end if;
     end process;
 
-    main : process (clk)
+    main : process (clk, rst)
         variable o, dr : u32;
         variable irqv : std_logic_vector(7 downto 0);
         variable e : integer;
         variable w : unsigned(15 downto 0);
     begin
-        if rising_edge(clk) then
-            if rst_n = '0' then
-                scratch <= (others => '0');
-                code    <= (others => '0');
-                hits    <= (others => '0');
-                armed   <= '0';
-                ev      <= '0';
-                pin_out <= (others => '0');
-                pin_dir <= (others => '0');
-                pin_od  <= (others => '0');
-                irq     <= (others => '0');
-                tb      <= (others => '0');
-                enable  <= (others => '0');
-                cfg     <= (others => CFG_RESET);
-                s1 <= (others => '0'); s2 <= (others => '0'); s3 <= (others => '0');
-            else
-                tb <= tb + 1;
-                s1 <= pad; s2 <= s1; s3 <= s2;
+        if rst = '0' then
+            scratch <= (others => '0');
+            code    <= (others => '0');
+            hits    <= (others => '0');
+            armed   <= '0';
+            ev      <= '0';
+            pin_out <= (others => '0');
+            pin_dir <= (others => '0');
+            pin_od  <= (others => '0');
+            irq     <= (others => '0');
+            tb      <= (others => '0');
+            enable  <= (others => '0');
+            cfg     <= (others => CFG_RESET);
+            s1 <= (others => '0'); s2 <= (others => '0'); s3 <= (others => '0');
+        elsif rising_edge(clk) then
+            tb <= tb + 1;
+            s1 <= pad; s2 <= s1; s3 <= s2;
 
-                --pins: engines in order, the highest wins, then the host
-                o := pin_out; dr := pin_dir;
-                irqv := irq;
-                for k in 0 to ENGINES - 1 loop
-                    o  := (o and not om(k)) or (ov(k) and om(k));
-                    dr := (dr and not dm(k)) or (dv(k) and dm(k));
-                    irqv := irqv or iset(k);
-                end loop;
-                for k in 0 to ENGINES - 1 loop
-                    irqv := irqv and not iclr(k);
-                end loop;
-                w := unsigned(wdat);
-                if we = '1' then
-                    case to_integer(addr) is
-                        when 16#8001# => scratch <= wdat;
-                        when 16#8010# => o(15 downto 0) := w;
-                        when 16#8011# => o(17 downto 16) := w(1 downto 0);
-                        when 16#8012# => dr(15 downto 0) := w;
-                        when 16#8013# => dr(17 downto 16) := w(1 downto 0);
-                        when 16#8014# => pin_od(15 downto 0) <= w;
-                        when 16#8015# => pin_od(17 downto 16) <= w(1 downto 0);
-                        when 16#8016# => enable <= wdat(ENGINES - 1 downto 0);
+            --pins: engines in order, the highest wins, then the host
+            o := pin_out; dr := pin_dir;
+            irqv := irq;
+            for k in 0 to ENGINES - 1 loop
+                o  := (o and not om(k)) or (ov(k) and om(k));
+                dr := (dr and not dm(k)) or (dv(k) and dm(k));
+                irqv := irqv or iset(k);
+            end loop;
+            for k in 0 to ENGINES - 1 loop
+                irqv := irqv and not iclr(k);
+            end loop;
+            w := unsigned(wdat);
+            if we = '1' then
+                case to_integer(addr) is
+                    when 16#8001# => scratch <= wdat;
+                    when 16#8010# => o(15 downto 0) := w;
+                    when 16#8011# => o(17 downto 16) := w(1 downto 0);
+                    when 16#8012# => dr(15 downto 0) := w;
+                    when 16#8013# => dr(17 downto 16) := w(1 downto 0);
+                    when 16#8014# => pin_od(15 downto 0) <= w;
+                    when 16#8015# => pin_od(17 downto 16) <= w(1 downto 0);
+                    when 16#8016# => enable <= wdat(ENGINES - 1 downto 0);
+                    when others => null;
+                end case;
+                e := eng_of(addr);
+                if e >= 0 then
+                    case to_integer(addr(4 downto 0)) is
+                        when 0 =>
+                            enable(e)   <= wdat(0);
+                            start_pc(e) <= w(13 downto 8);
+                        when 1 =>
+                            cfg(e).in_base   <= w(4 downto 0);
+                            cfg(e).out_base  <= w(9 downto 5);
+                            cfg(e).out_count <= w(15 downto 10);
+                        when 2 =>
+                            cfg(e).set_base  <= w(4 downto 0);
+                            cfg(e).set_count <= w(7 downto 5);
+                            cfg(e).side_base <= w(12 downto 8);
+                            cfg(e).side_n    <= w(14 downto 13);
+                        when 3 =>
+                            cfg(e).side_opt  <= wdat(0);
+                            cfg(e).in_right  <= wdat(1);
+                            cfg(e).out_right <= wdat(2);
+                            cfg(e).pair      <= wdat(3);
+                            cfg(e).jmp_pin   <= w(8 downto 4);
+                        when 4 =>
+                            cfg(e).wrap_bottom <= w(5 downto 0);
+                            cfg(e).wrap_top    <= w(13 downto 8);
+                        when 5 =>
+                            cfg(e).push_thresh <= w(5 downto 0);
+                            cfg(e).pull_thresh <= w(13 downto 8);
+                        when 6 => cfg(e).nco_inc(15 downto 0)  <= w;
+                        when 7 => cfg(e).nco_inc(31 downto 16) <= w;
+                        when 8 => tx_lo(e) <= wdat;
+                        when 13 => cfg(e).lc_poly(15 downto 0)  <= w;
+                        when 14 => cfg(e).lc_poly(31 downto 16) <= w;
+                        when 15 =>
+                            cfg(e).lc_msb   <= wdat(0);
+                            cfg(e).lc_out   <= wdat(1);
+                            cfg(e).lc_in    <= wdat(2);
+                            cfg(e).lc_nrzi  <= wdat(3);
+                            cfg(e).lc_diff  <= wdat(4);
+                            cfg(e).lc_ones  <= wdat(5);
+                            cfg(e).lc_stuff <= w(8 downto 6);
+                        when 16 =>
+                            cfg(e).pll_p  <= w(3 downto 0);
+                            cfg(e).pll_i  <= w(7 downto 4);
+                            cfg(e).pll_on <= wdat(8);
                         when others => null;
                     end case;
-                    e := eng_of(addr);
-                    if e >= 0 then
-                        case to_integer(addr(4 downto 0)) is
-                            when 0 =>
-                                enable(e)   <= wdat(0);
-                                start_pc(e) <= w(13 downto 8);
-                            when 1 =>
-                                cfg(e).in_base   <= w(4 downto 0);
-                                cfg(e).out_base  <= w(9 downto 5);
-                                cfg(e).out_count <= w(15 downto 10);
-                            when 2 =>
-                                cfg(e).set_base  <= w(4 downto 0);
-                                cfg(e).set_count <= w(7 downto 5);
-                                cfg(e).side_base <= w(12 downto 8);
-                                cfg(e).side_n    <= w(14 downto 13);
-                            when 3 =>
-                                cfg(e).side_opt  <= wdat(0);
-                                cfg(e).in_right  <= wdat(1);
-                                cfg(e).out_right <= wdat(2);
-                                cfg(e).pair      <= wdat(3);
-                                cfg(e).jmp_pin   <= w(8 downto 4);
-                            when 4 =>
-                                cfg(e).wrap_bottom <= w(5 downto 0);
-                                cfg(e).wrap_top    <= w(13 downto 8);
-                            when 5 =>
-                                cfg(e).push_thresh <= w(5 downto 0);
-                                cfg(e).pull_thresh <= w(13 downto 8);
-                            when 6 => cfg(e).nco_inc(15 downto 0)  <= w;
-                            when 7 => cfg(e).nco_inc(31 downto 16) <= w;
-                            when 8 => tx_lo(e) <= wdat;
-                            when others => null;
-                        end case;
-                    end if;
                 end if;
-                pin_out <= o;
-                pin_dir <= dr;
-                irq <= irqv;
+            end if;
+            pin_out <= o;
+            pin_dir <= dr;
+            pin_od(31 downto 18) <= (others => '0');
+            irq <= irqv;
 
-                --tdc on the pps pin, kept from the flow check until the
-                --time unit replaces it
-                ev <= '0';
-                if unsigned(snap) = 0 then
-                    armed <= '1';
-                elsif armed = '1' then
-                    armed <= '0';
-                    ev    <= '1';
-                    for k in 0 to 7 loop
-                        grp(k) <= ones(snap(24 * k + 23 downto 24 * k));
-                    end loop;
-                end if;
-                if ev = '1' then
-                    code <= resize(grp(0), 16) + grp(1) + grp(2) + grp(3)
-                          + grp(4) + grp(5) + grp(6) + grp(7);
-                    hits <= hits + 1;
-                end if;
+            --tdc on the pps pin, kept from the flow check until the
+            --time unit replaces it
+            ev <= '0';
+            if unsigned(snap) = 0 then
+                armed <= '1';
+            elsif armed = '1' then
+                armed <= '0';
+                ev    <= '1';
+                for k in 0 to 7 loop
+                    grp(k) <= ones(snap(24 * k + 23 downto 24 * k));
+                end loop;
+            end if;
+            if ev = '1' then
+                code <= resize(grp(0), 16) + grp(1) + grp(2) + grp(3)
+                      + grp(4) + grp(5) + grp(6) + grp(7);
+                hits <= hits + 1;
+            end if;
 
-                if re = '1' then
-                    reg_dat <= (others => '0');
-                    if prog_sel = '1' then
-                        reg_dat <= instr_arr(to_integer(addr(7 downto 6)));
-                    end if;
-                    case to_integer(addr) is
-                        when 16#8000# => reg_dat <= x"c10c";
-                        when 16#8001# => reg_dat <= scratch;
-                        when 16#8002# => reg_dat <= std_logic_vector(code);
-                        when 16#8003# => reg_dat <= std_logic_vector(hits);
-                        when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
-                        when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
-                        when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
-                        when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
-                        when 16#8016# => reg_dat <= x"000" & enable;
+            if re = '1' then
+                reg_dat <= (others => '0');
+                if prog_sel = '1' then
+                    reg_dat <= instr_arr(to_integer(addr(7 downto 6)));
+                end if;
+                case to_integer(addr) is
+                    when 16#8000# => reg_dat <= x"c10c";
+                    when 16#8001# => reg_dat <= scratch;
+                    when 16#8002# => reg_dat <= std_logic_vector(code);
+                    when 16#8003# => reg_dat <= std_logic_vector(hits);
+                    when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
+                    when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
+                    when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
+                    when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
+                    when 16#8016# => reg_dat <= x"000" & enable;
+                    when others => null;
+                end case;
+                e := eng_of(addr);
+                if e >= 0 then
+                    case to_integer(addr(4 downto 0)) is
+                        when 0 =>
+                            reg_dat <= std_logic_vector(pc_dbg(e)) & "000000000" & enable(e);
+                        when 10 =>
+                            reg_dat    <= std_logic_vector(rx_data(e)(15 downto 0));
+                            rx_hold(e) <= std_logic_vector(rx_data(e)(31 downto 16));
+                        when 11 => reg_dat <= rx_hold(e);
+                        when 12 =>
+                            reg_dat <= std_logic_vector(pc_dbg(e)) & "0" & f_dbg(e)
+                                     & "0" & std_logic_vector(rx_lvl(e)) & "0"
+                                     & std_logic_vector(tx_lvl(e));
                         when others => null;
                     end case;
-                    e := eng_of(addr);
-                    if e >= 0 then
-                        case to_integer(addr(4 downto 0)) is
-                            when 0 =>
-                                reg_dat <= std_logic_vector(pc_dbg(e)) & "000000000" & enable(e);
-                            when 10 =>
-                                reg_dat    <= std_logic_vector(rx_data(e)(15 downto 0));
-                                rx_hold(e) <= std_logic_vector(rx_data(e)(31 downto 16));
-                            when 11 => reg_dat <= rx_hold(e);
-                            when 12 =>
-                                reg_dat <= std_logic_vector(pc_dbg(e)) & "0" & f_dbg(e)
-                                         & "0" & std_logic_vector(rx_lvl(e)) & "0"
-                                         & std_logic_vector(tx_lvl(e));
-                            when others => null;
-                        end case;
-                    end if;
                 end if;
             end if;
         end if;

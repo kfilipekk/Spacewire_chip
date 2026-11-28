@@ -55,6 +55,7 @@ async def tdc_code_tracks_the_edge(dut):
     pins, h = await start(dut)
     pps = pins.bit(3)
     pps.set(0)
+    await ClockCycles(dut.clk, 5)  #reset comes out a couple of clocks late
     last = None
     for i, off in enumerate((2.0, 6.0, 10.0, 14.0)):
         await RisingEdge(dut.clk)

@@ -34,6 +34,11 @@ package pemu_pkg is
         push_thresh : unsigned(5 downto 0);
         pull_thresh : unsigned(5 downto 0);
         nco_inc     : u32;
+        lc_poly     : u32;
+        lc_msb, lc_out, lc_in, lc_nrzi, lc_diff, lc_ones : std_logic;
+        lc_stuff    : unsigned(2 downto 0);
+        pll_on      : std_logic;
+        pll_p, pll_i : unsigned(3 downto 0);
     end record;
     type cfg_arr is array (natural range <>) of cfg_t;
 
@@ -45,7 +50,10 @@ package pemu_pkg is
         side_opt => '0', in_right => '1', out_right => '1', pair => '0',
         wrap_top => to_unsigned(31, 6), wrap_bottom => (others => '0'),
         push_thresh => to_unsigned(32, 6), pull_thresh => to_unsigned(32, 6),
-        nco_inc => (others => '0'));
+        nco_inc => (others => '0'), lc_poly => (others => '0'),
+        lc_msb => '0', lc_out => '0', lc_in => '0', lc_nrzi => '0',
+        lc_diff => '0', lc_ones => '0', lc_stuff => (others => '0'),
+        pll_on => '0', pll_p => (others => '0'), pll_i => (others => '0'));
 
     constant STAMP_FRAC : natural := 8;
     constant SYNC       : natural := 1;

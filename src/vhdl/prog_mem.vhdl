@@ -11,6 +11,7 @@ use work.pemu_pkg.all;
 entity prog_mem is
     port (
         clk   : in  std_logic;
+        rst_n : in  std_logic;
         we    : in  std_logic;
         waddr : in  unsigned(7 downto 0);
         wdata : in  word_t;
@@ -26,9 +27,13 @@ architecture rtl of prog_mem is
     signal mem : mem_t;
     signal bank_q : word_arr(0 to ENGINES - 1);
 begin
-    process (clk)
+    --cleared on reset, which costs nothing: every flop here has a reset pin
+    --and it would be tied off otherwise
+    process (clk, rst_n)
     begin
-        if rising_edge(clk) then
+        if rst_n = '0' then
+            mem <= (others => (others => (others => '0')));
+        elsif rising_edge(clk) then
             if we = '1' then
                 mem(to_integer(waddr(7 downto 6)))(to_integer(waddr(PABITS - 1 downto 0))) <= wdata;
             end if;

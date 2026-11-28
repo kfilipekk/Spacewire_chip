@@ -55,6 +55,11 @@ architecture rtl of engine is
         edge     : std_logic_vector(1 downto 0);
         st_val   : u32;
         st_ready : std_logic;
+        adj      : u32;                     --what the loop added to nco_inc
+        crc      : u32;
+        run      : unsigned(2 downto 0);    --equal bits in a row
+        last     : std_logic;               --the last data bit
+        line     : std_logic;               --the last level sent or seen
         tx, rx   : u32_arr(0 to FIFO_N - 1);
         tx_n, rx_n : unsigned(2 downto 0);
     end record;
@@ -67,6 +72,8 @@ architecture rtl of engine is
         to_cnt => (others => '0'), f => '0', delay => (others => '0'),
         irq_wait => '0', nco => (others => '0'), stsel => (others => '0'),
         edge => "01", st_val => (others => '0'), st_ready => '0',
+        adj => (others => '0'), crc => (others => '0'), run => (others => '0'),
+        last => '1', line => '1',
         tx => (others => (others => '0')), rx => (others => (others => '0')),
         tx_n => (others => '0'), rx_n => (others => '0'));
 
@@ -141,6 +148,10 @@ begin
         variable wr_base : unsigned(4 downto 0);
         variable wr_cnt  : natural range 0 to 32;
         variable wr_val  : u32;
+        variable pedge   : boolean;
+        variable err     : signed(31 downto 0);
+        variable lc_in_on : boolean;
+        variable lcb     : std_logic;
 
         --an instruction writes pins or dirs at most once, so it only asks
         --here and the one rotation happens after the decode
@@ -149,6 +160,74 @@ begin
         begin
             wr_on := true; wr_dir := dirs; wr_base := base;
             wr_cnt := count; wr_val := value;
+        end procedure;
+
+        --line code unit, on one bit outs and ins to pins. data bits go
+        --through the crc and the stuffing count, nrzi sits between the data
+        --and the wire
+        procedure lc_run(bv : std_logic; fresh : boolean) is
+            variable n : unsigned(2 downto 0);
+        begin
+            n := r.run;
+            if fresh then
+                n := (others => '0');
+            end if;
+            if cfg.lc_ones = '1' and bv = '0' then
+                n := (others => '0');
+            elsif cfg.lc_ones = '0' and bv /= r.last then
+                n := to_unsigned(1, 3);
+            elsif n /= 7 then
+                n := n + 1;
+            end if;
+            v.run  := n;
+            v.last := bv;
+        end procedure;
+
+        procedure lc_data(bv : std_logic) is
+            variable c : u32;
+        begin
+            if cfg.lc_msb = '1' then
+                c := shift_left(r.crc, 1);
+                if (r.crc(31) xor bv) = '1' then
+                    c := c xor cfg.lc_poly;
+                end if;
+            else
+                c := shift_right(r.crc, 1);
+                if (r.crc(0) xor bv) = '1' then
+                    c := c xor cfg.lc_poly;
+                end if;
+            end if;
+            v.crc := c;
+            lc_run(bv, false);
+            if cfg.lc_stuff /= 0 and v.run = cfg.lc_stuff then
+                v.f := '1';  --a stuff bit is due
+            end if;
+        end procedure;
+
+        procedure lc_send(bv : std_logic) is
+            variable ln  : std_logic;
+            variable val : u32;
+        begin
+            ln := bv;
+            if cfg.lc_nrzi = '1' then
+                ln := r.line xor not bv;
+            end if;
+            v.line := ln;
+            val := (0 => ln, 1 => not ln, others => '0');
+            if cfg.lc_diff = '1' then
+                write_pins(cfg.out_base, 2, val, false);
+            else
+                write_pins(cfg.out_base, 1, val, false);
+            end if;
+        end procedure;
+
+        procedure lc_recv(p : std_logic; bv : out std_logic) is
+        begin
+            bv := p;
+            if cfg.lc_nrzi = '1' then
+                bv := not (p xor r.line);
+            end if;
+            v.line := p;
         end procedure;
 
         function sel_src(s : natural; rot_v, xv, yv, tbv, isrv, osrv, stv : u32) return u32 is
@@ -175,15 +254,14 @@ begin
 
         --stamp unit, a pin edge, ready the same clock it is seen. armed
         --only while the engine runs, like the nco
+        b := to_integer(r.stsel(4 downto 0));
+        pedge := r.stsel < 32 and vis(b) /= prev(b) and
+                 ((vis(b) = '1' and r.edge(0) = '1') or (vis(b) = '0' and r.edge(1) = '1'));
         st_now := r.st_ready;
         st_v   := r.st_val;
-        if enable = '1' and r.st_ready = '0' and r.stsel < 32 then
-            b := to_integer(r.stsel(4 downto 0));
-            if vis(b) /= prev(b) and
-               ((vis(b) = '1' and r.edge(0) = '1') or (vis(b) = '0' and r.edge(1) = '1')) then
-                st_now := '1';
-                st_v   := tb24 - to_unsigned(SYNC * 2 ** STAMP_FRAC, 32);
-            end if;
+        if enable = '1' and r.st_ready = '0' and pedge then
+            st_now := '1';
+            st_v   := tb24 - to_unsigned(SYNC * 2 ** STAMP_FRAC, 32);
         end if;
         v.st_ready := st_now;
         v.st_val   := st_v;
@@ -192,9 +270,18 @@ begin
         --known from the start
         tick := false;
         if cfg.nco_inc /= 0 and enable = '1' then
-            sum33 := ('0' & r.nco) + ('0' & cfg.nco_inc);
+            sum33 := ('0' & r.nco) + ('0' & (cfg.nco_inc + r.adj));
             tick  := sum33(32) = '1';
             v.nco := sum33(31 downto 0);
+            if cfg.pll_on = '1' and pedge then
+                --an edge should land half way between ticks. pull the phase
+                --towards that, and with pll_i the rate too
+                err   := signed(v.nco xor x"80000000");
+                v.nco := v.nco - unsigned(shift_right(err, to_integer(cfg.pll_p)));
+                if cfg.pll_i /= 0 then
+                    v.adj := r.adj - unsigned(shift_right(err, to_integer(cfg.pll_i)));
+                end if;
+            end if;
         end if;
 
         op  := to_integer(unsigned(instr(15 downto 13)));
@@ -230,6 +317,12 @@ begin
                 cnt    := 32 when arg(4 downto 0) = 0 else to_integer(arg(4 downto 0));
                 msk    := (others => '1') when cnt = 32 else shift_left(to_unsigned(1, 32), cnt) - 1;
                 in_src := sel_src(to_integer(arg(8 downto 6)), rot, r.x, r.y, tb24, r.isr, r.osr, st_v);
+                lc_in_on := op = 2 and arg(8 downto 6) = 0 and arg(4 downto 0) = 1 and cfg.lc_in = '1';
+                lcb := '0';
+                if lc_in_on then
+                    lc_recv(rot(0), lcb);
+                    in_src(0) := lcb;
+                end if;
                 right  := cfg.in_right when op = 2 else cfg.out_right;
                 sreg   := r.isr when op = 2 else r.osr;
                 sh_a   := rev(sreg) when right = '1' else sreg;
@@ -290,6 +383,9 @@ begin
                         else
                             v.isr := sh_a or (in_src and msk);
                         end if;
+                        if lc_in_on then
+                            lc_data(lcb);
+                        end if;
                         --seven bits, 32 + 32 would wrap the six bit count
                         if resize(r.isr_cnt, 7) + cnt > 32 then
                             v.isr_cnt := to_unsigned(32, 6);
@@ -307,7 +403,13 @@ begin
                             v.osr_cnt := r.osr_cnt + cnt;
                         end if;
                         case to_integer(arg(8 downto 6)) is
-                            when 0 => write_pins(cfg.out_base, cnt, src_v, false);
+                            when 0 =>
+                                if cfg.lc_out = '1' and cnt = 1 then
+                                    lc_data(src_v(0));
+                                    lc_send(src_v(0));
+                                else
+                                    write_pins(cfg.out_base, cnt, src_v, false);
+                                end if;
                             when 1 => v.x := src_v;
                             when 2 => v.y := src_v;
                             when 4 => write_pins(cfg.out_base, cnt, src_v, true);
@@ -421,10 +523,37 @@ begin
                         end case;
 
                     when others =>  --ext
-                        if arg(8 downto 6) = 0 then
-                            --nco sync, bit 0 starts the phase half way
-                            v.nco := (31 => arg(0), others => '0');
-                        end if;
+                        case to_integer(arg(8 downto 6)) is
+                            when 0 =>
+                                --nco sync, bit 0 starts the phase half way
+                                v.nco := (31 => arg(0), others => '0');
+                                if arg(1) = '1' then
+                                    v.adj := (others => '0');
+                                end if;
+                            when 1 =>
+                                --a stuff bit, the opposite of the last data
+                                --bit. sent, or taken in with f set if not
+                                if arg(0) = '1' then
+                                    lc_recv(rot(0), lcb);
+                                    v.f := '1' when lcb = r.last else '0';
+                                else
+                                    lcb := not r.last;
+                                    lc_send(lcb);
+                                    v.f := '0';
+                                end if;
+                                lc_run(lcb, true);
+                            when 2 =>
+                                if arg(0) = '1' then
+                                    v.crc := r.x;
+                                end if;
+                                if arg(1) = '1' then
+                                    v.x := r.crc;
+                                end if;
+                                if arg(2) = '1' then
+                                    v.run := (others => '0'); v.last := '1'; v.line := '1';
+                                end if;
+                            when others => null;
+                        end case;
                 end case;
 
                 if wr_on then
@@ -498,14 +627,12 @@ begin
         irq_set <= iset_v; irq_clr <= iclr_v;
     end process;
 
-    regs : process (clk)
+    regs : process (clk, rst_n)
     begin
-        if rising_edge(clk) then
-            if rst_n = '0' then
-                r <= ST_RESET;
-            else
-                r <= rin;
-            end if;
+        if rst_n = '0' then
+            r <= ST_RESET;
+        elsif rising_edge(clk) then
+            r <= rin;
         end if;
     end process;
 end architecture;
