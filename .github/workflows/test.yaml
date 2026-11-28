@@ -19,7 +19,14 @@ jobs:
       - name: Model and assembler
         run: $(cocotb-config --python-bin) -m pytest -q tools
 
+      - name: Generated verilog matches the vhdl
+        run: ./scripts/vhdl.sh --check
+
+      #random lockstep runs new seeds every time, the log names each seed
       - name: Run tests
+        env:
+          RANDOM_SEEDS: 32
+          RANDOM_SEED: ${{ github.run_number }}
         run: |
           cd test
           make clean

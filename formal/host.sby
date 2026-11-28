@@ -1,0 +1,16 @@
+#the host spi target with the pins and the bus free
+[options]
+mode prove
+depth 4
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+plugin -i ghdl
+ghdl --std=08 -fpsl pemu_pkg.vhdl host_spi.vhdl -e host_spi
+prep -top host_spi
+
+[files]
+../src/vhdl/pemu_pkg.vhdl
+../src/vhdl/host_spi.vhdl

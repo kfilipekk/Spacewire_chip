@@ -39,6 +39,12 @@ begin
     bus_re   <= re;
     miso     <= sh_out(15);
 
+    --proved by formal/host.sby: letting go of cs drops a frame part way,
+    --nothing gets written after it
+    --psl default clock is rising_edge(clk);
+    --psl reset_first : assume rst_n = '0';
+    --psl deselect_drops_frame : assert always cs_s(1) = '1' -> next (we = '0' and bits = 0);
+
     process (clk)
         variable rise, fall : boolean;
         variable din : std_logic_vector(15 downto 0);

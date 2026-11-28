@@ -4794,9 +4794,9 @@ module engine_Brtl
   assign n5787 = {n5775, n5746, n5774, n5745, n5642, n3723, n5639};
   /*# engine.vhdl:617:9 */
   assign n5788 = restart ? n5786 : n5787;
-  /*# engine.vhdl:632:18 */
+  /*# engine.vhdl:641:18 */
   assign n5798 = ~rst_n;
-  /*# engine.vhdl:634:9 */
+  /*# engine.vhdl:643:9 */
   always @(posedge clk or posedge n5798)
     if (n5798)
       n5804 <= 500'b00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000;
@@ -7139,87 +7139,87 @@ module host_spi_Brtl
   assign re = n2988; // (signal)
   /*# host_spi.vhdl:40:23 */
   assign n2843 = sh_out[15]; // extract
-  /*# host_spi.vhdl:47:28 */
+  /*# host_spi.vhdl:53:28 */
   assign n2850 = sck_s[1:0]; // extract
-  /*# host_spi.vhdl:47:41 */
+  /*# host_spi.vhdl:53:41 */
   assign n2851 = {n2850, sck};
-  /*# host_spi.vhdl:48:29 */
+  /*# host_spi.vhdl:54:29 */
   assign n2852 = mosi_s[1:0]; // extract
-  /*# host_spi.vhdl:48:42 */
+  /*# host_spi.vhdl:54:42 */
   assign n2853 = {n2852, mosi};
-  /*# host_spi.vhdl:49:27 */
+  /*# host_spi.vhdl:55:27 */
   assign n2854 = cs_s[1:0]; // extract
-  /*# host_spi.vhdl:49:40 */
+  /*# host_spi.vhdl:55:40 */
   assign n2855 = {n2854, cs_n};
-  /*# host_spi.vhdl:52:28 */
+  /*# host_spi.vhdl:58:28 */
   assign n2856 = fetch[1:0]; // extract
-  /*# host_spi.vhdl:52:41 */
+  /*# host_spi.vhdl:58:41 */
   assign n2857 = {n2856, re};
-  /*# host_spi.vhdl:54:21 */
+  /*# host_spi.vhdl:60:21 */
   assign n2858 = fetch[1]; // extract
-  /*# host_spi.vhdl:59:30 */
+  /*# host_spi.vhdl:65:30 */
   assign n2861 = addr + 16'b0000000000000001;
-  /*# host_spi.vhdl:58:13 */
+  /*# host_spi.vhdl:64:13 */
   assign n2862 = we ? n2861 : addr;
-  /*# host_spi.vhdl:62:26 */
+  /*# host_spi.vhdl:68:26 */
   assign n2863 = sck_s[2]; // extract
-  /*# host_spi.vhdl:62:30 */
+  /*# host_spi.vhdl:68:30 */
   assign n2864 = ~n2863;
-  /*# host_spi.vhdl:62:45 */
+  /*# host_spi.vhdl:68:45 */
   assign n2865 = sck_s[1]; // extract
-  /*# host_spi.vhdl:62:36 */
+  /*# host_spi.vhdl:68:36 */
   assign n2866 = n2865 & n2864;
-  /*# host_spi.vhdl:63:26 */
+  /*# host_spi.vhdl:69:26 */
   assign n2867 = sck_s[2]; // extract
-  /*# host_spi.vhdl:63:45 */
+  /*# host_spi.vhdl:69:45 */
   assign n2868 = sck_s[1]; // extract
-  /*# host_spi.vhdl:63:49 */
+  /*# host_spi.vhdl:69:49 */
   assign n2869 = ~n2868;
-  /*# host_spi.vhdl:63:36 */
+  /*# host_spi.vhdl:69:36 */
   assign n2870 = n2869 & n2867;
-  /*# host_spi.vhdl:65:22 */
+  /*# host_spi.vhdl:71:22 */
   assign n2871 = ~rst_n;
-  /*# host_spi.vhdl:65:35 */
+  /*# host_spi.vhdl:71:35 */
   assign n2872 = cs_s[1]; // extract
-  /*# host_spi.vhdl:65:28 */
+  /*# host_spi.vhdl:71:28 */
   assign n2873 = n2871 | n2872;
-  /*# host_spi.vhdl:70:31 */
+  /*# host_spi.vhdl:76:31 */
   assign n2874 = sh_in[14:0]; // extract
-  /*# host_spi.vhdl:70:53 */
+  /*# host_spi.vhdl:76:53 */
   assign n2875 = mosi_s[1]; // extract
-  /*# host_spi.vhdl:70:45 */
+  /*# host_spi.vhdl:76:45 */
   assign n2876 = {n2874, n2875};
-  /*# host_spi.vhdl:72:31 */
+  /*# host_spi.vhdl:78:31 */
   assign n2878 = bits + 6'b000001;
-  /*# host_spi.vhdl:73:22 */
+  /*# host_spi.vhdl:79:22 */
   assign n2879 = {25'b0, bits};  // uext
-  /*# host_spi.vhdl:75:34 */
+  /*# host_spi.vhdl:81:34 */
   assign n2880 = n2876[7]; // extract
-  /*# host_spi.vhdl:74:21 */
+  /*# host_spi.vhdl:80:21 */
   assign n2882 = n2879 == 31'b0000000000000000000000000000111;
-  /*# host_spi.vhdl:77:58 */
+  /*# host_spi.vhdl:83:58 */
   assign n2883 = n2876[7:0]; // extract
-  /*# host_spi.vhdl:76:21 */
+  /*# host_spi.vhdl:82:21 */
   assign n2885 = n2879 == 31'b0000000000000000000000000001111;
-  /*# host_spi.vhdl:79:57 */
+  /*# host_spi.vhdl:85:57 */
   assign n2886 = n2876[7:0]; // extract
-  /*# host_spi.vhdl:78:21 */
+  /*# host_spi.vhdl:84:21 */
   assign n2888 = n2879 == 31'b0000000000000000000000000010111;
-  /*# host_spi.vhdl:82:31 */
+  /*# host_spi.vhdl:88:31 */
   assign n2889 = ~rd;
-  /*# host_spi.vhdl:82:25 */
+  /*# host_spi.vhdl:88:25 */
   assign n2890 = n2889 ? n2876 : n2975;
-  /*# host_spi.vhdl:82:25 */
+  /*# host_spi.vhdl:88:25 */
   assign n2892 = n2889 ? 6'b011000 : n2878;
-  /*# host_spi.vhdl:82:25 */
+  /*# host_spi.vhdl:88:25 */
   assign n2895 = n2889 ? 1'b1 : 1'b0;
-  /*# host_spi.vhdl:81:21 */
-  assign n2897 = n2879 == 31'b0000000000000000000000000100111;
   /*# host_spi.vhdl:87:21 */
+  assign n2897 = n2879 == 31'b0000000000000000000000000100111;
+  /*# host_spi.vhdl:93:21 */
   assign n2899 = n2879 == 31'b0000000000000000000000000101111;
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   assign n2900 = {n2899, n2897, n2888, n2885, n2882};
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2901 = n2975;
@@ -7229,7 +7229,7 @@ module host_spi_Brtl
       5'b00001: n2901 = n2975;
       default: n2901 = n2975;
     endcase
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2903 = 6'b100000;
@@ -7239,7 +7239,7 @@ module host_spi_Brtl
       5'b00001: n2903 = n2878;
       default: n2903 = n2878;
     endcase
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2904 = rd;
@@ -7251,7 +7251,7 @@ module host_spi_Brtl
     endcase
   /*# host_spi.vhdl:32:12 */
   assign n2905 = n2862[7:0]; // extract
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2906 = n2905;
@@ -7263,7 +7263,7 @@ module host_spi_Brtl
     endcase
   /*# host_spi.vhdl:32:12 */
   assign n2907 = n2862[15:8]; // extract
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2908 = n2907;
@@ -7273,7 +7273,7 @@ module host_spi_Brtl
       5'b00001: n2908 = n2907;
       default: n2908 = n2907;
     endcase
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2910 = 1'b0;
@@ -7283,7 +7283,7 @@ module host_spi_Brtl
       5'b00001: n2910 = 1'b0;
       default: n2910 = 1'b0;
     endcase
-  /*# host_spi.vhdl:73:17 */
+  /*# host_spi.vhdl:79:17 */
   always @*
     case (n2900)
       5'b10000: n2912 = 1'b0;
@@ -7293,103 +7293,103 @@ module host_spi_Brtl
       5'b00001: n2912 = 1'b0;
       default: n2912 = 1'b0;
     endcase
-  /*# host_spi.vhdl:93:38 */
+  /*# host_spi.vhdl:99:38 */
   assign n2913 = {25'b0, bits};  // uext
-  /*# host_spi.vhdl:93:38 */
+  /*# host_spi.vhdl:99:38 */
   assign n2915 = n2913 == 31'b0000000000000000000000000100000;
-  /*# host_spi.vhdl:93:29 */
+  /*# host_spi.vhdl:99:29 */
   assign n2916 = n2915 & rd;
-  /*# host_spi.vhdl:96:36 */
+  /*# host_spi.vhdl:102:36 */
   assign n2918 = addr + 16'b0000000000000001;
-  /*# host_spi.vhdl:99:37 */
+  /*# host_spi.vhdl:105:37 */
   assign n2919 = sh_out[14:0]; // extract
-  /*# host_spi.vhdl:99:51 */
+  /*# host_spi.vhdl:105:51 */
   assign n2921 = {n2919, 1'b0};
-  /*# host_spi.vhdl:93:17 */
+  /*# host_spi.vhdl:99:17 */
   assign n2922 = n2916 ? word : n2921;
-  /*# host_spi.vhdl:92:13 */
+  /*# host_spi.vhdl:98:13 */
   assign n2923 = n2928 ? n2918 : n2862;
-  /*# host_spi.vhdl:93:17 */
+  /*# host_spi.vhdl:99:17 */
   assign n2926 = n2916 ? 1'b1 : 1'b0;
-  /*# host_spi.vhdl:92:13 */
+  /*# host_spi.vhdl:98:13 */
   assign n2927 = n2870 ? n2922 : sh_out;
-  /*# host_spi.vhdl:92:13 */
+  /*# host_spi.vhdl:98:13 */
   assign n2928 = n2916 & n2870;
-  /*# host_spi.vhdl:92:13 */
+  /*# host_spi.vhdl:98:13 */
   assign n2930 = n2870 ? n2926 : 1'b0;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2931 = n2866 ? n2901 : n2975;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2932 = n2866 ? n2903 : bits;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2933 = n2866 ? n2876 : sh_in;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2934 = n2866 ? sh_out : n2927;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2935 = n2866 ? n2904 : rd;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2936 = {n2908, n2906};
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2937 = n2866 ? n2936 : n2923;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2939 = n2866 ? n2910 : 1'b0;
-  /*# host_spi.vhdl:69:13 */
+  /*# host_spi.vhdl:75:13 */
   assign n2940 = n2866 ? n2912 : n2930;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2942 = n2873 ? n2975 : n2931;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2944 = n2873 ? 6'b000000 : n2932;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2945 = n2873 ? sh_in : n2933;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2947 = n2873 ? 16'b0000000000000000 : n2934;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2949 = n2873 ? 1'b0 : n2935;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2950 = n2873 ? n2862 : n2937;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2952 = n2873 ? 1'b0 : n2939;
-  /*# host_spi.vhdl:65:13 */
+  /*# host_spi.vhdl:71:13 */
   assign n2955 = n2873 ? 1'b0 : n2940;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2975 <= n2942;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2976 <= n2851;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2977 <= n2853;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2978 <= n2855;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2979 <= n2944;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2980 <= n2945;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2981 <= n2947;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2982 <= n2949;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2983 <= n2950;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2984 <= n2857;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   assign n2985 = n2858 ? bus_rdat : word;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2986 <= n2985;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2987 <= n2952;
-  /*# host_spi.vhdl:46:9 */
+  /*# host_spi.vhdl:52:9 */
   always @(posedge clk)
     n2988 <= n2955;
 endmodule

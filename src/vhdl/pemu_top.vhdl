@@ -384,4 +384,10 @@ begin
         uio_out(i) <= '0' when pin_od(10 + i) = '1' else pin_out(10 + i);
         uio_oe(i)  <= pin_dir(10 + i) and (not pin_od(10 + i) or not pin_out(10 + i));
     end generate;
+
+    --proved by formal/top.sby: an open drain pin only ever pulls low, and
+    --nothing drives a pin the host left as an input
+    --psl default clock is rising_edge(clk);
+    --psl od_only_pulls_low : assert always (uio_oe and uio_out and std_logic_vector(pin_od(17 downto 10))) = x"00";
+    --psl oe_needs_dir : assert always (uio_oe and not std_logic_vector(pin_dir(17 downto 10))) = x"00";
 end architecture;
