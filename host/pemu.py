@@ -1,0 +1,128 @@
+#the chip from the host side: programs, engine configuration, the fifos and
+#the time unit, over the spi target. runs under cpython and micropython, so
+#programs are assembled beforehand (tools/pasm.py) and come in as words.
+#
+#the transport is a function taking the bytes of one frame and giving back
+#what came in on miso while they went out, with cs held low for the call
+
+ENG_BASE = 0x8100
+TIME_BASE = 0x8020
+PPS_PIN = 18
+RING = 31  #channel 1 on pin 31 runs the ring oscillator
+
+
+def cfg_regs(c):
+    #an engine's configuration as its host registers, see pemu_top.vhdl
+    b = lambda v: int(bool(v))
+    return {
+        1: c["in_base"] | (c["out_base"] << 5) | (c["out_count"] << 10),
+        2: c["set_base"] | (c["set_count"] << 5) | (c["side_base"] << 8) | (c["side_n"] << 13),
+        3: b(c["side_opt"]) | (b(c["in_right"]) << 1) | (b(c["out_right"]) << 2)
+           | (b(c["pair"]) << 3) | (c["jmp_pin"] << 4),
+        4: c["wrap_bottom"] | (c["wrap_top"] << 8),
+        5: (c["push_thresh"] & 63) | ((c["pull_thresh"] & 63) << 8),
+        6: c["nco_inc"] & 0xFFFF,
+        7: c["nco_inc"] >> 16,
+        13: c["lc_poly"] & 0xFFFF,
+        14: c["lc_poly"] >> 16,
+        15: b(c["lc_msb"]) | (b(c["lc_out"]) << 1) | (b(c["lc_in"]) << 2)
+            | (b(c["lc_nrzi"]) << 3) | (b(c["lc_diff"]) << 4) | (b(c["lc_ones"]) << 5)
+            | (c["lc_stuff"] << 6),
+        16: c["pll_p"] | (c["pll_i"] << 4) | (b(c["pll_on"]) << 8),
+    }
+
+
+DEFAULTS = dict(in_base=0, out_base=0, out_count=1, set_base=0, set_count=1,
+                side_base=0, side_n=0, side_opt=False, jmp_pin=0, wrap_top=31,
+                wrap_bottom=0, in_right=True, out_right=True, push_thresh=32,
+                pull_thresh=32, pair=False, nco_inc=0, lc_poly=0, lc_msb=False,
+                lc_out=False, lc_in=False, lc_nrzi=False, lc_diff=False,
+                lc_ones=False, lc_stuff=0, pll_on=False, pll_p=0, pll_i=0)
+
+
+def nco_inc(clock_hz, rate_hz):
+    #the increment for an nco tick at rate_hz
+    return round(rate_hz / clock_hz * (1 << 32)) & 0xFFFFFFFF
+
+
+class Pemu:
+    def __init__(self, xfer, clock_hz=60_000_000):
+        self.xfer = xfer
+        self.clock_hz = clock_hz
+        self.enabled = 0
+
+    #bus
+    def write(self, addr, words):
+        body = []
+        for w in words:
+            body += [(w >> 8) & 0xFF, w & 0xFF]
+        self.xfer(bytes([0x00, addr >> 8, addr & 0xFF] + body))
+
+    def read(self, addr, n):
+        got = self.xfer(bytes([0x80, addr >> 8, addr & 0xFF, 0] + [0] * (2 * n)))[4:]
+        return [(got[2 * i] << 8) | got[2 * i + 1] for i in range(n)]
+
+    def id(self):
+        return self.read(0x8000, 1)[0]
+
+    #engines
+    def program(self, e, words, **cfg):
+        #words from the assembler, the bank after e's too for a paired one
+        c = dict(DEFAULTS)
+        c.update(cfg)
+        for k in cfg:
+            if k not in DEFAULTS:
+                raise ValueError("no such setting: " + k)
+        for chunk in range(0, len(words), 32):
+            self.write(64 * ((e + chunk // 32) % 4), list(words[chunk:chunk + 32]))
+        regs = cfg_regs(c)
+        base = ENG_BASE + 0x20 * e
+        self.write(base + 1, [regs[k] for k in range(1, 8)])
+        self.write(base + 13, [regs[k] for k in range(13, 17)])
+
+    def start(self, mask):
+        #engines in the mask start on the same clock
+        self.enabled = mask
+        self.write(0x8016, [mask])
+
+    def stop(self, mask=0xF):
+        self.start(self.enabled & ~mask)
+
+    def restart(self, e, pc=0):
+        self.write(ENG_BASE + 0x20 * e, [2 | (pc << 8) | ((self.enabled >> e) & 1)])
+
+    def status(self, e):
+        st = self.read(ENG_BASE + 0x20 * e + 12, 1)[0]
+        return dict(tx=st & 7, rx=(st >> 4) & 7, f=(st >> 8) & 1, pc=st >> 10)
+
+    def push(self, e, v):
+        self.write(ENG_BASE + 0x20 * e + 8, [v & 0xFFFF, (v >> 16) & 0xFFFF])
+
+    def pop(self, e):
+        if self.status(e)["rx"] == 0:
+            return None
+        lo, hi = self.read(ENG_BASE + 0x20 * e + 10, 2)
+        return lo | (hi << 16)
+
+    #pins the host drives itself, and open drain
+    def pins(self, out=0, dirs=0, od=0):
+        self.write(0x8010, [out & 0xFFFF, out >> 16, dirs & 0xFFFF, dirs >> 16,
+                            od & 0xFFFF, od >> 16])
+
+    #time unit
+    def tdc_pins(self, pin1, pin2):
+        self.write(TIME_BASE + 13, [pin1 | (pin2 << 8)])
+
+    def calibrate(self, wait, pin1=0, pin2=0):
+        #runs the ring on channel 1 for a few windows, wait() sleeping about
+        #a millisecond, then gives the channels back their pins
+        self.tdc_pins(RING, pin2)
+        wait()
+        taps = self.read(TIME_BASE + 12, 1)[0]
+        self.tdc_pins(pin1, pin2)
+        return taps
+
+    def last_stamp(self, ch):
+        #the channel's last stamp in clocks, its edge and how many so far
+        lo, hi, cr, hits = self.read(TIME_BASE + 4 * ch, 4)
+        return ((hi << 16) | lo) / 256, (cr >> 8) & 1, hits

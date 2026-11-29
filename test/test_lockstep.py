@@ -271,3 +271,17 @@ stop:
     await ls.run(100)
     rise, fall = await rx_all(ls, 0)
     assert abs((fall - rise) / 256 - 19.55) < 3 / 256
+
+
+@cocotb.test(skip=GL)
+async def i2c_setup_times(dut):
+    from test_programs import i2c_timing_wave
+    setups = [18.13, 9.6]
+    w, end = i2c_timing_wave(10, 11, setups)
+    ls = await setup(dut, w)
+    await ls.tdc(10, 11)
+    await ls.tdc_cal(111)
+    await ls.program(0, prog("i2c_setup"))
+    await ls.run(int(end) + 20)
+    got = await rx_all(ls, 0)
+    assert [abs(g / 256 - s) < 3 / 256 for g, s in zip(got, setups)] == [True, True], got

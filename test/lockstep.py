@@ -10,34 +10,14 @@ import cocotb
 from cocotb.triggers import ClockCycles, Edge, First, RisingEdge, Timer, Event
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 from iss import Chip, Waveform  # noqa: E402,F401
 from pasm import assemble  # noqa: E402
+from pemu import ENG_BASE, cfg_regs  # noqa: E402,F401
 
 T_PS = 16666
 NPIN = 19
 MASK = (1 << NPIN) - 1
-ENG_BASE = 0x8100
-
-
-def cfg_regs(c):
-    #the host registers for one engine's configuration, as in pemu_top.vhdl
-    b = lambda v: int(bool(v))
-    return {
-        1: c["in_base"] | (c["out_base"] << 5) | (c["out_count"] << 10),
-        2: c["set_base"] | (c["set_count"] << 5) | (c["side_base"] << 8) | (c["side_n"] << 13),
-        3: b(c["side_opt"]) | (b(c["in_right"]) << 1) | (b(c["out_right"]) << 2)
-           | (b(c["pair"]) << 3) | (c["jmp_pin"] << 4),
-        4: c["wrap_bottom"] | (c["wrap_top"] << 8),
-        5: (c["push_thresh"] & 63) | ((c["pull_thresh"] & 63) << 8),
-        6: c["nco_inc"] & 0xFFFF,
-        7: c["nco_inc"] >> 16,
-        13: c["lc_poly"] & 0xFFFF,
-        14: c["lc_poly"] >> 16,
-        15: b(c["lc_msb"]) | (b(c["lc_out"]) << 1) | (b(c["lc_in"]) << 2)
-            | (b(c["lc_nrzi"]) << 3) | (b(c["lc_diff"]) << 4) | (b(c["lc_ones"]) << 5)
-            | (c["lc_stuff"] << 6),
-        16: c["pll_p"] | (c["pll_i"] << 4) | (b(c["pll_on"]) << 8),
-    }
 
 
 #the engine's state record as ghdl flattens it: unlike arrays, a record

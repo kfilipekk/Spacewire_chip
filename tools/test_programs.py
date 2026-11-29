@@ -436,3 +436,34 @@ def test_nec_from_time_stamps():
         if v is not None:
             got.append(v)
     assert got == frames, [hex(g) for g in got]
+
+
+def i2c_timing_wave(sda, scl, setups, bit=60, t=20.31):
+    #scl a 60 clock square wave, sda moving the given setup before each rise
+    w = Waveform(init=(1 << sda) | (1 << scl))
+    level = 1
+    for s in setups:
+        w.edge(scl, t, 0)
+        level ^= 1
+        w.edge(sda, t + bit / 2 - s, level)
+        w.edge(scl, t + bit / 2, 1)
+        t += bit
+    return w, t
+
+
+def test_i2c_setup_times_to_a_tap():
+    setups = [18.13, 9.6, 25.07]   #clocks, 302, 160 and 418 ns
+    w, end = i2c_timing_wave(10, 11, setups)
+    chip = Chip(w)
+    chip.tdc_pin[1:] = [10, 11]
+    chip.cal = 111
+    load(chip, 0, "i2c_setup")
+    got = []
+    for _ in range(int(end) + 20):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v / 256)
+    assert len(got) == len(setups)
+    for g, s in zip(got, setups):
+        assert abs(g - s) < 3 / 256, (g, s)
