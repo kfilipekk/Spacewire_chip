@@ -5,7 +5,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from iss import Chip, Waveform  # noqa: E402
+from iss import NENG, Chip, Waveform  # noqa: E402
 from pasm import assemble  # noqa: E402
 
 TX = 4
@@ -26,7 +26,7 @@ def run(chip, clocks, feed=(), e=0):
         if feed and chip.push_tx(e, feed[0]):
             feed.pop(0)
         chip.step()
-        for k in range(4):
+        for k in range(NENG):
             v = chip.pop_rx(k)
             if v is not None:
                 got.append((k, v))

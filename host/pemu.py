@@ -9,6 +9,7 @@ ENG_BASE = 0x8100
 TIME_BASE = 0x8020
 PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
+ENGINES = 3
 
 
 def cfg_regs(c):
@@ -74,7 +75,7 @@ class Pemu:
             if k not in DEFAULTS:
                 raise ValueError("no such setting: " + k)
         for chunk in range(0, len(words), 32):
-            self.write(64 * ((e + chunk // 32) % 4), list(words[chunk:chunk + 32]))
+            self.write(64 * ((e + chunk // 32) % ENGINES), list(words[chunk:chunk + 32]))
         regs = cfg_regs(c)
         base = ENG_BASE + 0x20 * e
         self.write(base + 1, [regs[k] for k in range(1, 8)])
@@ -85,7 +86,7 @@ class Pemu:
         self.enabled = mask
         self.write(0x8016, [mask])
 
-    def stop(self, mask=0xF):
+    def stop(self, mask=(1 << ENGINES) - 1):
         self.start(self.enabled & ~mask)
 
     def restart(self, e, pc=0):

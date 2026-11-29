@@ -1,6 +1,6 @@
 # Instruction set, v0
 
-Four engines, each running its own 32 instruction program from flop memory,
+Three engines, each running its own 32 instruction program from latch memory,
 or two engines sharing 64.
 The model is the RP2040's PIO, so anyone who knows PIO can read a program,
 with three things PIO does not have: time stamps on edges to a fraction of a
@@ -64,7 +64,8 @@ or one NCO tick each when the engine runs from its NCO, except a wait.
 
 - An engine's NCO and stamp unit run only while it is enabled, so starting
   it from the host gives the same state every time.
-- With `pair` set, an engine runs pc 32 to 63 from the next engine's bank.
+- With `pair` set, an engine runs pc 32 to 63 from the next engine's bank
+  (engine 2's next is engine 0).
   Each bank has one read port, so the engine lending its bank has to stay
   stopped while its partner runs in the upper half.
 - A pin an engine sees was sampled one clock before, after two flops of

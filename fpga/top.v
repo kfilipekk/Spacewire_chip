@@ -1,4 +1,4 @@
-//the chip on a tang nano 9k at 27 mhz with two engines, the pc as its host
+//the chip on a tang nano at 27 mhz with fewer engines, the pc as its host
 //through the usb uart. pins: pps and pins 0-3 in, 4-9 out, 10-17 both
 `default_nettype none
 

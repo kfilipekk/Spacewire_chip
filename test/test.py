@@ -38,11 +38,11 @@ async def id_and_scratch(dut):
 
 
 @cocotb.test()
-async def program_memory_holds_four_banks(dut):
+async def program_memory_holds_every_bank(dut):
     pins, h = await start(dut)
     rng = random.Random(1)
     #bank b is 32 words at 64 * b
-    banks = [[rng.randrange(0x10000) for _ in range(32)] for _ in range(4)]
+    banks = [[rng.randrange(0x10000) for _ in range(32)] for _ in range(3)]
     for b, words in enumerate(banks):
         await h.write(64 * b, words)
     for b, words in enumerate(banks):

@@ -7,7 +7,7 @@ import random
 
 import cocotb
 
-from lockstep import Waveform
+from lockstep import NENG, Waveform
 from test_lockstep import setup
 
 GL = os.environ.get("GATES") == "yes"
@@ -84,8 +84,8 @@ async def random_programs(dut):
             dut.rst_n.value = 1
             ls = Lockstep(dut, Host(dut, prev_host.sck.pins), random_wave(rng, clocks))
         prev_host = ls.h
-        used = rng.sample(range(4), rng.randrange(1, 5))
-        for b in set(range(4)) - set(used):
+        used = rng.sample(range(NENG), rng.randrange(1, NENG + 1))
+        for b in set(range(NENG)) - set(used):
             await ls.bank(b, [random_word(rng) for _ in range(32)])
         for e in used:
             cfg, n = random_cfg(rng)

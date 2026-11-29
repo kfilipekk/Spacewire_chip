@@ -11,7 +11,7 @@ from cocotb.triggers import ClockCycles, Edge, First, RisingEdge, Timer, Event
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
-from iss import Chip, Waveform  # noqa: E402,F401
+from iss import NENG, Chip, Waveform  # noqa: E402,F401
 from pasm import assemble  # noqa: E402
 from pemu import ENG_BASE, cfg_regs  # noqa: E402,F401
 
@@ -67,7 +67,7 @@ class Lockstep:
         #one burst per bank, then the configuration in one burst too
         words = list(prog.words)
         for chunk in range(0, len(words), 32):
-            bank = (e + chunk // 32) % 4
+            bank = (e + chunk // 32) % NENG
             await self.h.write(64 * bank, words[chunk:chunk + 32])
         regs = cfg_regs(self.chip.eng[e].cfg)
         await self.h.write(ENG_BASE + 0x20 * e + 1, [regs[k] for k in range(1, 8)])
@@ -131,7 +131,7 @@ class Lockstep:
     def _rtl_pcs(self):
         #ghdl flattens an array with element 0 in the top bits
         v = int(self.top.pc_dbg.value)
-        return [(v >> (6 * (3 - e))) & 63 for e in range(4)]
+        return [(v >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)]
 
     async def run(self, clocks, check_pins=True):
         self.ext = self.wave.init
@@ -149,7 +149,7 @@ class Lockstep:
         #enable is set for this clock: it is the model's clock 0
         chip = self.chip
         chip.tb0 = int(self.top.tb.value)
-        for e in range(4):
+        for e in range(NENG):
             if self.used >> e & 1:
                 chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
@@ -162,7 +162,7 @@ class Lockstep:
             seen = int(self.top.s3.value) & MASK
             want_seen = chip.hist[max(0, n - 1)] & MASK
             assert seen == want_seen, f"clock {n}: pins seen rtl {seen:05x} model {want_seen:05x}"
-            for e in range(4):
+            for e in range(NENG):
                 if not self.used >> e & 1:
                     continue
                 rtl = unpack(int(self.top[f"eng_g[{e}]_u_eng"].r.value))
@@ -170,8 +170,8 @@ class Lockstep:
                 bad = {k: (hex(rtl[k]), hex(mod[k])) for k in mod if rtl[k] != mod[k]}
                 assert not bad, f"clock {n}: engine {e} state rtl/model {bad}"
             pcs = self._rtl_pcs()
-            want = [chip.eng[e].pc for e in range(4)]
-            used = [e for e in range(4) if self.used >> e & 1]
+            want = [chip.eng[e].pc for e in range(NENG)]
+            used = [e for e in range(NENG) if self.used >> e & 1]
             assert [pcs[e] for e in used] == [want[e] for e in used], \
                 f"clock {n}: pc rtl {pcs} model {want}"
             if check_pins:

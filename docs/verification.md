@@ -45,7 +45,7 @@ order decides, and the tests keep away from those.
 
 ## Random programs
 
-`test/test_random.py` writes random words into all four banks (every word
+`test/test_random.py` writes random words into every bank (every word
 is a legal instruction), random configurations including pairing, the line
 code unit and the loop, random FIFO contents and random waveforms on the
 inputs, and runs them in lockstep. CI runs 32 seeds a push with a new base

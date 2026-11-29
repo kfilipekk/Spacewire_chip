@@ -4,7 +4,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 package pemu_pkg is
-    constant ENGINES : natural := 4;
+    constant ENGINES : natural := 3;
     constant PDEPTH  : natural := 32;  --instructions in each engine's bank
     constant PABITS  : natural := 5;
     constant PCBITS  : natural := 6;   --a paired engine runs into the next bank

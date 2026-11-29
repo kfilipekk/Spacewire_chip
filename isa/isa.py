@@ -32,6 +32,7 @@ EXT_FLAGS = {"sync": {"half": 1, "clear": 2},  #nco phase to 0 or half, loop rat
 EDGE_RISE, EDGE_FALL = 1, 2
 STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 
+ENGINES = 3      #each with a bank of 32 words, two pair up for 64
 PINS = 19        #real pins, the index space is 32
 STAMP_FRAC = 8   #stamps are 24.8 fixed point clock cycles
 SYNC = 1         #clocks from a pin being sampled to an engine seeing it

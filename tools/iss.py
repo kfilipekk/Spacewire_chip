@@ -22,7 +22,7 @@ TO_MASK = (1 << 20) - 1  #timeout register width
 TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
 TAP_PS = 150         #a delay line tap, as test/cells.v has it
 PERIOD_PS = 16666    #the clock the sims run
-NENG = 4
+NENG = isa.ENGINES
 DEPTH = 32
 
 
