@@ -13,7 +13,7 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "PL_TARGET_DENSITY_PCT": 68,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
@@ -31,14 +31,13 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
-  "//": "area mapping, and no buffer on every assign ghdl writes",
+  "//": "area mapping, the default delay mapping buffers half the design",
   "SYNTH_STRATEGY": "AREA 0",
-  "SYNTH_DIRECT_WIRE_BUFFERING": 0,
 
   "//": "60 mhz, the tdc line is a false path and kept from resizing",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
-  "RSZ_DONT_TOUCH_RX": "u_tdc\\.(g|tap).*",
+  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r|u_en).*",
 
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",

@@ -6,7 +6,7 @@ set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 . "$here/scripts/env.sh" >/dev/null
 cd "$here/src/vhdl"
-FILES="pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl pemu_top.vhdl"
+FILES="pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl tdc.vhdl pemu_top.vhdl"
 out=$(mktemp)
 ghdl synth --std=08 -Wno-binding --out=verilog $FILES -e tt_um_kfilipekk_pemu > "$out"
 if [ "$1" = "--check" ]; then

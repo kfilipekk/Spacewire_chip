@@ -55,6 +55,20 @@ package pemu_pkg is
         lc_diff => '0', lc_ones => '0', lc_stuff => (others => '0'),
         pll_on => '0', pll_p => (others => '0'), pll_i => (others => '0'));
 
+    constant NCH  : natural := 3;    --tdc channels, 0 on the pps pin
+    constant TAPS : natural := 192;  --a clock at the fast corner and some
     constant STAMP_FRAC : natural := 8;
+
+    function to_std(b : boolean) return std_logic;
     constant SYNC       : natural := 1;
 end package;
+
+package body pemu_pkg is
+    function to_std(b : boolean) return std_logic is
+    begin
+        if b then
+            return '1';
+        end if;
+        return '0';
+    end function;
+end package body;

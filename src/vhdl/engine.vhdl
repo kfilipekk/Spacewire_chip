@@ -32,6 +32,8 @@ entity engine is
         rx_pop   : in  std_logic;
         rx_data  : out u32;
         rx_level : out unsigned(2 downto 0);
+        tdc_hit, tdc_rise : in std_logic_vector(NCH - 1 downto 0);
+        tdc_stamp : in u32_arr(0 to NCH - 1);
         pc_dbg   : out unsigned(5 downto 0);
         f_dbg    : out std_logic
     );
@@ -252,8 +254,9 @@ begin
         wr_on := false; wr_dir := false; wr_base := (others => '0');
         wr_cnt := 0; wr_val := (others => '0');
 
-        --stamp unit, a pin edge, ready the same clock it is seen. armed
-        --only while the engine runs, like the nco
+        --stamp unit, a pin edge, ready the same clock it is seen, or a tdc
+        --channel's stamp as it comes out. armed only while the engine runs,
+        --like the nco
         b := to_integer(r.stsel(4 downto 0));
         pedge := r.stsel < 32 and vis(b) /= prev(b) and
                  ((vis(b) = '1' and r.edge(0) = '1') or (vis(b) = '0' and r.edge(1) = '1'));
@@ -263,6 +266,13 @@ begin
             st_now := '1';
             st_v   := tb24 - to_unsigned(SYNC * 2 ** STAMP_FRAC, 32);
         end if;
+        for k in 0 to NCH - 1 loop
+            if enable = '1' and r.st_ready = '0' and r.stsel = 32 + k and tdc_hit(k) = '1' and
+               ((tdc_rise(k) = '1' and r.edge(0) = '1') or (tdc_rise(k) = '0' and r.edge(1) = '1')) then
+                st_now := '1';
+                st_v   := tdc_stamp(k);
+            end if;
+        end loop;
         v.st_ready := st_now;
         v.st_val   := st_v;
 

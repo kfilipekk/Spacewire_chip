@@ -1,12 +1,14 @@
 --top level: four engines on shared pins, the host bus and the tdc.
 --
---pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both).
+--pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
+--18 the pps on ui[3] (in).
 --ui[2:0] and uo[0] are the host's spi, ui[3] the pps, uo[1] is high while
 --any engine has something in its rx fifo.
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
---  0x8000 id, 0x8001 scratch, 0x8002 tdc code, 0x8003 tdc hits
+--  0x8000 id, 0x8001 scratch
+--  0x8020-0x802f time unit, see tdc.vhdl
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
 --  0x8100 + 0x20 * e, engine e:
@@ -43,17 +45,6 @@ entity tt_um_kfilipekk_pemu is
 end entity;
 
 architecture rtl of tt_um_kfilipekk_pemu is
-    constant TAPS : natural := 192;
-
-    component tdc_line is
-        generic (N : natural := 192);
-        port (
-            clk  : in  std_logic;
-            din  : in  std_logic;
-            snap : out std_logic_vector(N - 1 downto 0)
-        );
-    end component;
-
     signal addr          : unsigned(15 downto 0);
     signal wdat, rdat    : std_logic_vector(15 downto 0);
     signal we, re        : std_logic;
@@ -92,22 +83,10 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal f_dbg         : std_logic_vector(ENGINES - 1 downto 0);
     signal rx_hold       : word_arr(0 to ENGINES - 1);
 
-    signal snap          : std_logic_vector(TAPS - 1 downto 0);
-    signal code, hits    : unsigned(15 downto 0);
-    signal armed, ev     : std_logic;
-    type grp_t is array (0 to 7) of unsigned(4 downto 0);
-    signal grp           : grp_t;
-
-    function ones(v : std_logic_vector) return unsigned is
-        variable n : unsigned(4 downto 0) := (others => '0');
-    begin
-        for i in v'range loop
-            if v(i) = '1' then
-                n := n + 1;
-            end if;
-        end loop;
-        return n;
-    end function;
+    signal t_hit, t_rise : std_logic_vector(NCH - 1 downto 0);
+    signal t_stamp       : u32_arr(0 to NCH - 1);
+    signal t_dat         : std_logic_vector(15 downto 0);
+    signal t_sel, t_rd   : std_logic;
 
     --the engine a host address points at, -1 if none
     function eng_of(a : unsigned(15 downto 0)) return integer is
@@ -161,6 +140,7 @@ begin
         p(3 downto 0)   := unsigned(ui_in(7 downto 4));
         p(9 downto 4)   := pin_out(9 downto 4);
         p(17 downto 10) := unsigned(uio_in);
+        p(18)           := ui_in(3);
         pad <= p;
     end process;
 
@@ -178,9 +158,18 @@ begin
                 irq_set => iset(e), irq_clr => iclr(e),
                 tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
                 rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
+                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
                 pc_dbg => pc_dbg(e), f_dbg => f_dbg(e)
             );
     end generate;
+
+    t_sel <= '1' when addr(15 downto 4) = x"802" else '0';
+    u_time : entity work.time_unit
+        port map (
+            clk => clk, rst_n => rst, pad => pad, tb24 => tb24, a => addr(3 downto 0),
+            we => we and t_sel, re => re and t_sel, wdat => wdat, rdat => t_dat,
+            hit => t_hit, rise => t_rise, stamp => t_stamp
+        );
 
     tx_word <= unsigned(wdat) & unsigned(tx_lo(to_integer(addr(6 downto 5))));
 
@@ -212,10 +201,7 @@ begin
     begin
         if rst = '0' then
             scratch <= (others => '0');
-            code    <= (others => '0');
-            hits    <= (others => '0');
-            armed   <= '0';
-            ev      <= '0';
+            t_rd    <= '0';
             pin_out <= (others => '0');
             pin_dir <= (others => '0');
             pin_od  <= (others => '0');
@@ -305,25 +291,8 @@ begin
             pin_od(31 downto 18) <= (others => '0');
             irq <= irqv;
 
-            --tdc on the pps pin, kept from the flow check until the
-            --time unit replaces it
-            ev <= '0';
-            if unsigned(snap) = 0 then
-                armed <= '1';
-            elsif armed = '1' then
-                armed <= '0';
-                ev    <= '1';
-                for k in 0 to 7 loop
-                    grp(k) <= ones(snap(24 * k + 23 downto 24 * k));
-                end loop;
-            end if;
-            if ev = '1' then
-                code <= resize(grp(0), 16) + grp(1) + grp(2) + grp(3)
-                      + grp(4) + grp(5) + grp(6) + grp(7);
-                hits <= hits + 1;
-            end if;
-
             if re = '1' then
+                t_rd    <= t_sel;
                 reg_dat <= (others => '0');
                 if prog_sel = '1' then
                     reg_dat <= instr_arr(to_integer(addr(7 downto 6)));
@@ -331,8 +300,6 @@ begin
                 case to_integer(addr) is
                     when 16#8000# => reg_dat <= x"c10c";
                     when 16#8001# => reg_dat <= scratch;
-                    when 16#8002# => reg_dat <= std_logic_vector(code);
-                    when 16#8003# => reg_dat <= std_logic_vector(hits);
                     when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
                     when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
                     when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
@@ -360,11 +327,7 @@ begin
         end if;
     end process;
 
-    rdat <= reg_dat;
-
-    u_tdc : tdc_line
-        generic map (N => TAPS)
-        port map (clk => clk, din => ui_in(3), snap => snap);
+    rdat <= t_dat when t_rd = '1' else reg_dat;
 
     --outputs
     uo_out(0) <= miso;
