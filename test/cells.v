@@ -22,3 +22,18 @@ endmodule
 module sg13cmos5l_nand2_1 (input wire A, input wire B, output wire Y);
     assign #(`RING_NS) Y = ~(A & B);
 endmodule
+
+//clock gate and latch for the program memory
+module sg13cmos5l_lgcp_1 (input wire CLK, input wire GATE, output wire GCLK);
+    reg en;
+    always @(CLK or GATE)
+        if (!CLK) en = GATE;
+    assign GCLK = CLK & en;
+endmodule
+
+module sg13cmos5l_dlhq_1 (input wire D, input wire GATE, output wire Q);
+    reg q;
+    always @(D or GATE)
+        if (GATE) q = D;
+    assign Q = q;
+endmodule

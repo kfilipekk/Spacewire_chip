@@ -1,4 +1,4 @@
---program memory, one bank of PDEPTH instructions per engine in flops. the
+--program memory, one bank of PDEPTH instructions per engine, in latches. the
 --host writes any bank, bank b at word address 64 * b. each engine reads its
 --pc straight through, from its own bank, or with pair set from the next
 --bank for pc 32 and up, so two engines can share a 64 instruction program.
@@ -11,7 +11,6 @@ use work.pemu_pkg.all;
 entity prog_mem is
     port (
         clk   : in  std_logic;
-        rst_n : in  std_logic;
         we    : in  std_logic;
         waddr : in  unsigned(7 downto 0);
         wdata : in  word_t;
@@ -22,23 +21,35 @@ entity prog_mem is
 end entity;
 
 architecture rtl of prog_mem is
-    type bank_t is array (0 to PDEPTH - 1) of word_t;
-    type mem_t  is array (0 to ENGINES - 1) of bank_t;
-    signal mem : mem_t;
+    component latch_mem is
+        generic (WORDS : natural := 128; ABITS : natural := 7);
+        port (
+            clk   : in  std_logic;
+            we    : in  std_logic;
+            waddr : in  std_logic_vector(ABITS - 1 downto 0);
+            wdata : in  std_logic_vector(15 downto 0);
+            q     : out std_logic_vector(16 * WORDS - 1 downto 0)
+        );
+    end component;
+
+    constant WORDS : natural := ENGINES * PDEPTH;
+    signal q_all  : std_logic_vector(16 * WORDS - 1 downto 0);
+    signal wa     : unsigned(PABITS + 1 downto 0);
     signal bank_q : word_arr(0 to ENGINES - 1);
-begin
-    --cleared on reset, which costs nothing: every flop here has a reset pin
-    --and it would be tied off otherwise
-    process (clk, rst_n)
+
+    function word(v : std_logic_vector; n : natural) return word_t is
     begin
-        if rst_n = '0' then
-            mem <= (others => (others => (others => '0')));
-        elsif rising_edge(clk) then
-            if we = '1' then
-                mem(to_integer(waddr(7 downto 6)))(to_integer(waddr(PABITS - 1 downto 0))) <= wdata;
-            end if;
-        end if;
-    end process;
+        return v(16 * n + 15 downto 16 * n);
+    end function;
+begin
+    --the bank in waddr 7:6, the word in 4:0
+    wa <= waddr(7 downto 6) & waddr(PABITS - 1 downto 0);
+    u_mem : latch_mem
+        generic map (WORDS => WORDS, ABITS => PABITS + 2)
+        port map (
+            clk => clk, we => we and to_std(to_integer(waddr(7 downto 6)) < ENGINES),
+            waddr => std_logic_vector(wa), wdata => wdata, q => q_all
+        );
 
     --one read port a bank. a paired engine running in its upper half takes
     --the next bank's port, which is why the engine lending its bank stops
@@ -49,7 +60,7 @@ begin
     begin
         a <= raddr(up)(PABITS - 1 downto 0) when pair(up) = '1' and raddr(up)(PCBITS - 1) = '1'
              else raddr(e)(PABITS - 1 downto 0);
-        q <= mem(e)(to_integer(a));
+        q <= word(q_all, e * PDEPTH + to_integer(a));
         bank_q(e) <= q;
     end generate;
 

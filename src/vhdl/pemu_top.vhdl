@@ -91,7 +91,7 @@ architecture rtl of tt_um_kfilipekk_pemu is
     --the engine a host address points at, -1 if none
     function eng_of(a : unsigned(15 downto 0)) return integer is
     begin
-        if a(15 downto 8) = x"81" and a(7) = '0' then
+        if a(15 downto 8) = x"81" and a(7) = '0' and to_integer(a(6 downto 5)) < ENGINES then
             return to_integer(a(6 downto 5));
         end if;
         return -1;
@@ -128,7 +128,7 @@ begin
 
     u_prog : entity work.prog_mem
         port map (
-            clk => clk, rst_n => rst, we => we and prog_sel, waddr => addr(7 downto 0),
+            clk => clk, we => we and prog_sel, waddr => addr(7 downto 0),
             wdata => wdat, pair => pair_v, raddr => prog_raddr, rdata => instr_arr
         );
 
@@ -171,7 +171,7 @@ begin
             hit => t_hit, rise => t_rise, stamp => t_stamp
         );
 
-    tx_word <= unsigned(wdat) & unsigned(tx_lo(to_integer(addr(6 downto 5))));
+    tx_word <= unsigned(wdat) & unsigned(tx_lo(to_integer(addr(6 downto 5)) mod ENGINES));
 
     host_strobes : process (all)
         variable e : integer;
@@ -295,7 +295,7 @@ begin
                 t_rd    <= t_sel;
                 reg_dat <= (others => '0');
                 if prog_sel = '1' then
-                    reg_dat <= instr_arr(to_integer(addr(7 downto 6)));
+                    reg_dat <= instr_arr(to_integer(addr(7 downto 6)) mod ENGINES);
                 end if;
                 case to_integer(addr) is
                     when 16#8000# => reg_dat <= x"c10c";
@@ -304,7 +304,7 @@ begin
                     when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
                     when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
                     when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
-                    when 16#8016# => reg_dat <= x"000" & enable;
+                    when 16#8016# => reg_dat <= std_logic_vector(resize(unsigned(enable), 16));
                     when others => null;
                 end case;
                 e := eng_of(addr);
