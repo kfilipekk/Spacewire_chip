@@ -231,3 +231,43 @@ async def nec_from_time_stamps(dut):
     await ls.push(0, int(1.7 * ms * 256))
     await ls.run(int(end))
     assert await rx_all(ls, 0) == [0xF708FB04]
+
+
+@cocotb.test(skip=GL)
+async def tdc_interval_between_two_pins(dut):
+    from test_iss import INTERVAL
+    w = Waveform()
+    w.edge(0, 60.3, 1)
+    w.edge(1, 100.71, 1)
+    ls = await setup(dut, w)
+    await ls.tdc(0, 1)
+    await ls.program(0, INTERVAL)
+    await ls.run(200)
+    got = await rx_all(ls, 0)
+    assert abs(got[0] / 256 - 40.41) < 3 / 256, got[0] / 256
+
+
+@cocotb.test(skip=GL)
+async def tdc_stamps_the_pps(dut):
+    src = """
+.program pps
+    set stsel, 32
+    wait stamp
+    mov isr, stamp
+    push
+    set edge, 2
+    wait stamp
+    mov isr, stamp
+    push
+stop:
+    jmp stop
+"""
+    w = Waveform()
+    w.edge(18, 30.57, 1)  #not a whole number of taps before a clock, that races
+    w.edge(18, 50.12, 0)
+    ls = await setup(dut, w)
+    await ls.tdc_cal(111)
+    await ls.program(0, src)
+    await ls.run(100)
+    rise, fall = await rx_all(ls, 0)
+    assert abs((fall - rise) / 256 - 19.55) < 3 / 256

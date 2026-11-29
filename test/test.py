@@ -62,10 +62,24 @@ async def tdc_code_tracks_the_edge(dut):
         await Timer(off, unit="ns")
         pps.set(1)
         await ClockCycles(dut.clk, 20)
+        code, hits = await h.read(0x8022, 2)
+        code &= 0xFF
         pps.set(0)
         await ClockCycles(dut.clk, 20)
-        code, hits = await h.read(0x8002, 2)
         want = (T_PS / 1000 - off) / BUF_NS
         dut._log.info(f"edge {off} ns after the clock: code {code}, want {want:.1f}")
-        assert hits == i + 1
+        assert hits == 2 * i + 1  #the falls count too
         assert abs(code - want) <= 2, (off, code, want)
+
+
+@cocotb.test()
+async def ring_calibrates_the_taps(dut):
+    #the ring on channel 1: its longest count in a window is a clock in
+    #taps, 16.666 ns over 150 ps here
+    pins, h = await start(dut)
+    await h.write(0x802D, [31])
+    await ClockCycles(dut.clk, 3 * (1 << 14))
+    cal, _, recip = await h.read(0x802C, 3)
+    dut._log.info(f"taps a clock {cal}, 2^16 over it {recip}")
+    assert cal == int(T_PS / 1000 / BUF_NS)
+    assert recip == (1 << 16) // cal

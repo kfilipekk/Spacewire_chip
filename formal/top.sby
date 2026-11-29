@@ -10,7 +10,8 @@ smtbmc bitwuzla
 [script]
 plugin -i ghdl
 read_verilog cells.v tdc_line.v
-ghdl --std=08 -fpsl -Wno-binding pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl pemu_top.vhdl -e tt_um_kfilipekk_pemu
+read_verilog -formal ring_stub.v
+ghdl --std=08 -fpsl -Wno-binding pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl tdc.vhdl pemu_top.vhdl -e tt_um_kfilipekk_pemu
 prep -top tt_um_kfilipekk_pemu
 
 [files]
@@ -18,6 +19,8 @@ prep -top tt_um_kfilipekk_pemu
 ../src/vhdl/prog_mem.vhdl
 ../src/vhdl/host_spi.vhdl
 ../src/vhdl/engine.vhdl
+../src/vhdl/tdc.vhdl
 ../src/vhdl/pemu_top.vhdl
 ../src/tdc_line.v
 ../test/cells.v
+ring_stub.v

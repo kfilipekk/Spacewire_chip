@@ -20,6 +20,8 @@ import isa  # noqa: E402
 M32 = 0xFFFFFFFF
 TO_MASK = (1 << 20) - 1  #timeout register width
 TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
+TAP_PS = 150         #a delay line tap, as test/cells.v has it
+PERIOD_PS = 16666    #the clock the sims run
 NENG = 4
 DEPTH = 32
 
@@ -98,7 +100,6 @@ class Engine:
         self.edge = isa.EDGE_RISE
         self.st_val = 0
         self.st_ready = False
-        self.st_due = None
 
 
 class Chip:
@@ -114,7 +115,10 @@ class Chip:
         self.od = 0
         self.irq = 0
         self.tb0 = 0  #timebase when the model starts, to match a running chip
-        self.tdc_pin = [0, 1, 2]
+        self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
+        self.cal = 112                   #taps a clock
+        self.tdc_hits = {}               #clock -> [(channel, rise, stamp)]
+        self.tdc_snap0 = [None] * 3
         self.hist = []
         self.trace = []
         #devices answer the chip: each has drive(n, pad) giving (mask, value)
@@ -195,6 +199,7 @@ class Chip:
         writes = []
         irq_set, irq_clr = 0, 0
         self.pc0 = [e.pc for e in self.eng]
+        self._tdc()
         for e in self.eng:
             if e.enabled:
                 self._stamp(e, vis, prev)
@@ -224,18 +229,38 @@ class Chip:
         self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
         self.n += 1
 
+    def _tdc(self):
+        #the delay lines as the sims run them: an edge at whole picoseconds,
+        #each tap TAP_PS on. an edge shows once it is past the first tap, its
+        #code is the taps it got through by the sample, and the stamp comes
+        #out TDC_LAT clocks later
+        n = self.n
+        now_ps = n * PERIOD_PS
+        recip = min(2047, (1 << 16) // self.cal)
+        for k, pin in enumerate(self.tdc_pin):
+            #edges with int(t * PERIOD_PS) + TAP_PS < now_ps
+            lst = self.wave.tr.get(pin, [])
+            i = bisect.bisect_left(lst, ((now_ps - TAP_PS) / PERIOD_PS, -1))
+            lvl = lst[i - 1][1] if i else (self.wave.init >> pin) & 1
+            was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
+            if was is None or was == lvl:
+                continue
+            edge_ps = int(lst[i - 1][0] * PERIOD_PS)
+            code = min((now_ps - edge_ps - 1) // TAP_PS, self.cal + 2)
+            p = code * recip
+            frac = 255 if p >> 16 else p >> 8
+            val = ((((n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32
+            self.tdc_hits.setdefault(n + TDC_LAT, []).append((k, lvl, val))
+
     def _stamp(self, e, vis, prev):
         n = self.n
-        if e.st_due is not None and n >= e.st_due[0]:
-            e.st_val, e.st_ready, e.st_due = e.st_due[1], True, None
-        if e.st_ready or e.st_due is not None:
+        if e.st_ready:
             return
         if e.stsel >= isa.STSEL_TDC:
-            pin = self.tdc_pin[e.stsel - isa.STSEL_TDC]
-            for t, lvl in self.wave.edges(pin, n - 1, n):
-                if (lvl and e.edge & isa.EDGE_RISE) or (not lvl and e.edge & isa.EDGE_FALL):
-                    val = int(t * (1 << isa.STAMP_FRAC)) & M32
-                    e.st_due = (n + TDC_LAT, val)
+            for k, rise, val in self.tdc_hits.get(n, []):
+                if k == e.stsel - isa.STSEL_TDC and \
+                   ((rise and e.edge & isa.EDGE_RISE) or (not rise and e.edge & isa.EDGE_FALL)):
+                    e.st_val, e.st_ready = val, True
                     return
         elif self._pin_edge(e, vis, prev):
             e.st_val = (((n + self.tb0 - isa.SYNC) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
@@ -286,7 +311,6 @@ class Chip:
     def _read_stamp(self, e):
         v = e.st_val
         e.st_ready = False
-        e.st_due = None
         return v
 
     def _fetch(self, e):
@@ -493,9 +517,9 @@ class Chip:
             elif dst == 4:
                 e.to, e.to_cnt = imm, 0
             elif dst == 5:
-                e.stsel, e.st_ready, e.st_due = imm, False, None
+                e.stsel, e.st_ready = imm, False
             elif dst == 6:
-                e.edge, e.st_ready, e.st_due = imm & 3, False, None
+                e.edge, e.st_ready = imm & 3, False
             else:
                 e.f = imm & 1
         elif op == isa.OP_EXT:

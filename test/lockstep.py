@@ -14,7 +14,7 @@ from iss import Chip, Waveform  # noqa: E402,F401
 from pasm import assemble  # noqa: E402
 
 T_PS = 16666
-NPIN = 18
+NPIN = 19
 MASK = (1 << NPIN) - 1
 ENG_BASE = 0x8100
 
@@ -105,15 +105,26 @@ class Lockstep:
         await self.h.write(0x8010, [out & 0xFFFF, out >> 16, dirs & 0xFFFF,
                                     dirs >> 16, od & 0xFFFF, od >> 16])
 
+    async def tdc(self, pin1, pin2):
+        #the pins tdc channels 1 and 2 time
+        self.chip.tdc_pin[1:] = [pin1, pin2]
+        await self.h.write(0x802D, [pin1 | (pin2 << 8)])
+
+    async def tdc_cal(self, taps):
+        #taps a clock, what the ring would find. 16.666 ns of 150 ps is 111
+        self.chip.cal = taps
+        await self.h.write(0x802C, [taps])
+
     async def push(self, e, v):
         self.chip.push_tx(e, v)
         await self.h.write(ENG_BASE + 0x20 * e + 8, [v & 0xFFFF, v >> 16])
 
     def _drive_inputs(self):
-        #ui[7:4] are pins 0-3, the host keeps ui[3:0]. built from the shadow
-        #the spi driver writes, the signal itself can lag a write by a step
+        #ui[7:4] are pins 0-3, ui[3] the pps is pin 18, the host keeps
+        #ui[2:0]. built from the shadow the spi driver writes, the signal
+        #itself can lag a write by a step
         pins = self.h.sck.pins
-        ui = (pins.shadow & 0x0F) | ((self.ext & 0xF) << 4)
+        ui = (pins.shadow & 0x07) | (((self.ext >> 18) & 1) << 3) | ((self.ext & 0xF) << 4)
         pins.shadow = ui
         self.dut.ui_in.value = ui
         oe = int(self.top.uio_oe.value) if self.top.uio_oe.value.is_resolvable else 0
@@ -161,7 +172,7 @@ class Lockstep:
         for e in range(4):
             if self.used >> e & 1:
                 chip.start(e)
-        t0 = cocotb.utils.get_sim_time("ps")
+        t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
         tasks.append(cocotb.start_soon(self._wave(t0)))
         for n in range(clocks):
             chip.step()

@@ -32,10 +32,11 @@ EXT_FLAGS = {"sync": {"half": 1, "clear": 2},  #nco phase to 0 or half, loop rat
 EDGE_RISE, EDGE_FALL = 1, 2
 STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 
-PINS = 18        #real pins, the index space is 32
+PINS = 19        #real pins, the index space is 32
 STAMP_FRAC = 8   #stamps are 24.8 fixed point clock cycles
 SYNC = 1         #clocks from a pin being sampled to an engine seeing it
-IN_ONLY = range(0, 4)    #ui[7:4], never driven
+PPS = 18                 #ui[3], also tdc channel 0
+IN_ONLY = (0, 1, 2, 3, PPS)  #ui[7:4] and the pps, never driven
 OUT_ONLY = range(4, 10)  #uo[7:2], always driven
 BIDIR = range(10, 18)    #uio[7:0], the only pins open drain applies to
 
