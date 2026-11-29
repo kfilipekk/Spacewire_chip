@@ -1,0 +1,97 @@
+# Verification
+
+The chip is checked against one reference, `tools/iss.py`, a cycle exact
+Python model of everything a program can see: the engines, the pins and
+their synchroniser, the FIFOs, the line code unit, the NCO loop and the
+time unit's delay lines. Everything else is about making sure the RTL and
+that model can never quietly disagree, and that the model itself is right.
+
+## The model against the outside world
+
+`tools/test_*.py` (pytest, under a second each) run the protocol programs in
+`programs/` on the model against device models: a UART receiver and a 2%
+fast sender, an SPI target, an I2C register device that ACKs, NACKs and
+clocks out reads, a 1-Wire device with presence pulses, WS2812 timing, a
+CAN bus between two engines, NEC IR frames. The line code unit is checked
+against the published check values of CRC-16/USB, CRC-5/USB and CRC-15/CAN,
+and against a reference NRZI and bit stuffing encoder. The NCO loop has to
+recover 256 bits of NRZ data from a sender 3% fast, and to settle within
+0.3% of the sender's rate, while the same loop without its integral path
+is shown to slip.
+
+## RTL against the model, every clock
+
+`test/lockstep.py` runs the RTL (the GHDL output that is hardened, in
+Icarus) and the model side by side. The RTL is loaded over its SPI port as a
+real host would load it, the model directly, and the engines start on the
+same clock through the enable register. Each clock it compares:
+
+- every engine's whole state record: PC, X, Y, ISR, OSR and their counts,
+  deadline, timeout, flag, delay, IRQ wait, NCO phase and learned rate,
+  stamp unit, CRC, stuffing count and line level
+- the pins the engines see after the synchroniser
+- the pin outputs and directions, and the IRQ flags
+
+A mismatch stops the test at the clock and register where it happened.
+Outside signals are one waveform of transitions at fractional clock times
+that drives both.
+
+The time unit is modelled down to the picosecond: the model knows the
+simulated delay line has 150 ps taps, works out how many taps an edge got
+through before each clock, and applies the same calibration arithmetic, so
+TDC stamps are compared exactly too. The one thing it cannot predict is an
+edge a whole number of taps before a clock, where the simulator's event
+order decides, and the tests keep away from those.
+
+## Random programs
+
+`test/test_random.py` writes random words into all four banks (every word
+is a legal instruction), random configurations including pairing, the line
+code unit and the loop, random FIFO contents and random waveforms on the
+inputs, and runs them in lockstep. CI runs 32 seeds a push with a new base
+seed each run, and the log names every seed so a failure replays. It has
+found real bugs: a 6 bit shift count wrapping at 32 + 32, the NCO and stamp
+unit running before an engine was started, and a paired engine's bank read
+racing the engine below it.
+
+## Formal
+
+The properties live in the RTL as PSL comments, which synthesis ignores,
+and SymbiYosys proves them with the GHDL plugin by k-induction:
+
+| Where | Property |
+| --- | --- |
+| engine | FIFO levels never pass the depth |
+| engine | ISR and OSR shift counts never pass 32 |
+| engine | a stopped engine drives no pin, direction or IRQ |
+| engine | a stopped engine's PC holds |
+| engine | a delay holds the PC and counts down by exactly one a clock |
+| host SPI | letting go of CS drops a frame part way, nothing is written after |
+| top | an open drain pin only ever pulls low |
+| top | no pin is driven that the host left as an input |
+
+A proof is only trusted once it fails on a deliberate bug: each one was
+broken on purpose and the proof failed: a FIFO filled one past its depth,
+a shift count let past 32, an engine running while stopped, a stopped
+engine's PC creeping on, a delay counting down by two, open drain ignored,
+a pin driven without its direction set, and deselect not resetting a
+frame. The
+Makefile also fails any proof whose model ends up with no assertions, since
+a checker that silently drops out still "passes".
+
+## Flow
+
+The generated Verilog is rebuilt from the VHDL in CI and must match the
+committed copy. The GDS action hardens every push with precheck. The SDC
+marks the delay lines as false paths, and they and the ring oscillator are
+kept from the resizer, so the cells simulated are the cells placed.
+
+## Running it
+
+```sh
+python3 -m pytest -q tools      #model and programs
+make test                       #rtl: unit, lockstep, random
+RANDOM_SEEDS=200 make test      #more seeds
+RANDOM_ONLY=1003 make test      #replay one
+make formal
+```

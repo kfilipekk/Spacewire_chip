@@ -1,4 +1,4 @@
---top level: four engines on shared pins, the host bus and the tdc.
+--top level: three engines on shared pins, the host bus and the time unit.
 --
 --pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
 --18 the pps on ui[3] (in).
@@ -88,6 +88,15 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal t_dat         : std_logic_vector(15 downto 0);
     signal t_sel, t_rd   : std_logic;
 
+    component latch_regs is
+        port (
+            clk, rst_n, we : in std_logic;
+            waddr : in  std_logic_vector(3 downto 0);
+            wdata : in  std_logic_vector(15 downto 0);
+            q     : out std_logic_vector(16 * 11 - 1 downto 0)
+        );
+    end component;
+
     --the engine a host address points at, -1 if none
     function eng_of(a : unsigned(15 downto 0)) return integer is
     begin
@@ -128,7 +137,7 @@ begin
 
     u_prog : entity work.prog_mem
         port map (
-            clk => clk, we => we and prog_sel, waddr => addr(7 downto 0),
+            clk => clk, rst_n => rst, we => we and prog_sel, waddr => addr(7 downto 0),
             wdata => wdat, pair => pair_v, raddr => prog_raddr, rdata => instr_arr
         );
 
@@ -161,6 +170,55 @@ begin
                 tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
                 pc_dbg => pc_dbg(e), f_dbg => f_dbg(e)
             );
+    end generate;
+
+    --each engine's configuration, host registers 1-7 and 13-16, in latches
+    cfg_g : for e in 0 to ENGINES - 1 generate
+        signal q    : std_logic_vector(16 * 11 - 1 downto 0);
+        signal slot : unsigned(3 downto 0);
+        signal ok   : std_logic;
+        function wd(v : std_logic_vector; n : natural) return unsigned is
+            variable r : unsigned(15 downto 0);
+        begin
+            r := unsigned(v(16 * n + 15 downto 16 * n));
+            return r;
+        end function;
+    begin
+        slot <= resize(addr(4 downto 0) - 1, 4) when addr(4 downto 0) < 8
+                else resize(addr(4 downto 0) - 6, 4);
+        ok <= '1' when eng_of(addr) = e and ((addr(4 downto 0) >= 1 and addr(4 downto 0) <= 7)
+                   or (addr(4 downto 0) >= 13 and addr(4 downto 0) <= 16)) else '0';
+        u_cfg : latch_regs
+            port map (clk => clk, rst_n => rst, we => we and ok, waddr => std_logic_vector(slot),
+                      wdata => wdat, q => q);
+        cfg(e).in_base     <= wd(q, 0)(4 downto 0);
+        cfg(e).out_base    <= wd(q, 0)(9 downto 5);
+        cfg(e).out_count   <= wd(q, 0)(15 downto 10);
+        cfg(e).set_base    <= wd(q, 1)(4 downto 0);
+        cfg(e).set_count   <= wd(q, 1)(7 downto 5);
+        cfg(e).side_base   <= wd(q, 1)(12 downto 8);
+        cfg(e).side_n      <= wd(q, 1)(14 downto 13);
+        cfg(e).side_opt    <= q(16 * 2 + 0);
+        cfg(e).in_right    <= q(16 * 2 + 1);
+        cfg(e).out_right   <= q(16 * 2 + 2);
+        cfg(e).pair        <= q(16 * 2 + 3);
+        cfg(e).jmp_pin     <= wd(q, 2)(8 downto 4);
+        cfg(e).wrap_bottom <= wd(q, 3)(5 downto 0);
+        cfg(e).wrap_top    <= wd(q, 3)(13 downto 8);
+        cfg(e).push_thresh <= wd(q, 4)(5 downto 0);
+        cfg(e).pull_thresh <= wd(q, 4)(13 downto 8);
+        cfg(e).nco_inc     <= wd(q, 6) & wd(q, 5);
+        cfg(e).lc_poly     <= wd(q, 8) & wd(q, 7);
+        cfg(e).lc_msb      <= q(16 * 9 + 0);
+        cfg(e).lc_out      <= q(16 * 9 + 1);
+        cfg(e).lc_in       <= q(16 * 9 + 2);
+        cfg(e).lc_nrzi     <= q(16 * 9 + 3);
+        cfg(e).lc_diff     <= q(16 * 9 + 4);
+        cfg(e).lc_ones     <= q(16 * 9 + 5);
+        cfg(e).lc_stuff    <= wd(q, 9)(8 downto 6);
+        cfg(e).pll_p       <= wd(q, 10)(3 downto 0);
+        cfg(e).pll_i       <= wd(q, 10)(7 downto 4);
+        cfg(e).pll_on      <= q(16 * 10 + 8);
     end generate;
 
     t_sel <= '1' when addr(15 downto 4) = x"802" else '0';
@@ -208,7 +266,6 @@ begin
             irq     <= (others => '0');
             tb      <= (others => '0');
             enable  <= (others => '0');
-            cfg     <= (others => CFG_RESET);
             s1 <= (others => '0'); s2 <= (others => '0'); s3 <= (others => '0');
         elsif rising_edge(clk) then
             tb <= tb + 1;
@@ -244,44 +301,7 @@ begin
                         when 0 =>
                             enable(e)   <= wdat(0);
                             start_pc(e) <= w(13 downto 8);
-                        when 1 =>
-                            cfg(e).in_base   <= w(4 downto 0);
-                            cfg(e).out_base  <= w(9 downto 5);
-                            cfg(e).out_count <= w(15 downto 10);
-                        when 2 =>
-                            cfg(e).set_base  <= w(4 downto 0);
-                            cfg(e).set_count <= w(7 downto 5);
-                            cfg(e).side_base <= w(12 downto 8);
-                            cfg(e).side_n    <= w(14 downto 13);
-                        when 3 =>
-                            cfg(e).side_opt  <= wdat(0);
-                            cfg(e).in_right  <= wdat(1);
-                            cfg(e).out_right <= wdat(2);
-                            cfg(e).pair      <= wdat(3);
-                            cfg(e).jmp_pin   <= w(8 downto 4);
-                        when 4 =>
-                            cfg(e).wrap_bottom <= w(5 downto 0);
-                            cfg(e).wrap_top    <= w(13 downto 8);
-                        when 5 =>
-                            cfg(e).push_thresh <= w(5 downto 0);
-                            cfg(e).pull_thresh <= w(13 downto 8);
-                        when 6 => cfg(e).nco_inc(15 downto 0)  <= w;
-                        when 7 => cfg(e).nco_inc(31 downto 16) <= w;
                         when 8 => tx_lo(e) <= wdat;
-                        when 13 => cfg(e).lc_poly(15 downto 0)  <= w;
-                        when 14 => cfg(e).lc_poly(31 downto 16) <= w;
-                        when 15 =>
-                            cfg(e).lc_msb   <= wdat(0);
-                            cfg(e).lc_out   <= wdat(1);
-                            cfg(e).lc_in    <= wdat(2);
-                            cfg(e).lc_nrzi  <= wdat(3);
-                            cfg(e).lc_diff  <= wdat(4);
-                            cfg(e).lc_ones  <= wdat(5);
-                            cfg(e).lc_stuff <= w(8 downto 6);
-                        when 16 =>
-                            cfg(e).pll_p  <= w(3 downto 0);
-                            cfg(e).pll_i  <= w(7 downto 4);
-                            cfg(e).pll_on <= wdat(8);
                         when others => null;
                     end case;
                 end if;

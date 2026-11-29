@@ -11,6 +11,7 @@ use work.pemu_pkg.all;
 entity prog_mem is
     port (
         clk   : in  std_logic;
+        rst_n : in  std_logic;
         we    : in  std_logic;
         waddr : in  unsigned(7 downto 0);
         wdata : in  word_t;
@@ -25,6 +26,7 @@ architecture rtl of prog_mem is
         generic (WORDS : natural := 128; ABITS : natural := 7);
         port (
             clk   : in  std_logic;
+            rst_n : in  std_logic;
             we    : in  std_logic;
             waddr : in  std_logic_vector(ABITS - 1 downto 0);
             wdata : in  std_logic_vector(15 downto 0);
@@ -47,7 +49,7 @@ begin
     u_mem : latch_mem
         generic map (WORDS => WORDS, ABITS => PABITS + 2)
         port map (
-            clk => clk, we => we and to_std(to_integer(waddr(7 downto 6)) < ENGINES),
+            clk => clk, rst_n => rst_n, we => we and to_std(to_integer(waddr(7 downto 6)) < ENGINES),
             waddr => std_logic_vector(wa), wdata => wdata, q => q_all
         );
 

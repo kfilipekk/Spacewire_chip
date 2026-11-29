@@ -37,3 +37,11 @@ module sg13cmos5l_dlhq_1 (input wire D, input wire GATE, output wire Q);
         if (GATE) q = D;
     assign Q = q;
 endmodule
+
+module sg13cmos5l_dlhrq_1 (input wire D, input wire GATE, input wire RESET_B, output wire Q);
+    reg q;
+    always @(D or GATE or RESET_B)
+        if (!RESET_B) q = 1'b0;
+        else if (GATE) q = D;
+    assign Q = q;
+endmodule
