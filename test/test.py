@@ -5,13 +5,19 @@
 
 import os
 import random
+import sys
 
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge, Timer
 
-from bus import Pins
+from bus import Pins, Probe, Uart
 from host import Host
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
+from pasm import assemble  # noqa: E402
+from pemu import DEFAULTS, ENG_BASE, cfg_regs  # noqa: E402
 
 GL = os.environ.get("GATES") == "yes"
 T_PS = 16666
@@ -72,7 +78,7 @@ async def tdc_code_tracks_the_edge(dut):
         assert abs(code - want) <= 2, (off, code, want)
 
 
-@cocotb.test()
+@cocotb.test(skip=GL)
 async def ring_calibrates_the_taps(dut):
     #the ring on channel 1: its longest count in a window is a clock in
     #taps, 16.666 ns over 150 ps here
@@ -83,3 +89,38 @@ async def ring_calibrates_the_taps(dut):
     dut._log.info(f"taps a clock {cal}, 2^16 over it {recip}")
     assert cal == int(T_PS / 1000 / BUF_NS)
     assert recip == (1 << 16) // cal
+
+
+async def load(h, e, name, **cfg):
+    #what host/pemu.py does, over the cocotb spi driver
+    prog = assemble(open(os.path.join(os.path.dirname(__file__), "..", "programs",
+                                      name + ".pasm")).read())
+    c = dict(DEFAULTS)
+    c.update(prog.config())
+    c.update(cfg)
+    await h.write(64 * e, prog.words)
+    regs = cfg_regs(c)
+    await h.write(ENG_BASE + 0x20 * e + 1, [regs[k] for k in range(1, 8)])
+    await h.write(ENG_BASE + 0x20 * e + 13, [regs[k] for k in range(13, 17)])
+
+
+@cocotb.test()
+async def uart_both_ways_from_the_pins(dut):
+    #only the chip's pins, so it runs the same on the gate level netlist:
+    #uart_tx out on pin 4 (uo[2]), uart_rx in on pin 0 (ui[4])
+    pins, h = await start(dut)
+    bit = 32
+    rx_in = pins.bit(4)
+    rx_in.set(1)
+    await load(h, 0, "uart_tx", out_base=4, side_base=4, nco_inc=(1 << 32) // bit)
+    await load(h, 1, "uart_rx", in_base=0, nco_inc=(1 << 32) // bit)
+    await h.write(0x8012, [1 << 4, 0])      #pin 4 an output
+    await h.write(0x8016, [0b011])
+    out = cocotb.start_soon(Uart(dut.clk, bit, rx=Probe(dut.uo_out, 2)).recv(2))
+    for ch in b"hi":
+        await h.write(ENG_BASE + 8, [ch, 0])
+    assert await out == b"hi"
+    await Uart(dut.clk, bit, tx=rx_in).send(b"\x5a")
+    await ClockCycles(dut.clk, 4 * bit)
+    lo, hi = await h.read(ENG_BASE + 0x20 + 10, 2)
+    assert lo & 0xFF == 0x5A, hex(lo)
