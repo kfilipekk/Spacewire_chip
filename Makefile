@@ -24,8 +24,10 @@ gl:
 #the tdc line at gate level with the typical corner's delays
 sdf:
 	cp "$${TT_HOME:-$$HOME/Code/tt/ihp}/build-$(TAG)/runs/wokwi/final/nl/"*.nl.v test/gate_level_netlist.v
+	python3 scripts/sdf_cells.py $$(find "$${TT_HOME:-$$HOME/Code/tt/ihp}/build-$(TAG)/runs/wokwi/final/sdf" \
+		-path "*typ*" -name "*.sdf" | head -1) > test/cells.sdf
 	$(ENV) $(MAKE) -C test -B GATES=yes COCOTB_TEST_MODULES=test COCOTB_TEST_FILTER=tdc_code \
-		SDF=$$(find "$${TT_HOME:-$$HOME/Code/tt/ihp}/build-$(TAG)/runs/wokwi/final/sdf" -path "*typ*" -name "*.sdf" | head -1) \
+		SDF=$(CURDIR)/test/cells.sdf \
 		PDK_ROOT=$$(ls -d $$PDK_ROOT/ciel/ihp-sg13/versions/*/ | head -1)
 
 formal:

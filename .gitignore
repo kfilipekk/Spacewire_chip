@@ -14,3 +14,4 @@ test/gate_level_netlist.v
 __pycache__/
 formal/*/
 fpga/build/
+test/cells.sdf

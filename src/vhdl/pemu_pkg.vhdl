@@ -60,6 +60,9 @@ package pemu_pkg is
     constant STAMP_FRAC : natural := 8;
 
     function to_std(b : boolean) return std_logic;
+    --a + b + cin with the carry out on top, as a kogge-stone prefix: five
+    --levels of carry instead of a 32 stage ripple
+    function ks_add(a, b : u32; cin : std_logic) return unsigned;
     constant SYNC       : natural := 1;
 end package;
 
@@ -70,5 +73,36 @@ package body pemu_pkg is
             return '1';
         end if;
         return '0';
+    end function;
+
+    function ks_add(a, b : u32; cin : std_logic) return unsigned is
+        variable g, p, g2, p2 : std_logic_vector(32 downto 0);
+        variable s : unsigned(32 downto 0);
+        variable d : natural;
+    begin
+        --bit 0 of g and p is the carry in, so carries come out shifted by one
+        g(0) := cin;
+        p(0) := '0';
+        for i in 0 to 31 loop
+            g(i + 1) := a(i) and b(i);
+            p(i + 1) := a(i) xor b(i);
+        end loop;
+        d := 1;
+        while d < 33 loop
+            g2 := g;
+            p2 := p;
+            for i in d to 32 loop
+                g2(i) := g(i) or (p(i) and g(i - d));
+                p2(i) := p(i) and p(i - d);
+            end loop;
+            g := g2;
+            p := p2;
+            d := 2 * d;
+        end loop;
+        for i in 0 to 31 loop
+            s(i) := a(i) xor b(i) xor g(i);
+        end loop;
+        s(32) := g(32);
+        return s;
     end function;
 end package body;

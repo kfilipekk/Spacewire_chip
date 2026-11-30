@@ -36,6 +36,9 @@
 
   "//": "timing repaired at the typical corner, the one tiny tapeout signs off on",
   "PNR_CORNERS": ["nom_typ_1p20V_25C"],
+  "//": "setup has to close at the typical corner, the slow one runs near 38 mhz.",
+  "//": "hold is checked everywhere",
+  "SETUP_VIOLATION_CORNERS": ["nom_typ_1p20V_25C"],
   "//": "a resize after global routing, for the slow edges on long nets",
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
 

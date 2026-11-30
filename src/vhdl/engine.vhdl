@@ -127,6 +127,7 @@ begin
         variable stall   : boolean;
         variable tick    : boolean;
         variable sum33   : unsigned(32 downto 0);
+        variable add33   : unsigned(32 downto 0);
         variable sval, src_v, cur, res : u32;
         variable cnt     : natural range 1 to 32;
         variable msk     : u32;
@@ -500,13 +501,19 @@ begin
                             when 6 => cur := r.osr;
                             when others => cur := resize(r.to_r, 32);
                         end case;
+                        if mop = 3 then
+                            add33 := ks_add(cur, not src_v, '1');
+                        else
+                            add33 := ks_add(cur, src_v, '0');
+                        end if;
                         case mop is
                             when 0 => res := src_v;
                             when 1 => res := not src_v;
-                            when 2 => res := cur + src_v;
+                            when 2 => res := add33(31 downto 0);
                             when others =>
-                                res := cur - src_v;
-                                v.f := '1' when cur < src_v else '0';
+                                --a borrow is no carry out of cur + not src + 1
+                                res := add33(31 downto 0);
+                                v.f := not add33(32);
                         end case;
                         case dsel is
                             when 0 => write_pins(cfg.out_base, to_integer(cfg.out_count), res, false);
