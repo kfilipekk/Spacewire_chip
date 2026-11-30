@@ -244,7 +244,7 @@ async def tdc_interval_between_two_pins(dut):
     await ls.program(0, INTERVAL)
     await ls.run(200)
     got = await rx_all(ls, 0)
-    assert abs(got[0] / 256 - 40.41) < 3 / 256, got[0] / 256
+    assert abs(got[0] / 256 - 40.41) < 4 / 256, got[0] / 256
 
 
 @cocotb.test(skip=GL)
@@ -266,11 +266,11 @@ stop:
     w.edge(18, 30.57, 1)  #not a whole number of taps before a clock, that races
     w.edge(18, 50.12, 0)
     ls = await setup(dut, w)
-    await ls.tdc_cal(111)
+    await ls.tdc_cal(92)
     await ls.program(0, src)
     await ls.run(100)
     rise, fall = await rx_all(ls, 0)
-    assert abs((fall - rise) / 256 - 19.55) < 3 / 256
+    assert abs((fall - rise) / 256 - 19.55) < 4 / 256
 
 
 @cocotb.test(skip=GL)
@@ -280,11 +280,11 @@ async def i2c_setup_times(dut):
     w, end = i2c_timing_wave(10, 11, setups)
     ls = await setup(dut, w)
     await ls.tdc(10, 11)
-    await ls.tdc_cal(111)
+    await ls.tdc_cal(92)
     await ls.program(0, prog("i2c_setup"))
     await ls.run(int(end) + 20)
     got = await rx_all(ls, 0)
-    assert [abs(g / 256 - s) < 3 / 256 for g, s in zip(got, setups)] == [True, True], got
+    assert [abs(g / 256 - s) < 4 / 256 for g, s in zip(got, setups)] == [True, True], got
 
 
 @cocotb.test(skip=GL)

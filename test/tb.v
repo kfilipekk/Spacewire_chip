@@ -35,4 +35,9 @@ module tb ();
       .rst_n  (rst_n)     // not reset
   );
 
+  //gate level with the flow's delays, so the tdc delay line is the real one
+`ifdef SDF_FILE
+  initial $sdf_annotate(`SDF_FILE, user_project);
+`endif
+
 endmodule

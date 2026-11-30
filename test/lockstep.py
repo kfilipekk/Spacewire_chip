@@ -91,7 +91,7 @@ class Lockstep:
         await self.h.write(0x802D, [pin1 | (pin2 << 8)])
 
     async def tdc_cal(self, taps):
-        #taps a clock, what the ring would find. 16.666 ns of 150 ps is 111
+        #taps a clock, what the ring would find. 16.666 ns of 180 ps is 92
         self.chip.cal = taps
         await self.h.write(0x802C, [taps])
 

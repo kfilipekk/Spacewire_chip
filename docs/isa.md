@@ -15,12 +15,13 @@ wraps after 0.28 s.
 
 Three TDC channels give the fraction. Channel 0 is wired to the PPS pin
 (ui[3], which engines also see as input pin 18), channels 1 and 2 each take
-any pin the host picks. Each is a 192 tap delay line: an edge is caught the
-clock after it arrives, a majority vote over neighbouring taps irons out
-bubbles, and the length of the run of taps at the new level, scaled by the
-taps in a clock, is how far before the sample the edge came. The stamp
-reaches the engines four clocks after the edge. Every other pin is stamped
-to the whole clock.
+any pin the host picks. Each is a 192 tap delay line, two buffers a tap,
+about 180 ps at the typical corner and still a clock long at the fast
+corner: an edge is caught the clock after it arrives, a majority vote over
+neighbouring taps irons out bubbles, and the length of the run of taps at
+the new level, scaled by the taps in a clock, is how far before the sample
+the edge came. The stamp reaches the engines four clocks after the edge.
+Every other pin is stamped to the whole clock.
 
 Calibration: pin 31 on channel 1 is a ring oscillator, running only while
 it is picked. Its edges land anywhere in a clock, so the longest count it

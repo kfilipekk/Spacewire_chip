@@ -205,8 +205,8 @@ begin
     begin
         if rst_n = '0' then
             sel     <= (others => (others => '0'));
-            cal     <= to_unsigned(112, 8);  --150 ps taps, the typical corner
-            recip   <= to_unsigned(585, 11);
+            cal     <= to_unsigned(92, 8);  --180 ps taps, the typical corner
+            recip   <= to_unsigned(712, 11);
             win     <= (others => '0');
             mx      <= (others => '0');
             rem_v   <= (others => '0');

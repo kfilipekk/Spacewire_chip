@@ -13,7 +13,7 @@ programs are cycle exact.
 On top of that the chip measures time:
 
 - every edge on a pin can be time stamped, to the clock or, through one of
-  three delay line TDC channels, to about 150 ps. Channel 0 is the PPS pin,
+  three delay line TDC channels, to about 180 ps. Channel 0 is the PPS pin,
   1 and 2 take any pin. A ring oscillator calibrates the delay lines
 - a 48 bit timebase and a deadline per engine, so an output can change on
   an exact clock, or on an exact UTC second once the PPS is stamped

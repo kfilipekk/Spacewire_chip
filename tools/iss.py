@@ -20,7 +20,7 @@ import isa  # noqa: E402
 M32 = 0xFFFFFFFF
 TO_MASK = (1 << 20) - 1  #timeout register width
 TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
-TAP_PS = 150         #a delay line tap, as test/cells.v has it
+TAP_PS = 180         #a delay line tap, two buffers of test/cells.v
 PERIOD_PS = 16666    #the clock the sims run
 NENG = isa.ENGINES
 DEPTH = 32
@@ -116,7 +116,7 @@ class Chip:
         self.irq = 0
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
-        self.cal = 112                   #taps a clock
+        self.cal = 92                    #taps a clock
         self.tdc_hits = {}               #clock -> [(channel, rise, stamp)]
         self.tdc_snap0 = [None] * 3
         self.hist = []

@@ -81,7 +81,7 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
 
 #the tdc delay line is sampled asynchronously on purpose, it is the
 #measurement and not a timing path
-set_false_path -through [get_pins -hierarchical *u_dly/X]
+set_false_path -through [get_pins -hierarchical *u_dly*/X]
 
 #the program memory and engine configuration latches only change while the
 #host writes them, with the engines that read them stopped, so what comes

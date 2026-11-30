@@ -21015,13 +21015,13 @@ module time_unit_Brtl
   /*# tdc.vhdl:218:9 */
   always @(posedge clk or posedge n6315)
     if (n6315)
-      n6547 <= 8'b01110000;
+      n6547 <= 8'b01011100;
     else
       n6547 <= n6424;
   /*# tdc.vhdl:218:9 */
   always @(posedge clk or posedge n6315)
     if (n6315)
-      n6548 <= 11'b01001001001;
+      n6548 <= 11'b01011001000;
     else
       n6548 <= n6399;
   /*# tdc.vhdl:218:9 */

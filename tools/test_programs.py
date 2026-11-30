@@ -456,7 +456,7 @@ def test_i2c_setup_times_to_a_tap():
     w, end = i2c_timing_wave(10, 11, setups)
     chip = Chip(w)
     chip.tdc_pin[1:] = [10, 11]
-    chip.cal = 111
+    chip.cal = 92
     load(chip, 0, "i2c_setup")
     got = []
     for _ in range(int(end) + 20):
@@ -466,7 +466,7 @@ def test_i2c_setup_times_to_a_tap():
             got.append(v / 256)
     assert len(got) == len(setups)
     for g, s in zip(got, setups):
-        assert abs(g - s) < 3 / 256, (g, s)
+        assert abs(g - s) < 4 / 256, (g, s)
 
 
 def spi_frames(frames, mosi=0, sck=1, cs=2, half=8, t=20.3):

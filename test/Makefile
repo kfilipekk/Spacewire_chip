@@ -21,8 +21,14 @@ else
 # Gate level simulation:
 SIM_BUILD				= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
-COMPILE_ARGS    += -DFUNCTIONAL
 COMPILE_ARGS    += -DSIM
+ifneq ($(SDF),)
+#the flow's cell delays on the models' specify blocks. icarus cannot put
+#wire delays on the top's ports, so the make target leaves them out
+COMPILE_ARGS    += -gspecify -DSDF_FILE=\"$(SDF)\"
+else
+COMPILE_ARGS    += -DFUNCTIONAL
+endif
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))

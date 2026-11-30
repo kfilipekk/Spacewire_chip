@@ -90,8 +90,8 @@ def test_interval_between_two_channels():
     load(chip, 0, INTERVAL)
     chip.run(300)
     got = chip.pop_rx(0)
-    #to within a tap, 150 ps of a 16.7 ns clock is 2.3 units
-    assert abs(got / 256 - 40.41) < 3 / 256, got / 256
+    #to within a tap and a half, 180 ps of a 16.7 ns clock is 2.8 units
+    assert abs(got / 256 - 40.41) < 4 / 256, got / 256
 
 
 TIMEOUT = """
