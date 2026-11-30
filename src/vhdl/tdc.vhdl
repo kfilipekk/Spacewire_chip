@@ -3,7 +3,7 @@
 --length of the run of taps at the new level. a majority of each tap and
 --its neighbours irons out single bubbles, and taps past a clock's worth,
 --older history, are masked off, which leaves a clean thermometer to turn
---into a count with a binary search. the count over the taps a clock is
+--into a count. the count over the taps a clock is
 --the edge's fraction of a clock before the sample, and the stamp in 24.8
 --clocks is ready four clocks on
 library ieee;
@@ -37,7 +37,6 @@ begin
         variable t   : std_logic_vector(TAPS + 1 downto 0);
         variable th  : std_logic_vector(TAPS - 1 downto 0);
         variable s   : unsigned(7 downto 0);
-        variable i   : natural;
         variable p   : unsigned(18 downto 0);
         variable lvl : std_logic;
     begin
@@ -66,14 +65,12 @@ begin
             for k in 0 to TAPS - 1 loop
                 th(k) := (t(k) and t(k + 1)) or (t(k + 1) and t(k + 2)) or (t(k) and t(k + 2));
             end loop;
-            --and the run's length, a bit at a time from the top
+            --and the run's length: where it ends is one hot, and each bit of
+            --the count an or of the ends that have it, a shallow tree
             s := (others => '0');
-            for b in 7 downto 0 loop
-                i := to_integer(s) + 2 ** b - 1;
-                if i < TAPS then
-                    if th(i) = '1' then
-                        s(b) := '1';
-                    end if;
+            for k in 0 to TAPS - 1 loop
+                if th(k) = '1' and (k = TAPS - 1 or th(k + 1) = '0') then
+                    s := s or to_unsigned(k + 1, 8);
                 end if;
             end loop;
             code1 <= s;

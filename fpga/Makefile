@@ -1,11 +1,13 @@
-#tang nano build of the chip with fewer engines, ENGINES=1 to fit a 9k. the
-#vhdl goes through ghdl with that set, the delay lines and ring become luts
+#fpga build of the chip with fewer engines. the vhdl goes through ghdl with
+#ENGINES set, the delay lines, ring and latches become luts and flops. one
+#engine is about 15k luts, past a tang nano 9k, so this wants a 20k or more
+#and its pins in pins.cst
 DEVICE := GW1NR-LV9QN88PC6/I5
 FAMILY := GW1N-9C
 B      := build
 ENGINES ?= 2
 VHDL   := $(addprefix ../src/vhdl/,pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl tdc.vhdl pemu_top.vhdl)
-SRC    := $(B)/pemu2.v tdc_line.v ring.v bridge.v top.v
+SRC    := $(B)/pemu2.v tdc_line.v ring.v latch_mem.v latch_regs.v bridge.v top.v
 
 all: $(B)/pemu.fs
 

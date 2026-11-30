@@ -7,6 +7,23 @@ An entry for the Jane Street / Tiny Tapeout
 a small processor that runs serial protocols as software, so the chip can be
 reprogrammed for protocols nobody planned for.
 
+## What it is
+
+Three PIO-style engines that run protocols as small programs, made
+measurement grade:
+
+- every pin edge time stamped to the clock, and three TDC channels (one on
+  the GPS PPS pin) to about 150 ps, calibrated on chip by a ring oscillator
+- a line code unit per engine: CRC of any width, NRZI and bit stuffing, so
+  CAN and USB framing are a few instructions
+- an NCO per engine that can lock to the data with a phase and rate loop,
+  the GPSDO loop applied to bits
+- deadlines on a 48 bit timebase, so a frame can start on an exact clock
+
+Programs in `programs/`: UART, SPI, I2C, CAN transmit and receive, 1-Wire,
+WS2812, NEC IR, and an I2C setup time meter. The ISA is in `docs/isa.md`,
+how it is checked in `docs/verification.md`.
+
 ## The brief
 
 | | |
@@ -41,8 +58,14 @@ Simulation and formal use oss-cad-suite through `scripts/env.sh`
 
 | Path | What |
 | --- | --- |
-| `src/` | RTL, `config.json` for LibreLane |
-| `test/` | cocotb, `bus.py` has UART, SPI and I2C device models that attach to any pin |
+| `src/vhdl/` | the RTL, VHDL-2008 |
+| `src/generated/pemu.v` | all of it through one GHDL run, what is simulated and hardened |
+| `src/*.v` | the hand placed cells: delay lines, ring oscillator, latches |
+| `isa/`, `tools/` | the ISA tables, assembler (`pasm.py`) and the cycle exact model (`iss.py`) |
+| `programs/` | protocols as programs |
+| `host/` | the host library, and the pc end of the fpga bridge |
+| `test/` | cocotb: lockstep against the model, random programs, device models |
 | `formal/` | SymbiYosys proofs, a task with no assertions fails |
-| `scripts/` | setup, env, harden and area |
-| `docs/info.md` | the datasheet Tiny Tapeout builds |
+| `fpga/` | an fpga build with fewer engines |
+| `scripts/` | setup, env, vhdl, harden and area |
+| `docs/` | ISA, verification, and the datasheet Tiny Tapeout builds |
