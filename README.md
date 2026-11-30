@@ -20,9 +20,9 @@ measurement grade:
   the GPSDO loop applied to bits
 - deadlines on a 48 bit timebase, so a frame can start on an exact clock
 
-Programs in `programs/`: UART, SPI, I2C, CAN transmit and receive, 1-Wire,
-WS2812, NEC IR, and an I2C setup time meter. The ISA is in `docs/isa.md`,
-how it is checked in `docs/verification.md`.
+Programs in `programs/`: UART, SPI controller and target, I2C, CAN transmit and
+receive, 1-Wire, WS2812, NEC IR, and an I2C setup time meter. The ISA is in
+`docs/isa.md`, how it is checked in `docs/verification.md`.
 
 ## The brief
 

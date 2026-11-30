@@ -285,3 +285,17 @@ async def i2c_setup_times(dut):
     await ls.run(int(end) + 20)
     got = await rx_all(ls, 0)
     assert [abs(g / 256 - s) < 3 / 256 for g, s in zip(got, setups)] == [True, True], got
+
+
+@cocotb.test(skip=GL)
+async def spi_target(dut):
+    from test_programs import spi_frames
+    w, rises, end = spi_frames([b"\x9f\x01", b"\x55"])
+    ls = await setup(dut, w)
+    await ls.program(0, prog("spi_target"), in_base=0, out_base=4, jmp_pin=2,
+                     in_right=False, out_right=False)
+    await ls.pins(dirs=1 << 4)
+    await ls.push(0, 0xA5 << 24)
+    await ls.run(int(end) + 10)
+    got = [g & 0xFF for g in await rx_all(ls, 0)]
+    assert got == [0x9F, 0x01], got  #the fifo holds two

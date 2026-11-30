@@ -467,3 +467,45 @@ def test_i2c_setup_times_to_a_tap():
     assert len(got) == len(setups)
     for g, s in zip(got, setups):
         assert abs(g - s) < 3 / 256, (g, s)
+
+
+def spi_frames(frames, mosi=0, sck=1, cs=2, half=8, t=20.3):
+    #a mode 0 controller as a waveform. gives it and the sck rise times
+    w = Waveform(init=1 << cs)
+    rises = []
+    for data in frames:
+        w.edge(cs, t, 0)
+        t += half
+        for byte in data:
+            for i in range(8):
+                w.edge(mosi, t, (byte >> (7 - i)) & 1)
+                w.edge(sck, t + half, 1)
+                rises.append(t + half)
+                w.edge(sck, t + 2 * half, 0)
+                t += 2 * half
+        t += half
+        w.edge(cs, t, 1)
+        t += 4 * half
+    return w, rises, t
+
+
+def test_spi_target_both_ways():
+    w, rises, end = spi_frames([b"\x9f\x00", b"\x55"])
+    chip = Chip(w)
+    miso = 4
+    load(chip, 0, "spi_target", in_base=0, out_base=miso, jmp_pin=2,
+         in_right=False, out_right=False)
+    chip.dirs |= 1 << miso
+    feed = [0xA5 << 24, 0x3C << 24]
+    got = []
+    for _ in range(int(end) + 10):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v & 0xFF)
+    assert got == [0x9F, 0x00, 0x55]
+    bits = [(chip.trace[int(r) + 1] >> miso) & 1 for r in rises[:16]]
+    out = [sum(b << (7 - i) for i, b in enumerate(bits[k:k + 8])) for k in (0, 8)]
+    assert out == [0xA5, 0x3C], [hex(o) for o in out]
