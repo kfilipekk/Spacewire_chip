@@ -299,3 +299,33 @@ async def spi_target(dut):
     await ls.run(int(end) + 10)
     got = [g & 0xFF for g in await rx_all(ls, 0)]
     assert got == [0x9F, 0x01], got  #the fifo holds two
+
+
+@cocotb.test(skip=GL)
+async def usb_ls_data_packet(dut):
+    bit, dm = 16, 4
+    ls = await setup(dut)
+    await ls.program(0, prog("usb_ls_tx"), out_base=dm, set_base=dm, set_count=2, pair=True,
+                     nco_inc=(1 << 32) // bit, lc_out=True, lc_nrzi=True, lc_ones=True,
+                     lc_stuff=6, lc_diff=True, lc_poly=0xA001)
+    await ls.pins(out=1 << dm)
+    await ls.push(0, (32 << 16) | 0xFFFF)
+    await ls.push(0, 0x80 | (0xC3 << 8))
+    await ls.run(bit * 40)
+
+
+@cocotb.test(skip=GL)
+async def usb_ls_loop_back(dut):
+    bit, dm = 16, 10
+    lc = dict(lc_nrzi=True, lc_ones=True, lc_stuff=6)
+    ls = await setup(dut, Waveform(init=1 << dm))
+    await ls.program(0, prog("usb_ls_tx"), out_base=dm, set_base=dm, set_count=2, pair=True,
+                     nco_inc=(1 << 32) // bit, lc_out=True, lc_diff=True, lc_poly=0xA001, **lc)
+    await ls.program(2, prog("usb_ls_rx"), in_base=dm, nco_inc=(1 << 32) // bit, lc_in=True,
+                     pll_on=True, **lc)
+    await ls.pins(out=1 << dm)
+    await ls.push(0, 0xFFFF)                 #a handshake, no data
+    await ls.push(0, 0x80 | (0xD2 << 8))     #ack
+    await ls.run(bit * 30)
+    got = await rx_all(ls, 2)
+    assert [g >> 24 for g in got] == [0x80, 0xD2], [hex(g) for g in got]

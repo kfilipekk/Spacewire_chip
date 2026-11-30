@@ -10,9 +10,11 @@ that model can never quietly disagree, and that the model itself is right.
 
 `tools/test_*.py` (pytest, under a second each) run the protocol programs in
 `programs/` on the model against device models: a UART receiver and a 2%
-fast sender, an SPI target, an I2C register device that ACKs, NACKs and
-clocks out reads, a 1-Wire device with presence pulses, WS2812 timing, a
-CAN bus between two engines, NEC IR frames. The line code unit is checked
+fast sender, SPI in both directions, an I2C register device that ACKs,
+NACKs and clocks out reads, a 1-Wire device with presence pulses, WS2812
+timing, a CAN bus between two engines, NEC IR frames, and low speed USB
+packets checked by a separate decoder (SYNC, PID, CRC-16, stuff bits, SE0)
+and looped back into the USB receive program. The line code unit is checked
 against the published check values of CRC-16/USB, CRC-5/USB and CRC-15/CAN,
 and against a reference NRZI and bit stuffing encoder. The NCO loop has to
 recover 256 bits of NRZ data from a sender 3% fast, and to settle within

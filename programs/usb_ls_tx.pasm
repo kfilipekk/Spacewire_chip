@@ -3,7 +3,8 @@
 ; data bits << 16 | the crc init ffff, then sync | pid << 8, then the data
 ; lsb first, 32 bits a word. the line code unit does nrzi, the stuff bits
 ; and the crc16, which goes on the end of a packet with data. then the end
-; of packet, and the pins let go for the host to answer
+; of packet, and the pins let go for the host to answer. the host sets the
+; pins to j before the first packet
 .program usb_ls_tx
 .wrap_target
     pull block

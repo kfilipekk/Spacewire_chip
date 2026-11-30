@@ -34,6 +34,9 @@
   "//": "area mapping, the default delay mapping buffers half the design",
   "SYNTH_STRATEGY": "AREA 0",
 
+  "//": "timing repaired at the typical corner, the one tiny tapeout signs off on",
+  "PNR_CORNERS": ["nom_typ_1p20V_25C"],
+
   "//": "60 mhz, the tdc line is a false path and kept from resizing",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",

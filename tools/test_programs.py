@@ -509,3 +509,103 @@ def test_spi_target_both_ways():
     bits = [(chip.trace[int(r) + 1] >> miso) & 1 for r in rises[:16]]
     out = [sum(b << (7 - i) for i, b in enumerate(bits[k:k + 8])) for k in (0, 8)]
     assert out == [0xA5, 0x3C], [hex(o) for o in out]
+
+
+def usb_crc16(data):
+    #crc-16/usb: reflected 0x8005, init and xorout ffff
+    crc = 0xFFFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0xA001 if crc & 1 else 0)
+    return crc ^ 0xFFFF
+
+
+def usb_decode(trace, dm, dp, bit):
+    #a low speed receiver of its own: wait for the line to leave j, sample
+    #mid bit, undo nrzi and the stuff bits, stop at se0. bytes and se0 bits
+    state = lambda n: ((trace[n] >> dm) & 1, (trace[n] >> dp) & 1)
+    n = next(i for i in range(len(trace)) if state(i) == (0, 1))
+    n += bit // 2
+    prev, run, bits, se0 = (1, 0), 0, [], 0
+    while n < len(trace):
+        s = state(n)
+        if s == (0, 0):
+            se0 += 1
+        elif se0:
+            break
+        else:
+            b = int(s == prev)
+            prev = s
+            if run == 6:
+                assert b == 0, "a stuff bit that is not 0"
+                run = 0
+            else:
+                bits.append(b)
+                run = run + 1 if b else 0
+        n += bit
+    data = [sum(bits[8 * k + i] << i for i in range(8)) for k in range(len(bits) // 8)]
+    return data, se0
+
+
+def usb_send(packets, bit=40):
+    dm = 4
+    chip = Chip()
+    load(chip, 0, "usb_ls_tx", out_base=dm, set_base=dm, set_count=2, pair=True,
+         nco_inc=(1 << 32) // bit, lc_out=True, lc_nrzi=True, lc_ones=True,
+         lc_stuff=6, lc_diff=True, lc_poly=0xA001)
+    chip.out |= 1 << dm  #idle j before the engine takes the pins
+    feed = []
+    for pid, data in packets:
+        feed.append(((8 * len(data)) << 16) | 0xFFFF)
+        feed.append(0x80 | (pid << 8))
+        padded = bytes(data) + bytes(-len(data) % 4)
+        feed += [int.from_bytes(padded[k:k + 4], "little") for k in range(0, len(padded), 4)]
+    for _ in range(bit * 120 * len(packets)):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+    return usb_decode(chip.trace, dm, dm + 1, bit)
+
+
+def test_usb_ls_data_packet():
+    report = [0, 0, 0x04, 0, 0, 0, 0, 0]  #a keyboard report, the a key
+    got, se0 = usb_send([(0xC3, report)])
+    crc = usb_crc16(report)
+    assert got == [0x80, 0xC3] + report + [crc & 0xFF, crc >> 8], [hex(g) for g in got]
+    assert se0 == 2
+
+
+def test_usb_ls_handshake_and_stuffing():
+    got, se0 = usb_send([(0x4B, [0xFF] * 4)])  #ones, so it has to stuff
+    crc = usb_crc16([0xFF] * 4)
+    assert got == [0x80, 0x4B] + [0xFF] * 4 + [crc & 0xFF, crc >> 8], [hex(g) for g in got]
+    got, se0 = usb_send([(0xD2, [])])
+    assert got == [0x80, 0xD2] and se0 == 2, got
+
+
+def test_usb_ls_loop_back():
+    #the transmitter on engines 0 and 1, the receiver on 2, on the uio pins
+    bit, dm = 40, 10
+    lc = dict(lc_nrzi=True, lc_ones=True, lc_stuff=6)
+    chip = Chip(Waveform(init=1 << dm))
+    load(chip, 0, "usb_ls_tx", out_base=dm, set_base=dm, set_count=2, pair=True,
+         nco_inc=(1 << 32) // bit, lc_out=True, lc_diff=True, lc_poly=0xA001, **lc)
+    load(chip, 2, "usb_ls_rx", in_base=dm, nco_inc=(1 << 32) // bit, lc_in=True,
+         pll_on=True, pll_p=0, **lc)
+    chip.out |= 1 << dm  #j when the transmitter takes the pins
+    report = [0x02, 0, 0x04, 0xFF, 0xFF, 0, 0, 0]
+    feed = [(64 << 16) | 0xFFFF, 0x80 | (0xC3 << 8),
+            int.from_bytes(bytes(report[:4]), "little"), int.from_bytes(bytes(report[4:]), "little")]
+    got = []
+    for _ in range(bit * 120):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+        v = chip.pop_rx(2)
+        if v is not None:
+            got.append(v)
+    crc = usb_crc16(report)
+    assert got[-1] == 0xFFFFFFFF
+    assert [g >> 24 for g in got[:-1]] == [0x80, 0xC3] + report + [crc & 0xFF, crc >> 8], \
+        [hex(g >> 24) for g in got]
