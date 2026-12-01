@@ -17,7 +17,7 @@ entity engine is
         restart  : in  std_logic;              --pc to start_pc, state cleared
         start_pc : in  unsigned(5 downto 0);
         pc_out   : out paddr_t;
-        instr    : in  word_t;
+        instr    : in  word_t;                 --the word at pc_out
         vis      : in  u32;                    --synchronised pins
         prev     : in  u32;                    --the same a clock earlier
         pins_now : in  u32;                    --the shared pin out register
@@ -80,6 +80,7 @@ architecture rtl of engine is
         tx_n => (others => '0'), rx_n => (others => '0'));
 
     signal r, rin : st_t;
+    signal ir     : word_t;  --the instruction at r.pc, fetched a clock early
 
     function rev(v : u32) return u32 is
         variable o : u32;
@@ -105,7 +106,9 @@ architecture rtl of engine is
         return rotate_left(v and m, to_integer(base));
     end function;
 begin
-    pc_out <= r.pc;
+    --memory is read at the next pc, so the instruction is in a flop when its
+    --clock comes and the read is off the execute path
+    pc_out <= rin.pc;
     pc_dbg <= r.pc;
     f_dbg  <= r.f;
     tx_level <= r.tx_n;
@@ -281,7 +284,7 @@ begin
         --known from the start
         tick := false;
         if cfg.nco_inc /= 0 and enable = '1' then
-            sum33 := ('0' & r.nco) + ('0' & (cfg.nco_inc + r.adj));
+            sum33 := ks_add(r.nco, ks_add(cfg.nco_inc, r.adj, '0')(31 downto 0), '0');
             tick  := sum33(32) = '1';
             v.nco := sum33(31 downto 0);
             if cfg.pll_on = '1' and pedge then
@@ -295,9 +298,9 @@ begin
             end if;
         end if;
 
-        op  := to_integer(unsigned(instr(15 downto 13)));
-        d   := unsigned(instr(12 downto 9));
-        arg := unsigned(instr(8 downto 0));
+        op  := to_integer(unsigned(ir(15 downto 13)));
+        d   := unsigned(ir(12 downto 9));
+        arg := unsigned(ir(8 downto 0));
 
         if enable = '1' then
             if r.delay /= 0 then
@@ -375,7 +378,7 @@ begin
                                 case to_integer(arg(5 downto 0)) is
                                     when 0 => ok := tick;
                                     when 1 =>
-                                        sxd := signed(tb24 - r.t);
+                                        sxd := signed(ks_add(tb24, not r.t, '1')(31 downto 0));
                                         ok  := sxd >= 0;
                                     when 2 => ok := st_now = '1';
                                     when 3 => ok := r.tx_n /= 0;
@@ -656,9 +659,11 @@ begin
     regs : process (clk, rst_n)
     begin
         if rst_n = '0' then
-            r <= ST_RESET;
+            r  <= ST_RESET;
+            ir <= (others => '0');
         elsif rising_edge(clk) then
-            r <= rin;
+            r  <= rin;
+            ir <= instr;
         end if;
     end process;
 end architecture;
