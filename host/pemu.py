@@ -123,6 +123,14 @@ class Pemu:
         self.tdc_pins(pin1, pin2)
         return taps
 
+    def ring_codes(self, n, pin1=0, pin2=0):
+        #n raw codes off the ring as (rising, falling), for tdc_cal.TdcCal
+        from tdc_cal import collect
+        self.tdc_pins(RING, pin2)
+        codes = collect(self.read, n)
+        self.tdc_pins(pin1, pin2)
+        return codes
+
     def last_stamp(self, ch):
         #the channel's last stamp in clocks, its edge and how many so far
         lo, hi, cr, hits = self.read(TIME_BASE + 4 * ch, 4)

@@ -45,9 +45,9 @@ chip.start(0b001)
 chip.push(0, ord("A"))
 ```
 
-`programs/` has UART, SPI (both ends), I2C, CAN, 1-Wire, WS2812, NEC IR and an I2C
-setup time meter, assembled with `tools/pasm.py`. The ISA and register map
-are in `docs/isa.md` and `src/vhdl/pemu_top.vhdl`.
+`programs/` has UART, SPI (both ends), I2C, CAN, MIL-STD-1553B, 1-Wire, WS2812,
+NEC IR and an I2C setup time meter, assembled with `tools/pasm.py`. The ISA
+and register map are in `docs/isa.md` and `src/vhdl/pemu_top.vhdl`.
 
 ## External hardware
 

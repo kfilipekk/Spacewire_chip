@@ -29,6 +29,14 @@ makes over a window of 16384 clocks is the taps a clock, and the chip keeps
 2^16 over that for scaling. The host runs it now and then, or writes the
 number itself.
 
+Taps are uneven, so the host can also calibrate per tap (`host/tdc_cal.py`):
+ring codes fall in each code as often as its tap is wide, the running share
+is the code's time, and a stamp's fraction gives its code back exactly. On
+the one buffer a tap eng10 layout `tools/tdc_taps.py` finds taps of about
+57, 87 and 140 ps (fast, typ, slow), 56 to 233 ps at typ, and an INL of 2.5
+to 3.5 taps, 250 ps at worst; per tap that comes down to 15 ps in
+simulation.
+
 The stamp unit an engine reads is picked with `SET STSEL`: pins at whole
 clock resolution, or one of the TDC channels as 32, 33 and 34. `SET EDGE` picks rising,
 falling or both.
