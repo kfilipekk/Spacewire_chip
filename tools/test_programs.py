@@ -685,3 +685,162 @@ def test_doppler_pass_from_a_1_mhz_if():
     k = next(i for i in range(len(meas) - 1) if meas[i] > 0 >= meas[i + 1])
     tca = times[k] + 60 * meas[k] / (meas[k] - meas[k + 1])
     assert abs(tca) < 2.0, tca
+
+
+def m1553_halves(cmd, data, parity=None):
+    #a word as 40 half bit levels, 1 the bus positive. the sync is 1.5 bits
+    #each way, positive first for command/status, then manchester ii (a 1
+    #positive then negative) msb first and an odd parity bit
+    if parity is None:
+        parity = 1 - bin(data).count("1") % 2
+    halves = [1, 1, 1, 0, 0, 0] if cmd else [0, 0, 0, 1, 1, 1]
+    for b in [(data >> (15 - i)) & 1 for i in range(16)] + [parity]:
+        halves += [b, 1 - b]
+    return halves
+
+
+def m1553_wave(msgs, pa=10, pb=11, half=30, t=20.37, gap=8):
+    #a transceiver's outputs: pa high while positive, pb while negative,
+    #both low between messages. words in a message back to back
+    w = Waveform()
+    for msg in msgs:
+        level = None
+        for word in msg:
+            for lvl in m1553_halves(*word):
+                if lvl != level:
+                    w.edge(pa, t, lvl)
+                    w.edge(pb, t, 1 - lvl)
+                    level = lvl
+                t += half
+        w.edge(pa, t, 0)
+        w.edge(pb, t, 0)
+        t += gap * 2 * half
+    return w, t
+
+
+def m1553_decode(trace, pa, pb, half):
+    #messages from a pin trace: runs of one bus state, each a whole number
+    #of half bits to a clock, cut into 40 half bit words
+    state = [((v >> pa) & 1) - ((v >> pb) & 1) for v in trace]
+    assert all(not ((v >> pa) & 1 and (v >> pb) & 1) for v in trace), "both lines high"
+    runs, n = [], 0
+    while n < len(state):
+        k = n
+        while k < len(state) and state[k] == state[n]:
+            k += 1
+        runs.append((state[n], k - n))
+        n = k
+    msgs, halves = [], []
+    for s, length in runs + [(0, 0)]:
+        if s:
+            k = round(length / half)
+            assert abs(length - k * half) <= 1, (s, length)
+            halves += [int(s > 0)] * k
+            continue
+        if not halves:
+            continue
+        assert len(halves) % 40 == 0, len(halves)
+        msg = []
+        for i in range(0, len(halves), 40):
+            h = halves[i:i + 40]
+            assert h[:6] in ([1, 1, 1, 0, 0, 0], [0, 0, 0, 1, 1, 1]), h[:6]
+            bits = []
+            for j in range(6, 40, 2):
+                assert h[j] != h[j + 1], "no transition mid bit"
+                bits.append(h[j])
+            data = sum(b << (15 - j) for j, b in enumerate(bits[:16]))
+            assert sum(bits) % 2 == 1, "parity"
+            msg.append((h[0], data))
+        msgs.append(msg)
+        halves = []
+    return msgs
+
+
+def m1553_tx(chip, e, base, half):
+    load(chip, e, "m1553_tx", out_base=base, set_base=base, set_count=2,
+         out_right=False, nco_inc=(1 << 32) // half, lc_out=True, lc_msb=True,
+         lc_poly=1 << 31, lc_diff=True)
+    chip.dirs |= 3 << base
+
+
+def m1553_rx(chip, e, half):
+    load(chip, e, "m1553_rx", in_base=10, in_right=False, nco_inc=(1 << 32) // half,
+         lc_in=True, lc_poly=1)
+
+
+def m1553_send(msgs, half=30, gap=8):
+    #each message queued as its words are taken, then left to run dry
+    chip = Chip()
+    m1553_tx(chip, 0, 4, half)
+    for msg in msgs:
+        feed = [(cmd << 16) | data for cmd, data in msg]
+        for _ in range(2 * half * (20 * len(msg) + gap)):
+            if feed and chip.push_tx(0, feed[0]):
+                feed.pop(0)
+            chip.step()
+    return m1553_decode(chip.trace, 4, 5, half)
+
+
+def test_m1553_tx_message_and_gap():
+    msgs = [[(1, 0x0C22), (0, 0xBEEF), (0, 0x0000)], [(1, 0xFFFF)], [(0, 0x8001)]]
+    assert m1553_send(msgs) == msgs
+
+
+def m1553_receive(msgs, half=30, speed=1.0):
+    w, end = m1553_wave(msgs, half=half / speed)
+    chip = Chip(w)
+    m1553_rx(chip, 0, half)
+    got = []
+    for _ in range(int(end) + 2 * half):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v)
+    return got
+
+
+def m1553_want(msgs):
+    out = []
+    for msg in msgs:
+        for word in msg:
+            cmd, data = word[:2]
+            bad = len(word) > 2 and word[2] != 1 - bin(data).count("1") % 2
+            out.append((bad << 17) | (cmd << 16) | data)
+    return out
+
+
+#a command, data words, one with its parity flipped, a status alone, and a
+#data sync straight off idle, which the two lines make visible
+M1553_MSGS = [[(1, 0x0C22), (0, 0xBEEF), (0, 0x1234, 1), (0, 0x8000)],
+              [(1, 0x0800)], [(0, 0x5A5A)]]
+
+
+def test_m1553_rx_both_syncs_and_bad_parity():
+    got = m1553_receive(M1553_MSGS)
+    assert got == m1553_want(M1553_MSGS), [hex(g) for g in got]
+
+
+def test_m1553_rx_off_frequency_sender():
+    #0.5% fast or slow, the sync's middle edge puts each word back on time
+    for speed in (1.005, 0.995):
+        got = m1553_receive(M1553_MSGS, speed=speed)
+        assert got == m1553_want(M1553_MSGS), (speed, [hex(g) for g in got])
+
+
+def test_m1553_tx_to_rx_between_engines():
+    for half in (30, 8):
+        chip = Chip()
+        m1553_tx(chip, 0, 10, half)
+        m1553_rx(chip, 1, half)
+        msgs = [[(1, 0x0C22), (0, 0xBEEF), (0, 0x0001)], [(1, 0xFFFF)]]
+        got = []
+        for msg in msgs:
+            feed = [(cmd << 16) | data for cmd, data in msg]
+            for _ in range(2 * half * (20 * len(msg) + 8)):
+                if feed and chip.push_tx(0, feed[0]):
+                    feed.pop(0)
+                chip.step()
+                v = chip.pop_rx(1)
+                if v is not None:
+                    got.append(v)
+        assert got == m1553_want(msgs), (half, [hex(g) for g in got])

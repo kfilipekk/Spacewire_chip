@@ -344,3 +344,33 @@ async def reciprocal_counter(dut):
     t0, t1 = await rx_all(ls, 0)
     got = 200 / (((t1 - t0) & 0xFFFFFFFF) / 256)
     assert abs(got / f - 1) < 3e-6, got * 60e6
+
+
+M1553 = dict(out_right=False, set_count=2, lc_out=True, lc_msb=True, lc_poly=1 << 31,
+             lc_diff=True, nco_inc=(1 << 32) // 8)  #8 clocks a half bit
+
+
+@cocotb.test(skip=GL)
+async def m1553_tx_words(dut):
+    from test_programs import m1553_decode
+    ls = await setup(dut)
+    await ls.program(0, prog("m1553_tx"), out_base=TX, set_base=TX, **M1553)
+    await ls.pins(dirs=3 << TX)
+    await ls.push(0, (1 << 16) | 0x0C22)
+    await ls.push(0, 0xBEEF)
+    await ls.run(2 * 8 * 44)
+    assert m1553_decode(ls.chip.trace, TX, TX + 1, 8) == [[(1, 0x0C22), (0, 0xBEEF)]]
+
+
+@cocotb.test(skip=GL)
+async def m1553_loop_back(dut):
+    bus = 10
+    ls = await setup(dut)
+    await ls.program(0, prog("m1553_tx"), out_base=bus, set_base=bus, **M1553)
+    await ls.program(1, prog("m1553_rx"), in_base=bus, in_right=False, lc_in=True, lc_poly=1,
+                     nco_inc=M1553["nco_inc"])
+    await ls.pins(dirs=3 << bus)
+    await ls.push(0, (1 << 16) | 0x0C22)
+    await ls.push(0, 0xBEEF)
+    await ls.run(2 * 8 * 46)
+    assert await rx_all(ls, 1) == [(1 << 16) | 0x0C22, 0xBEEF]
