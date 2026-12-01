@@ -93,5 +93,6 @@ async def random_programs(dut):
         await ls.pins(out=rng.randrange(1 << 18), dirs=rng.randrange(1 << 18),
                       od=rng.randrange(1 << 18))
         await ls.tdc(rng.choice(INPUTS), rng.choice(INPUTS))
+        await ls.xor(rng.randrange(19), rng.randrange(19))
         dut._log.info(f"seed {seed}: engines {ls.used:04b}")
         await ls.run(clocks)

@@ -113,6 +113,7 @@ class Chip:
         self.out = 0
         self.dirs = 0
         self.od = 0
+        self.xor_pins = (0, 0)  #pin 19 is these two xored
         self.irq = 0
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
@@ -169,6 +170,9 @@ class Chip:
         v = (out & pp) | (ext & ~pp)
         od_low = drive & od & ~out
         v &= ~od_low
+        a, b = self.xor_pins
+        v &= ~(1 << isa.XOR)
+        v |= (((v >> a) ^ (v >> b)) & 1) << isa.XOR
         return v & ((1 << isa.PINS) - 1)
 
     def tb24(self):

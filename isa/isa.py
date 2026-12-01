@@ -33,11 +33,12 @@ EDGE_RISE, EDGE_FALL = 1, 2
 STSEL_TDC = 32  #stsel 32 + k picks tdc channel k, below that a pin
 
 ENGINES = 3      #each with a bank of 32 words, two pair up for 64
-PINS = 19        #real pins, the index space is 32
+PINS = 20        #real pins and pin 19, two of them xored; the index space is 32
 STAMP_FRAC = 8   #stamps are 24.8 fixed point clock cycles
 SYNC = 1         #clocks from a pin being sampled to an engine seeing it
 PPS = 18                 #ui[3], also tdc channel 0
-IN_ONLY = (0, 1, 2, 3, PPS)  #ui[7:4] and the pps, never driven
+XOR = 19                 #pin xa xor pin xb, for spacewire data and strobe
+IN_ONLY = (0, 1, 2, 3, PPS, XOR)  #ui[7:4], the pps and the xor, never driven
 OUT_ONLY = range(4, 10)  #uo[7:2], always driven
 BIDIR = range(10, 18)    #uio[7:0], the only pins open drain applies to
 

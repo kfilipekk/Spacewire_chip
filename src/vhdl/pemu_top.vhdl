@@ -1,7 +1,7 @@
 --top level: three engines on shared pins, the host bus and the time unit.
 --
 --pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
---18 the pps on ui[3] (in).
+--18 the pps on ui[3] (in), 19 two pins xored, for spacewire's data and strobe.
 --ui[2:0] and uo[0] are the host's spi, ui[3] the pps, uo[1] is high while
 --any engine has something in its rx fifo.
 --
@@ -11,6 +11,7 @@
 --  0x8020-0x802f time unit, see tdc.vhdl
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
+--  0x8017 pin 19 is pin 4:0 xor pin 12:8
 --  0x8100 + 0x20 * e, engine e:
 --    +0 ctrl: 0 enable, 1 restart, 13:8 start pc (reads 15:10 pc)
 --    +1 in_base 4:0, out_base 9:5, out_count 15:10
@@ -59,6 +60,7 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal pair_v        : std_logic_vector(ENGINES - 1 downto 0);
 
     signal pin_out, pin_dir, pin_od : u32;
+    signal xa, xb        : unsigned(4 downto 0);
     signal pad, s1, s2, s3 : u32;
     signal rst_q         : std_logic_vector(1 downto 0);
     signal rst           : std_logic;
@@ -150,6 +152,7 @@ begin
         p(9 downto 4)   := pin_out(9 downto 4);
         p(17 downto 10) := unsigned(uio_in);
         p(18)           := ui_in(3);
+        p(19)           := p(to_integer(xa)) xor p(to_integer(xb));
         pad <= p;
     end process;
 
@@ -259,6 +262,8 @@ begin
     begin
         if rst = '0' then
             scratch <= (others => '0');
+            xa      <= (others => '0');
+            xb      <= (others => '0');
             t_rd    <= '0';
             pin_out <= (others => '0');
             pin_dir <= (others => '0');
@@ -293,6 +298,9 @@ begin
                     when 16#8014# => pin_od(15 downto 0) <= w;
                     when 16#8015# => pin_od(17 downto 16) <= w(1 downto 0);
                     when 16#8016# => enable <= wdat(ENGINES - 1 downto 0);
+                    when 16#8017# =>
+                        xa <= w(4 downto 0);
+                        xb <= w(12 downto 8);
                     when others => null;
                 end case;
                 e := eng_of(addr);
@@ -325,6 +333,7 @@ begin
                     when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
                     when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
                     when 16#8016# => reg_dat <= std_logic_vector(resize(unsigned(enable), 16));
+                    when 16#8017# => reg_dat <= "000" & std_logic_vector(xb) & "000" & std_logic_vector(xa);
                     when others => null;
                 end case;
                 e := eng_of(addr);
