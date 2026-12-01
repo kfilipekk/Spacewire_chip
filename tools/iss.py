@@ -231,22 +231,23 @@ class Chip:
 
     def _tdc(self):
         #the delay lines as the sims run them: an edge at whole picoseconds,
-        #each tap TAP_PS on. an edge shows once it is past the first tap, its
-        #code is the taps it got through by the sample, and the stamp comes
-        #out TDC_LAT clocks later
+        #each tap TAP_PS on. an edge shows once it is through the first tap,
+        #its code is the taps it got through by the sample, and the stamp
+        #comes out TDC_LAT clocks later. a tap that changes on the clock edge
+        #itself counts as through, which is the order icarus takes
         n = self.n
         now_ps = n * PERIOD_PS
         recip = min(2047, (1 << 16) // self.cal)
         for k, pin in enumerate(self.tdc_pin):
-            #edges with int(t * PERIOD_PS) + TAP_PS < now_ps
+            #edges with int(t * PERIOD_PS) + TAP_PS <= now_ps
             lst = self.wave.tr.get(pin, [])
-            i = bisect.bisect_left(lst, ((now_ps - TAP_PS) / PERIOD_PS, -1))
+            i = bisect.bisect_left(lst, ((now_ps - TAP_PS + 1) / PERIOD_PS, -1))
             lvl = lst[i - 1][1] if i else (self.wave.init >> pin) & 1
             was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
             if was is None or was == lvl:
                 continue
             edge_ps = int(lst[i - 1][0] * PERIOD_PS)
-            code = min((now_ps - edge_ps - 1) // TAP_PS, self.cal + 2)
+            code = min((now_ps - edge_ps) // TAP_PS, self.cal + 2)
             p = code * recip
             frac = 255 if p >> 16 else p >> 8
             val = ((((n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32

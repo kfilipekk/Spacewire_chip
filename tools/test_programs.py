@@ -609,3 +609,79 @@ def test_usb_ls_loop_back():
     assert got[-1] == 0xFFFFFFFF
     assert [g >> 24 for g in got[:-1]] == [0x80, 0xC3] + report + [crc & 0xFF, crc >> 8], \
         [hex(g >> 24) for g in got]
+
+
+def tone(pin, freq, t0, t1, phase=0.37):
+    #a square wave of freq cycles a clock from t0 to t1
+    w = Waveform()
+    n = 0
+    while True:
+        t = t0 + (n + phase) / freq
+        if t > t1:
+            break
+        w.edge(pin, t, 1)
+        w.edge(pin, t + 0.5 / freq, 0)
+        n += 1
+    return w
+
+
+def count_freq(freq, cycles, pin=0):
+    chip = Chip(tone(pin, freq, 10, 10 + (cycles + 30) / freq))
+    chip.tdc_pin[1] = pin
+    chip.cal = 92
+    load(chip, 0, "freq_count", in_base=pin)
+    chip.push_tx(0, cycles - 1)
+    got = []
+    for _ in range(int((cycles + 20) / freq) + 40):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v)
+    t0, t1 = got[:2]
+    return cycles / (((t1 - t0) & 0xFFFFFFFF) / 256)
+
+
+def test_reciprocal_counter_to_a_tap_over_the_gate():
+    #a 1 mhz tone at 60 mhz is 1/60 of a clock a cycle. 1000 cycles take
+    #60000 clocks, so a tap of error is 180 ps in 1 ms, 0.18 ppm
+    for f_hz in (1_000_000, 1_000_037.5, 999_123.0):
+        f = f_hz / 60e6
+        got = count_freq(f, 1000)
+        assert abs(got / f - 1) < 0.5e-6, (f_hz, got * 60e6)
+
+
+def leo_doppler(t, carrier=145.825e6, alt=420e3, max_el=60.0):
+    #a circular orbit passing a ground station, the pass centred on t = 0:
+    #doppler from the range rate. alt in m, max elevation in degrees
+    import math
+    re_, mu, c = 6371e3, 3.986e14, 299792458.0
+    rs = re_ + alt
+    w = math.sqrt(mu / rs ** 3)
+    #cross track angle that gives max_el at closest approach
+    el = math.radians(max_el)
+    lam = math.acos(re_ * math.cos(el) / rs) - el  #earth central angle
+    def pos(tt):
+        a = w * tt
+        return (rs * math.sin(a), rs * math.cos(a) * math.sin(lam), rs * math.cos(a) * math.cos(lam))
+    g = (0.0, 0.0, re_)
+    def rng(tt):
+        p = pos(tt)
+        return math.dist(p, g)
+    h = 1e-3
+    rate = (rng(t + h) - rng(t - h)) / (2 * h)
+    return -carrier * rate / c
+
+
+def test_doppler_pass_from_a_1_mhz_if():
+    #a pass sampled every minute, a 1000 cycle gate each on the 1 mhz if.
+    #the chip's frequencies against the true doppler, then the time of
+    #closest approach from where it crosses zero
+    clock, f_if = 60e6, 1e6
+    times = [-300 + 60 * k for k in range(11)]
+    truth = [leo_doppler(t) for t in times]
+    meas = [count_freq((f_if + d) / clock, 1000) * clock - f_if for d in truth]
+    assert max(abs(m - d) for m, d in zip(meas, truth)) < 1.0, list(zip(meas, truth))
+    assert truth[0] > 2500 and truth[-1] < -2500   #the s curve, about 3 khz each way
+    k = next(i for i in range(len(meas) - 1) if meas[i] > 0 >= meas[i + 1])
+    tca = times[k] + 60 * meas[k] / (meas[k] - meas[k + 1])
+    assert abs(tca) < 2.0, tca

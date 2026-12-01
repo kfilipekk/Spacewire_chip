@@ -263,7 +263,7 @@ stop:
     jmp stop
 """
     w = Waveform()
-    w.edge(18, 30.57, 1)  #not a whole number of taps before a clock, that races
+    w.edge(18, 30.57, 1)
     w.edge(18, 50.12, 0)
     ls = await setup(dut, w)
     await ls.tdc_cal(92)
@@ -329,3 +329,18 @@ async def usb_ls_loop_back(dut):
     await ls.run(bit * 30)
     got = await rx_all(ls, 2)
     assert [g >> 24 for g in got] == [0x80, 0xD2], [hex(g) for g in got]
+
+
+@cocotb.test(skip=GL)
+async def reciprocal_counter(dut):
+    from test_programs import tone
+    f = (1e6 + 3168.0) / 60e6   #a doppler shifted 1 mhz if
+    ls = await setup(dut, tone(0, f, 10, 10 + 230 / f))
+    await ls.tdc(0, 0)
+    await ls.tdc_cal(92)
+    await ls.program(0, prog("freq_count"), in_base=0)
+    await ls.push(0, 200 - 1)
+    await ls.run(int(215 / f))
+    t0, t1 = await rx_all(ls, 0)
+    got = 200 / (((t1 - t0) & 0xFFFFFFFF) / 256)
+    assert abs(got / f - 1) < 3e-6, got * 60e6

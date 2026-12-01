@@ -1,6 +1,5 @@
 #random programs, configurations and input waveforms, rtl against the
-#model every clock. any word is a legal instruction, the only thing kept
-#out is a tdc stamp source, which the rtl does not have yet
+#model every clock. any word is a legal instruction, tdc channels included
 
 import os
 import random
@@ -17,11 +16,7 @@ INPUTS = list(range(0, 4)) + list(range(10, 18))
 
 
 def random_word(rng):
-    w = rng.randrange(1 << 16)
-    op, arg = w >> 13, w & 0x1FF
-    if op == 6 and (arg >> 6) == 5:
-        w &= ~0x20       #set stsel: pins only, no tdc channel
-    return w
+    return rng.randrange(1 << 16)
 
 
 def random_cfg(rng):
@@ -97,5 +92,6 @@ async def random_programs(dut):
                 await ls.push(e, rng.randrange(1 << 32))
         await ls.pins(out=rng.randrange(1 << 18), dirs=rng.randrange(1 << 18),
                       od=rng.randrange(1 << 18))
+        await ls.tdc(rng.choice(INPUTS), rng.choice(INPUTS))
         dut._log.info(f"seed {seed}: engines {ls.used:04b}")
         await ls.run(clocks)

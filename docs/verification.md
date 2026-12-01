@@ -41,9 +41,9 @@ that drives both.
 The time unit is modelled down to the picosecond: the model knows the
 simulated delay line has 180 ps taps, works out how many taps an edge got
 through before each clock, and applies the same calibration arithmetic, so
-TDC stamps are compared exactly too. The one thing it cannot predict is an
-edge a whole number of taps before a clock, where the simulator's event
-order decides, and the tests keep away from those.
+TDC stamps are compared exactly too, down to an edge a whole number of taps
+before a clock, where the model takes the tap as passed, as the simulator
+does.
 
 ## Random programs
 
