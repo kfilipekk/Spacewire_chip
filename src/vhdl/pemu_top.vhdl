@@ -171,7 +171,7 @@ begin
                 tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
                 rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
                 tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
-                pc_dbg => pc_dbg(e), f_dbg => f_dbg(e)
+                pc_dbg => pc_dbg(e), f_dbg => f_dbg(e), st_dbg => open, ir_dbg => open
             );
     end generate;
 

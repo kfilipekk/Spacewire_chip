@@ -35,7 +35,11 @@ entity engine is
         tdc_hit, tdc_rise : in std_logic_vector(NCH - 1 downto 0);
         tdc_stamp : in u32_arr(0 to NCH - 1);
         pc_dbg   : out unsigned(5 downto 0);
-        f_dbg    : out std_logic
+        f_dbg    : out std_logic;
+        --the state and the instruction in flight for formal/engine_eq, left
+        --open in the chip
+        st_dbg   : out std_logic_vector(ST_DBG_BITS - 1 downto 0);
+        ir_dbg   : out word_t
     );
 end entity;
 
@@ -111,6 +115,12 @@ begin
     pc_out <= rin.pc;
     pc_dbg <= r.pc;
     f_dbg  <= r.f;
+    ir_dbg <= ir;
+    st_dbg <= std_logic_vector(unsigned'(r.pc & r.x & r.y & r.isr & r.osr & r.isr_cnt &
+              r.osr_cnt & r.t & r.to_r & r.to_cnt & r.f & r.delay & r.irq_wait &
+              r.nco & r.stsel & unsigned(r.edge) & r.st_val & r.st_ready & r.adj &
+              r.crc & r.run & r.last & r.line & r.tx(0) & r.tx(1) & r.rx(0) &
+              r.rx(1) & r.tx_n & r.rx_n));
     tx_level <= r.tx_n;
     rx_level <= r.rx_n;
     rx_data  <= r.rx(0);
@@ -652,6 +662,7 @@ begin
     --psl reset_first : assume rst_n = '0';
     --psl fifo_levels : assert always r.tx_n <= FIFO_N and r.rx_n <= FIFO_N;
     --psl shift_counts : assert always r.isr_cnt <= 32 and r.osr_cnt <= 32;
+    --psl timeout_count : assert always r.to_cnt = 0 or r.to_cnt < r.to_r;
     --psl quiet_when_off : assert always enable = '0' -> (out_mask = 0 and dir_mask = 0 and irq_set = x"00" and irq_clr = x"00");
     --psl held_when_off : assert always (enable = '0' and restart = '0') -> next (rst_n = '0' or r.pc = prev(r.pc));
     --psl delay_counts_down : assert always (enable = '1' and restart = '0' and r.delay /= 0) -> next (rst_n = '0' or (r.pc = prev(r.pc) and r.delay = prev(r.delay) - 1));

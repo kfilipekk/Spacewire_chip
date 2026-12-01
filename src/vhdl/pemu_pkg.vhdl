@@ -64,6 +64,7 @@ package pemu_pkg is
     --levels of carry instead of a 32 stage ripple
     function ks_add(a, b : u32; cin : std_logic) return unsigned;
     constant SYNC       : natural := 1;
+    constant ST_DBG_BITS : natural := 500;  --an engine's state flattened
 end package;
 
 package body pemu_pkg is
