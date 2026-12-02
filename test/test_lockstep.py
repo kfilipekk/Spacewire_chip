@@ -374,3 +374,47 @@ async def m1553_loop_back(dut):
     await ls.push(0, 0xBEEF)
     await ls.run(2 * 8 * 46)
     assert await rx_all(ls, 1) == [(1 << 16) | 0x0C22, 0xBEEF]
+
+
+@cocotb.test(skip=GL)
+async def spw_rx_characters(dut):
+    from test_programs import spw_bits, spw_rx_word, spw_wave
+    msg = [0xA5, ("bad", "eop"), "null", 0x3C]
+    w, end = spw_wave(msg)
+    ls = await setup(dut, w)
+    await ls.xor(0, 1)
+    await ls.program(0, prog("spw_rx"), in_base=0, jmp_pin=0, lc_in=True, lc_poly=1)
+    await ls.run(int(end) + 10)
+    want = [spw_rx_word(*f) for f in spw_bits(msg)[1]]
+    assert await rx_all(ls, 0) == want[:2]  #the fifo holds two
+
+
+@cocotb.test(skip=GL)
+async def ds_skew_by_tdc(dut):
+    from test_programs import spw_wave
+    w, end = spw_wave(["null", 0x5A], skew=1300 / T_PS)  #strobe 1.3 ns late
+    ls = await setup(dut, w)
+    await ls.tdc(0, 1)
+    await ls.tdc_cal(92)
+    await ls.program(0, prog("ds_skew"))
+    await ls.run(int(end))
+    got = [g / 256 for g in await rx_all(ls, 0)]
+    assert len(got) == 2
+    for g in got:
+        assert abs((g - round(g / 6) * 6) * T_PS - 1300) < 2 * 180, g
+
+
+@cocotb.test(skip=GL)
+async def spw_tx_to_rx(dut):
+    from test_programs import spw_from_words, spw_tx_word
+    bit, base = 12, 10
+    ls = await setup(dut)
+    await ls.xor(base, base + 1)
+    await ls.program(0, prog("spw_tx"), set_base=base, set_count=2, pair=True,
+                     nco_inc=(1 << 32) // bit)
+    await ls.program(2, prog("spw_rx"), in_base=base, jmp_pin=base, lc_in=True, lc_poly=1)
+    await ls.pins(dirs=3 << base)
+    for c in (0xC3, "eop"):
+        await ls.push(0, spw_tx_word(c))
+    await ls.run(bit * 26)
+    assert spw_from_words(await rx_all(ls, 2)) == [0xC3, "eop"]

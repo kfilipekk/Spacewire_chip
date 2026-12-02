@@ -21,8 +21,9 @@ measurement grade:
 - deadlines on a 48 bit timebase, so a frame can start on an exact clock
 
 Programs in `programs/`: UART, SPI controller and target, I2C, CAN transmit and
-receive, MIL-STD-1553B transmit and receive, 1-Wire, WS2812, NEC IR, and an
-I2C setup time meter. The ISA is in `docs/isa.md`, how it is checked in
+receive, MIL-STD-1553B transmit and receive, SpaceWire transmit and receive,
+1-Wire, WS2812, NEC IR, an I2C setup time meter and a SpaceWire data to
+strobe skew meter. The ISA is in `docs/isa.md`, how it is checked in
 `docs/verification.md`, and a satellite pass measured without an ADC in
 `docs/space.md`.
 

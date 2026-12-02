@@ -27,3 +27,26 @@ clock against GPS, and the host scales the readings by it.
 ```sh
 . scripts/env.sh && python3 tools/plot_doppler.py
 ```
+
+## SpaceWire
+
+SpaceWire (ECSS-E-ST-50-12C) is the data-strobe link on most ESA and NASA
+spacecraft. Data carries the bits and strobe changes whenever data does
+not, so data xor strobe changes once a bit. The chip makes that xor as
+pin 19, and `programs/spw_rx.pasm` takes a bit on each change of it, with
+no NCO: it frames characters, checks the odd parity that runs across them
+and pushes one word a character, at any rate down to 4 clocks a bit, 15
+Mbit/s at 60 MHz, past the 10 Mbit/s a link starts at. NULLs arrive as ESC
+then FCT, so on an idle link at 10 Mbit/s the host has to take two words
+every 0.8 us or lose them. `programs/spw_tx.pasm` sends the host's characters
+and time codes, and NULLs while it has none, with the parity worked out in
+the program, one NCO tick a bit. Each bit's levels take a branch, so it
+needs 11 clocks a bit: 5 Mbit/s at 12, which any SpaceWire receiver
+takes, but half the 10 Mbit/s the standard has a link start at.
+
+What a flight harness is checked for is skew between data and strobe,
+which eats into the bit the receiver has to tell them apart. `programs/ds_skew.pasm`
+puts the two lines on TDC channels 1 and 2 and times each data edge to the
+strobe edge after it. Each is a whole number of bits plus the skew, so a
+straight line through a run gives both the bit period and the skew, and
+the model finds a strobe 1.3 ns late to within a tap, 180 ps.

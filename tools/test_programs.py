@@ -844,3 +844,267 @@ def test_m1553_tx_to_rx_between_engines():
                 if v is not None:
                     got.append(v)
         assert got == m1553_want(msgs), (half, [hex(g) for g in got])
+
+
+SPW_CODE = {"fct": (0, 0), "eop": (0, 1), "eep": (1, 0), "esc": (1, 1)}  #bits as sent
+SPW_NAME = {v: k for k, v in SPW_CODE.items()}
+
+
+def spw_chars(chars):
+    #a null is esc then fct, a time code esc then the time as data
+    out = []
+    for c in chars:
+        if c == "null":
+            out += ["esc", "fct"]
+        elif isinstance(c, tuple) and c[0] == "time":
+            out += ["esc", c[1]]
+        else:
+            out.append(c)
+    return out
+
+
+def spw_join(chars):
+    #the other way, an esc and what follows it
+    out = []
+    for c in chars:
+        if out and out[-1] == "esc" and c == "fct":
+            out[-1] = "null"
+        elif out and out[-1] == "esc" and isinstance(c, int):
+            out[-1] = ("time", c)
+        else:
+            out.append(c)
+    return out
+
+
+def spw_bits(chars):
+    #bits on the wire, and each character as (parity, flag, body, bad). data
+    #is an int sent lsb first, a control code a name. the parity bit makes
+    #the last character's body and this one's parity and flag odd, the link
+    #starting with no body. ("bad", c) sends c with it flipped
+    bits, frames, prev = [], [], []
+    for c in spw_chars(chars):
+        bad = int(isinstance(c, tuple))
+        c = c[1] if bad else c
+        f = int(isinstance(c, str))
+        body = list(SPW_CODE[c]) if f else [(c >> i) & 1 for i in range(8)]
+        p = (1 + sum(prev) + f + bad) % 2
+        frames.append((p, f, body, bad))
+        bits += [p, f] + body
+        prev = body
+    return bits, frames
+
+
+def spw_wave(chars, d=0, s=1, bit=6.0, t=20.37, skew=0.0):
+    #data and strobe from reset, both low: data is the bit, strobe changes
+    #when data does not, skew clocks late
+    w = Waveform()
+    dl = sl = 0
+    for b in spw_bits(chars)[0]:
+        if b != dl:
+            w.edge(d, t, b)
+            dl = b
+        else:
+            sl ^= 1
+            w.edge(s, t + skew, sl)
+        t += bit
+    return w, t
+
+
+def spw_decode(trace, d, s):
+    #a receiver of its own on a pin trace: a bit on each change of data xor
+    #strobe, characters framed from the first, the parity checked. gives the
+    #characters, ("bad", c) for a parity error, and the clocks between bits
+    bits, when, prev = [], [], 0
+    for n, v in enumerate(trace):
+        dv, sv = (v >> d) & 1, (v >> s) & 1
+        if dv ^ sv != prev:
+            bits.append(dv)
+            when.append(n)
+            prev ^= 1
+    chars, k, last = [], 0, []
+    while k + 2 <= len(bits):
+        p, f = bits[k], bits[k + 1]
+        body = bits[k + 2:k + (4 if f else 10)]
+        if len(body) < (2 if f else 8):
+            break
+        c = SPW_NAME[tuple(body)] if f else sum(b << i for i, b in enumerate(body))
+        chars.append(c if (sum(last) + p + f) % 2 else ("bad", c))
+        last = body
+        k += 2 + len(body)
+    return spw_join(chars), [b - a for a, b in zip(when, when[1:])]
+
+
+def spw_rx_word(p, f, body, bad):
+    return p | (f << 1) | (bad << 2) | sum(b << (3 + i) for i, b in enumerate(body))
+
+
+def spw_from_words(words):
+    #the host's side of spw_rx
+    chars = []
+    for w in words:
+        if (w >> 1) & 1:
+            c = SPW_NAME[((w >> 3) & 1, (w >> 4) & 1)]
+        else:
+            c = (w >> 3) & 0xFF
+        chars.append(("bad", c) if (w >> 2) & 1 else c)
+    return spw_join(chars)
+
+
+def spw_tx_word(c):
+    if isinstance(c, int):
+        return c << 1
+    if isinstance(c, tuple):
+        return 0xF | (c[1] << 5)  #esc, another character, the time
+    c0, c1 = SPW_CODE[c]
+    return 1 | (c0 << 1) | (c1 << 2)
+
+
+def spw_rx(chip, e, base):
+    chip.xor_pins = (base, base + 1)
+    load(chip, e, "spw_rx", in_base=base, jmp_pin=base, lc_in=True, lc_poly=1)
+
+
+def spw_receive(chars, **kw):
+    w, end = spw_wave(chars, **kw)
+    chip = Chip(w)
+    spw_rx(chip, 0, 0)
+    got = []
+    for _ in range(int(end) + 20):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v)
+    return got
+
+
+SPW_MSG = ["null"] * 3 + [0x00, 0xA5, 0xFF, 0x3C, "eop", 0x81, "eep", ("time", 0x15), "fct", "null"]
+
+
+def test_spw_encoder_against_its_decoder():
+    w, end = spw_wave(SPW_MSG + [("bad", 0x42)])
+    trace = [w.word(n) for n in range(int(end) + 1)]
+    got, gaps = spw_decode(trace, 0, 1)
+    assert got == SPW_MSG + [("bad", 0x42)]
+    assert set(gaps) == {6}
+
+
+def test_spw_rx_nulls_data_eop():
+    #10 mbit/s, 6 clocks a bit, the rate a link starts at
+    got = spw_receive(SPW_MSG)
+    assert got == [spw_rx_word(*f) for f in spw_bits(SPW_MSG)[1]], [hex(g) for g in got]
+    assert spw_from_words(got) == SPW_MSG
+
+
+def test_spw_rx_parity_error():
+    msg = ["null", 0x5A, ("bad", 0x5A), ("bad", "eop"), "null", 0x01]
+    got = spw_receive(msg)
+    assert [(g >> 2) & 1 for g in got] == [0, 0, 0, 1, 1, 0, 0, 0]
+    assert spw_from_words(got) == msg
+
+
+def test_spw_rx_rates_skew_and_jitter():
+    #clocked by data xor strobe, so any rate down to 4 clocks a bit, 15
+    #mbit/s; at 10 mbit/s strobe 2 clocks (33 ns) late, or edges 0.9 clocks
+    #either way
+    import random
+    for bit in (30, 8, 6, 5, 4.7, 4.3, 4):
+        assert spw_from_words(spw_receive(SPW_MSG, bit=bit)) == SPW_MSG, bit
+    assert spw_from_words(spw_receive(SPW_MSG, skew=2.0)) == SPW_MSG
+    rng = random.Random(3)
+    w = Waveform()
+    shaky = spw_wave(SPW_MSG)[0]
+    for pin, lst in shaky.tr.items():
+        for t, lvl in lst:
+            w.edge(pin, t + rng.uniform(-0.9, 0.9), lvl)
+    chip = Chip(w)
+    spw_rx(chip, 0, 0)
+    got = []
+    for _ in range(len(spw_bits(SPW_MSG)[0]) * 6 + 40):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v)
+    assert spw_from_words(got) == SPW_MSG
+
+
+def spw_tx(chip, e, base, bit):
+    load(chip, e, "spw_tx", set_base=base, set_count=2, pair=True, nco_inc=(1 << 32) // bit)
+    chip.dirs |= 3 << base
+
+
+def strip_nulls(chars):
+    #the nulls sent while the fifo was empty, and a last one cut short
+    if chars and chars[-1] == "esc":
+        chars = chars[:-1]
+    return [c for c in chars if c != "null"]
+
+
+def test_spw_tx_characters_and_nulls():
+    #5 mbit/s, 12 clocks a bit. the fastest is 11
+    msg = [0x00, 0xA5, 0xFF, "eop", ("time", 0x00), ("time", 0x3F), "fct", 0x3C, "eep", 0x81]
+    for bit in (12, 11):
+        chip = Chip()
+        spw_tx(chip, 0, 4, bit)
+        feed = [spw_tx_word(c) for c in msg]
+        for _ in range(bit * 160):
+            if feed and chip.push_tx(0, feed[0]):
+                feed.pop(0)
+            chip.step()
+        got, gaps = spw_decode(chip.trace, 4, 5)
+        assert got[:len(msg)] == msg, (bit, got)
+        assert set(got[len(msg):-1]) == {"null"} and got[-1] in ("null", "esc"), got
+        assert set(gaps) == {bit}
+
+
+def test_spw_tx_to_rx_between_engines():
+    bit, base = 12, 10
+    chip = Chip()
+    spw_tx(chip, 0, base, bit)
+    spw_rx(chip, 2, base)
+    msg = [0x12, 0x34, "eop", ("time", 0x2A), 0xFE, "eep"]
+    feed = [spw_tx_word(c) for c in msg]
+    got = []
+    for _ in range(bit * 120):
+        if feed and chip.push_tx(0, feed[0]):
+            feed.pop(0)
+        chip.step()
+        v = chip.pop_rx(2)
+        if v is not None:
+            got.append(v)
+    chars = spw_from_words(got)
+    assert not any(isinstance(c, tuple) and c[0] == "bad" for c in chars)
+    assert strip_nulls(chars) == msg, chars
+
+
+def ds_skew_fit(deltas, bit):
+    #each data to strobe time is n bits plus the skew. n from the nominal
+    #bit, then a least squares line through them gives both
+    n = [round(d / bit) for d in deltas]
+    k = len(n)
+    mn, md = sum(n) / k, sum(deltas) / k
+    period = sum((a - mn) * (b - md) for a, b in zip(n, deltas)) / sum((a - mn) ** 2 for a in n)
+    return period, md - period * mn
+
+
+def test_ds_skew_to_a_tap():
+    #strobe 1.3 ns late on a link 100 ppm off 10 mbit/s
+    clock_ps = 1e6 / 60
+    skew = 1300 / clock_ps
+    bit = 6 * (1 + 100e-6)
+    w, end = spw_wave(SPW_MSG, bit=bit, skew=skew)
+    chip = Chip(w)
+    chip.tdc_pin[1:] = [0, 1]
+    chip.cal = 92
+    load(chip, 0, "ds_skew")
+    got = []
+    for _ in range(int(end)):
+        chip.step()
+        v = chip.pop_rx(0)
+        if v is not None:
+            got.append(v / 256)
+    assert len(got) > 20
+    period, fit = ds_skew_fit(got, 6)
+    assert abs(period - bit) < 1e-3, period
+    assert abs(fit * clock_ps - 1300) < 180, fit * clock_ps
+    for g in got:
+        assert abs((g - round(g / bit) * bit) * clock_ps - 1300) < 2 * 180, g
