@@ -72,14 +72,23 @@ and SymbiYosys proves them with the GHDL plugin by k-induction:
 | engine | a stopped engine drives no pin, direction or IRQ |
 | engine | a stopped engine's PC holds |
 | engine | a delay holds the PC and counts down by exactly one a clock |
+| engine | a timeout count is 0 or below the timeout |
 | host SPI | letting go of CS drops a frame part way, nothing is written after |
 | top | an open drain pin only ever pulls low |
 | top | no pin is driven that the host left as an input |
 
+`formal/engine_eq.sby` checks the engine against a second statement of the
+ISA, `formal/engine_spec.vhdl`, written from the model and not from the RTL.
+The engine starts from any state at all, with any word in flight and any
+inputs, and one clock has to give the state, pins, IRQs and fetch address
+the spec gives. The one assumption is the timeout invariant above. It fails
+on a borrow inverted, a shift one short and a timeout one clock late.
+
 A proof is only trusted once it fails on a deliberate bug: each one was
 broken on purpose and the proof failed: a FIFO filled one past its depth,
 a shift count let past 32, an engine running while stopped, a stopped
-engine's PC creeping on, a delay counting down by two, open drain ignored,
+engine's PC creeping on, a delay counting down by two, a timeout count
+stepping by two, open drain ignored,
 a pin driven without its direction set, and deselect not resetting a
 frame. The
 Makefile also fails any proof whose model ends up with no assertions, since

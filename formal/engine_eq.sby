@@ -1,0 +1,21 @@
+#one engine clock against an independent spec of the isa, from any state.
+#see engine_eq.sv
+[options]
+mode bmc
+depth 2
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+plugin -i ghdl
+ghdl --std=08 pemu_pkg.vhdl engine.vhdl engine_spec.vhdl engine_eq.vhdl -e engine_eq_core
+read_verilog -formal -sv engine_eq.sv
+prep -top engine_eq
+
+[files]
+../src/vhdl/pemu_pkg.vhdl
+../src/vhdl/engine.vhdl
+engine_spec.vhdl
+engine_eq.vhdl
+engine_eq.sv

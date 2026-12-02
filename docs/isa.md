@@ -49,14 +49,14 @@ falling or both.
 | `ISR`, `OSR` | 32 bit shift registers with shift counts, as in PIO |
 | `T` | 32 bit deadline, compared against `TB` |
 | `TO` | 20 bit timeout in clocks (17 ms at 60 MHz), 0 is off. A wait that runs out sets `F` and moves on |
-| `F` | flag, set by timeouts, `MOV` subtract borrows and `SET F` |
+| `F` | flag, set by timeouts, `MOV` subtract borrows, a `PUSH` that finds the RX FIFO full, the line code unit's stuffing count and `SET F` |
 | TX / RX | 2 deep FIFOs to and from the host |
 
 ## Encoding
 
 16 bits: `op[15:13] d[12:9] arg[8:0]`. `d` is side set and delay, split per
 engine by configuration as in PIO. Every instruction takes 1 + delay clocks,
-or one NCO tick each when the engine runs from its NCO, except a wait.
+except a wait. Bit rates come from the NCO through `WAIT TICK`.
 
 | op | name | arg |
 | --- | --- | --- |
