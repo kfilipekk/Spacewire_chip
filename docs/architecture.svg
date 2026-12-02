@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="690" viewBox="0 0 960 690" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#222">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <rect width="960" height="690" fill="#fff"/>
+
+  <!-- host -->
+  <rect x="30" y="16" width="250" height="56" rx="4" fill="#f2f2f2" stroke="#666"/>
+  <text x="155" y="38" text-anchor="middle" font-size="14" font-weight="bold">Host SPI target</text>
+  <text x="155" y="58" text-anchor="middle">ui[0] sck, ui[1] mosi, ui[2] cs_n, uo[0] miso</text>
+  <line x1="155" y1="72" x2="155" y2="100" stroke="#555" stroke-width="3"/>
+  <line x1="15" y1="100" x2="850" y2="100" stroke="#555" stroke-width="3"/>
+  <text x="300" y="90">host bus: 16 bit address, 16 bit words, the address counts up in a frame</text>
+
+  <!-- bus drops -->
+  <g stroke="#444" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <line x1="120" y1="100" x2="120" y2="128"/>
+    <line x1="445" y1="100" x2="445" y2="123"/>
+    <line x1="810" y1="100" x2="810" y2="128"/>
+    <path d="M15,100 V530 H28"/>
+  </g>
+
+  <!-- program memory -->
+  <rect x="30" y="130" width="180" height="210" rx="4" fill="#fdf6e3" stroke="#a08a3c"/>
+  <text x="120" y="152" text-anchor="middle" font-size="14" font-weight="bold">Program memory</text>
+  <text x="120" y="174" text-anchor="middle">reset latches, a clock</text>
+  <text x="120" y="190" text-anchor="middle">gate a word</text>
+  <text x="120" y="212" text-anchor="middle">3 banks x 32 x 16 bit</text>
+  <text x="120" y="234" text-anchor="middle">one read port a bank</text>
+  <text x="120" y="256" text-anchor="middle">pair: pc 32-63 reads</text>
+  <text x="120" y="272" text-anchor="middle">the next bank</text>
+  <text x="120" y="294" text-anchor="middle">host writes bank b</text>
+  <text x="120" y="310" text-anchor="middle">at 64 * b</text>
+
+  <!-- memory to engine -->
+  <g stroke="#444" stroke-width="1.5" fill="none">
+    <line x1="210" y1="240" x2="258" y2="240" marker-end="url(#a)"/>
+    <line x1="260" y1="290" x2="212" y2="290" marker-end="url(#a)"/>
+  </g>
+  <text x="235" y="233" text-anchor="middle" font-size="11">instr</text>
+  <text x="235" y="306" text-anchor="middle" font-size="11">next pc</text>
+
+  <!-- engine registers -->
+  <rect x="260" y="125" width="370" height="42" rx="4" fill="#fdf6e3" stroke="#a08a3c"/>
+  <text x="445" y="142" text-anchor="middle" font-size="13" font-weight="bold">Engine registers</text>
+  <text x="445" y="159" text-anchor="middle">control, 11 configuration words in reset latches, FIFO ports</text>
+  <line x1="445" y1="167" x2="445" y2="183" stroke="#444" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- engines, three deep -->
+  <rect x="272" y="197" width="370" height="260" rx="4" fill="#fff" stroke="#3b6ea5"/>
+  <rect x="266" y="191" width="370" height="260" rx="4" fill="#fff" stroke="#3b6ea5"/>
+  <rect x="260" y="185" width="370" height="260" rx="4" fill="#eef4fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="445" y="205" text-anchor="middle" font-size="14" font-weight="bold">Engine, one of three</text>
+  <text x="642" y="474" text-anchor="end" font-size="11" fill="#555">three engines, shared pins and 8 IRQ flags</text>
+
+  <g fill="#fff" stroke="#7a9cc4">
+    <rect x="275" y="216" width="165" height="44" rx="3"/>
+    <rect x="450" y="216" width="165" height="44" rx="3"/>
+    <rect x="275" y="270" width="165" height="44" rx="3"/>
+    <rect x="450" y="270" width="165" height="44" rx="3"/>
+    <rect x="275" y="324" width="165" height="44" rx="3"/>
+    <rect x="450" y="324" width="165" height="44" rx="3"/>
+    <rect x="275" y="378" width="165" height="44" rx="3"/>
+    <rect x="450" y="378" width="165" height="44" rx="3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="357" y="234" font-weight="bold">Fetch</text>
+    <text x="357" y="251">IR from the next pc</text>
+    <text x="532" y="234" font-weight="bold">Execute in one clock</text>
+    <text x="532" y="251">1 + delay clocks each</text>
+    <text x="357" y="288" font-weight="bold">X Y ISR OSR T TO F</text>
+    <text x="357" y="305">32 bit, Kogge-Stone adds</text>
+    <text x="532" y="288" font-weight="bold">Side set and delay</text>
+    <text x="532" y="305">share the 4 bit d field</text>
+    <text x="357" y="342" font-weight="bold">NCO</text>
+    <text x="357" y="359">phase and rate loop</text>
+    <text x="532" y="342" font-weight="bold">Line code unit</text>
+    <text x="532" y="359">CRC, NRZI, stuffing, diff</text>
+    <text x="357" y="396" font-weight="bold">Stamp unit</text>
+    <text x="357" y="413">a pin or a TDC, 24.8</text>
+    <text x="532" y="396" font-weight="bold">TX and RX FIFOs</text>
+    <text x="532" y="413">2 deep, 32 bit</text>
+  </g>
+
+  <!-- pins -->
+  <rect x="680" y="130" width="260" height="84" rx="4" fill="#eef7ee" stroke="#4a8a4a"/>
+  <text x="810" y="150" text-anchor="middle" font-size="14" font-weight="bold">Pin merge</text>
+  <text x="810" y="168" text-anchor="middle">engine 0, 1, 2 in order, highest wins,</text>
+  <text x="810" y="184" text-anchor="middle">then the host's write</text>
+  <text x="810" y="200" text-anchor="middle">out, direction, open drain registers</text>
+  <line x1="630" y1="205" x2="678" y2="205" stroke="#444" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="654" y="198" text-anchor="middle" font-size="11">pins</text>
+
+  <rect x="680" y="240" width="260" height="128" rx="4" fill="#eef7ee" stroke="#4a8a4a"/>
+  <text x="810" y="260" text-anchor="middle" font-size="14" font-weight="bold">Pads</text>
+  <g>
+    <text x="694" y="282">uo[7:2]</text><text x="760" y="282">pins 4-9, out</text>
+    <text x="694" y="300">uio[7:0]</text><text x="760" y="300">pins 10-17, open drain or not</text>
+    <text x="694" y="318">ui[7:4]</text><text x="760" y="318">pins 0-3, in</text>
+    <text x="694" y="336">ui[3]</text><text x="760" y="336">pin 18, PPS</text>
+    <text x="694" y="354">uo[1]</text><text x="760" y="354">irq, an RX FIFO has data</text>
+  </g>
+  <line x1="810" y1="214" x2="810" y2="238" stroke="#444" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <rect x="680" y="394" width="260" height="66" rx="4" fill="#eef7ee" stroke="#4a8a4a"/>
+  <text x="810" y="414" text-anchor="middle" font-size="14" font-weight="bold">Input synchroniser</text>
+  <text x="810" y="432" text-anchor="middle">two flops, and one more for edges</text>
+  <text x="810" y="449" text-anchor="middle">pin 19 is pin a xor pin b</text>
+  <line x1="810" y1="368" x2="810" y2="392" stroke="#444" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="680" y1="427" x2="644" y2="427" stroke="#444" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="662" y="420" text-anchor="middle" font-size="11">pins</text>
+
+  <!-- raw pins to the tdc, and stamps up to the engines -->
+  <g stroke="#444" stroke-width="1.5" fill="none">
+    <path d="M940,320 H952 V490 H565 V538" marker-end="url(#a)"/>
+    <path d="M330,540 V424" marker-end="url(#a)"/>
+    <path d="M120,540 V490 H330"/>
+  </g>
+  <text x="760" y="484" font-size="11">pins as they are, unsynchronised</text>
+  <text x="128" y="484" font-size="11">TB</text>
+  <text x="338" y="484" font-size="11">stamps</text>
+
+  <!-- time unit -->
+  <rect x="30" y="505" width="910" height="172" rx="4" fill="#f4f0fa" stroke="#7a5ea8"/>
+  <text x="45" y="524" font-size="14" font-weight="bold">Timebase and time unit</text>
+
+  <g fill="#fff" stroke="#9c86c4">
+    <rect x="45" y="540" width="150" height="122" rx="3"/>
+    <rect x="215" y="540" width="230" height="56" rx="3"/>
+    <rect x="465" y="540" width="200" height="56" rx="3"/>
+    <rect x="685" y="540" width="240" height="122" rx="3"/>
+    <rect x="215" y="610" width="230" height="52" rx="3"/>
+    <rect x="465" y="610" width="200" height="52" rx="3"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="120" y="560" font-weight="bold">Timebase</text>
+    <text x="120" y="580">TB, 48 bit clock count</text>
+    <text x="120" y="600">stamps in 24.8 clocks</text>
+    <text x="120" y="620">one unit is 65 ps</text>
+    <text x="120" y="636">at 60 MHz</text>
+
+    <text x="330" y="557" font-weight="bold">3 channels, 4 clocks</text>
+    <text x="330" y="573">majority, mask, one hot end</text>
+    <text x="330" y="588">of the run, code x 2^16 / cal</text>
+
+    <text x="565" y="557" font-weight="bold">3 delay lines</text>
+    <text x="565" y="573">192 taps, 2 buf_1 a tap</text>
+    <text x="565" y="588">ch0 PPS, ch1 and ch2 any pin</text>
+
+    <text x="330" y="627" font-weight="bold">Calibration</text>
+    <text x="330" y="643">longest ring code in 16384</text>
+    <text x="330" y="657">clocks, a divider for 2^16 / cal</text>
+
+    <text x="565" y="628" font-weight="bold">Ring oscillator</text>
+    <text x="565" y="644">31 stages, divided by 32,</text>
+    <text x="565" y="658">pin 31 on ch1</text>
+
+    <text x="805" y="560" font-weight="bold">Host registers, 0x8020</text>
+    <text x="805" y="580">stamp, code, hit count</text>
+    <text x="805" y="596">for each channel</text>
+    <text x="805" y="616">ch1 and ch2 pin picks</text>
+    <text x="805" y="636">taps a clock, writable</text>
+    <text x="805" y="652">per tap tables on the host</text>
+  </g>
+  <g stroke="#444" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <line x1="465" y1="568" x2="447" y2="568"/>
+    <line x1="565" y1="610" x2="565" y2="598"/>
+    <line x1="300" y1="596" x2="300" y2="608"/>
+    <line x1="360" y1="610" x2="360" y2="598"/>
+  </g>
+</svg>

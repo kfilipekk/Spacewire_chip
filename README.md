@@ -26,6 +26,7 @@ receive, MIL-STD-1553B transmit and receive, SpaceWire transmit and receive,
 strobe skew meter. The ISA is in `docs/isa.md`, how it is checked in
 `docs/verification.md`, and a satellite pass measured without an ADC in
 `docs/space.md`.
+How the chip is built, with a block diagram, is in `docs/architecture.md`.
 
 ## The brief
 

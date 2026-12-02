@@ -1,0 +1,250 @@
+# Architecture
+
+The chip is three small processors, called engines, that run serial
+protocols as programs, a time unit that stamps pin edges to a fraction of a
+clock, and an SPI port through which a host loads the programs and moves
+data. No protocol is built in. UART, SPI, I2C, CAN, low speed USB,
+MIL-STD-1553B and SpaceWire are all programs in `programs/`, and a new
+protocol is a new program. It is written in VHDL-2008 for IHP sg13cmos5l,
+8x4 Tiny Tapeout tiles, at 60 MHz.
+
+![block diagram](architecture.svg)
+
+The host bus runs along the top. The engines write pins through a merge on
+the right and read them through a synchroniser. The time unit sees the pins
+before the synchroniser and hands stamps up to the engines.
+
+## The engine
+
+An engine is a line for line copy of the cycle exact model `tools/iss.py`:
+one process works out the whole next state and one registers it. The
+instruction set is in `docs/isa.md`.
+
+**Fetch and execute.** The engine reads program memory at the next PC, the
+one it has just worked out, into a flop (`ir`). So when a clock starts the
+instruction is already in a flop, and the execute path starts there and not
+at the latches and their read muxes. Decode, shifts, the adder, the PC and
+the pin writes all happen in that one clock. A jump costs nothing extra.
+
+**Determinism.** Every instruction takes 1 + delay clocks. Only a wait, a
+blocking push or pull, or an IRQ wait holds the PC, and `TO` can bound it.
+The host starts engines on one clock (0x8016), and an engine's NCO and
+stamp unit run only while it is enabled. So a run is the same, clock for
+clock, every time, which lets `test/lockstep.py` check every clock.
+
+| Part | What it holds |
+| --- | --- |
+| `X`, `Y` | 32 bit scratch, counters and measurements |
+| `ISR`, `OSR` | 32 bit shift registers with counts and push and pull thresholds |
+| `T` | a deadline, compared against the timebase |
+| `TO` | a 20 bit timeout, up to 17 ms at 60 MHz |
+| `F` | one flag: timeouts, borrows, a full RX FIFO, stuffing, `SET F` |
+| TX, RX | FIFOs to and from the host, 2 deep, 32 bit |
+
+**Adders.** `MOV` add and subtract, the NCO and the deadline compare use a
+32 bit Kogge-Stone adder (`ks_add` in `pemu_pkg.vhdl`), five levels of carry
+instead of a 32 stage ripple. A subtract's borrow sets `F`.
+
+**Side set.** The 4 bit `d` field is split per engine between side set (up
+to 3 pins, optionally enabled) and delay, as on the RP2040's PIO.
+
+**Pins and IRQs.** An instruction writes pins or directions at most once. It
+sends a mask and a value to the top, which merges the engines in order, so
+engine 2 wins a pin over 1 and 0, and then applies the host's own write.
+Eight IRQ flags are shared by all three engines.
+
+**Pairing.** With `pair` set, an engine runs PC 32 to 63 from the next
+engine's bank, which has one read port, so the lender stays stopped. CAN
+receive, USB transmit and SpaceWire transmit run paired.
+
+**NCO and loop.** Each engine has a 32 bit phase accumulator. A carry out
+is a tick, and `WAIT TICK` paces bits. With the loop on, every edge the
+stamp unit picks on its pin is compared with half way between ticks. The
+error, shifted down by P, comes off the phase, and with I set, shifted down
+by I, off the rate. P = 2 and I = 8 lock to a sender 3% off at 20 clocks a
+bit, so a long frame needs no start bits to resync on.
+
+**Line code unit.** It sits in the shift path and acts on `OUT PINS, 1` and
+`IN PINS, 1` when the host turns it on for that direction. It keeps a CRC of
+any width up to 32, MSB or LSB first, with the polynomial set by the host.
+It can put NRZI between the data and the wire, and drive a differential pair
+(a pin and the next one, inverted). It counts equal bits, or ones, and sets
+`F` when a stuff bit is due, which the program answers with `STUFF`.
+
+**Stamp unit.** `SET STSEL` picks pin 0 to 31, stamped to the whole clock,
+or TDC channel 0, 1 or 2 as 32, 33 and 34. `SET EDGE` picks rising, falling
+or both. The first matching edge is held until the program reads it, and
+`WAIT` can wait for it. A stamp is 24.8 fixed point clocks, so one unit is
+65 ps at 60 MHz.
+
+## The time unit
+
+The timebase `TB` is a 48 bit count of clocks. Stamps use its low 24 bits
+and 8 bits of fraction, and wrap after 0.28 s.
+
+| Channel | Input |
+| --- | --- |
+| 0 | pin 18, the PPS input on ui[3] |
+| 1 | any pin the host picks at 0x802d, or pin 31, the ring oscillator |
+| 2 | any pin the host picks at 0x802d |
+
+**Delay line.** Each channel has a 192 tap delay line (`src/tdc_line.v`)
+sampled into 192 flops every clock. A tap is two `buf_1` cells, about
+180 ps at the typical corner. One buffer is under 90 ps lightly loaded, and
+192 of those fall short of a clock at the fast corner, so an edge could run
+off the end. The cells carry `keep`, the resizer is told not to touch them,
+and the SDC makes them a false path, so the cells simulated are the cells
+placed.
+
+**From taps to a stamp, in four clocks** (`tdc_chan` in `src/vhdl/tdc.vhdl`):
+
+| Clock | Step |
+| --- | --- |
+| 1 | an edge is tap 0 changing. Taps at the new level are marked, taps past a clock's worth masked off, and a majority of each tap and its neighbours irons out single bubbles. The end of the run is found one hot, and each bit of the count is an OR of the ends that have it, a shallower tree than the binary search it replaced |
+| 2 | a register, to keep the latency where the model has it |
+| 3 | the count times 2^16 / cal, in 1/256 of a clock, saturating at 255 |
+| 4 | stamp = TB - 3 clocks - fraction, with a hit strobe to the engines and to a hit counter |
+
+**Calibration.** The ring oscillator (`src/ring.v`) is a NAND and 30
+inverters with a 5 stage ripple divider, free running against the clock and
+on only while channel 1 picks pin 31. Its edges land anywhere in a clock,
+so the longest count it makes over a window of 16384 clocks is the number of
+taps in a clock, `cal`. A restoring divider, one quotient bit a clock, keeps
+2^16 / cal for the scaling. Until the host runs the ring, `cal` is 92, the
+typical corner. The host can also write it.
+
+**Per tap calibration.** Taps are uneven. `host/tdc_cal.py` collects ring
+codes, which fall in each code as often as its tap is wide, and builds a
+table of each code's time, one for rising and one for falling edges. The
+chip's scaling keeps every code apart, so the host gets the code back from
+the stamp exactly and looks it up. On the simulated tap delays of an
+earlier one buffer layout, this took the error from about 250 ps at worst
+down to about 15 ps (`docs/isa.md`).
+
+## Pins and host
+
+| Engine pins | Pad | Use |
+| --- | --- | --- |
+| 0-3 | ui[7:4] | in |
+| 4-9 | uo[7:2] | out |
+| 10-17 | uio[7:0] | in or out per pin, and open drain per pin |
+| 18 | ui[3] | in, the PPS, and TDC channel 0 |
+| 19 | none | pin a xor pin b, picked at 0x8017 |
+| 20-31 | none | read as 0; 31 is the ring on TDC channel 1 |
+
+An open drain pin only ever pulls low. Its output enable is on only while it
+drives a 0, and `formal/top.sby` proves that, and that no pin is driven
+whose direction the host left as an input.
+
+Pin 19 is for SpaceWire: data xor strobe changes once a bit, so
+`spw_rx.pasm` takes a bit on each change, with no NCO, down to 4 clocks a bit.
+
+The host's SPI is ui[0] sck, ui[1] mosi, ui[2] cs_n and uo[0] miso, and
+uo[1] is high while an RX FIFO holds data. The target (`host_spi.vhdl`) is
+mode 0, MSB first, and samples sck on the chip clock, so sck stays under
+15 MHz. A frame is a command byte (bit 7 set for a read), the
+address high and low, then 16 bit words with the address counting up. A
+read has one dummy byte after the address so the first word can be fetched.
+Letting go of cs_n drops a frame part way, which `formal/host.sby` proves.
+
+| Address | What |
+| --- | --- |
+| 0x0000-0x00ff | program memory, bank b at 64 * b |
+| 0x8000, 0x8001 | id (0xc10c), scratch |
+| 0x8010-0x8015 | pin out, pin directions, open drain, low and high words |
+| 0x8016 | engine enables, one bit each, so engines start on one clock |
+| 0x8017 | the two pins xored into pin 19 |
+| 0x8020-0x802e | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal |
+| 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
+
+The full map is in the header of `src/vhdl/pemu_top.vhdl`.
+
+## Physical design
+
+The die is 1724 x 711 um. The standard cells take about 655k um2, about 47k
+cells, which is about 54% of the core. Synthesis maps for area (`AREA 0`):
+the default delay mapping roughly doubled the design with buffers.
+
+| Choice | Why |
+| --- | --- |
+| three engines, not four | four did not route. A cmos5l tile routes signals on metal2 to metal4 only, and metal3 is the only horizontal layer, so the tile only routes about half full |
+| program memory in latches | a reset latch and a clock gate a word in place of a flop and its hold mux. About 66k um2 back, and the memory comes up cleared. The IHP SRAM macro needed too many flow patches |
+| configuration in latches | 11 words an engine, only the bits a field uses (146 an engine), some resetting to 1 for the defaults. About 20k um2 back |
+| asynchronous reset behind a synchroniser | every cmos5l flop has a reset pin, and a flop without a reset needs a tie cell |
+| two buffers a tap | one is about 90 ps placed, and 192 of them fall short of a clock at the fast corner |
+| Kogge-Stone adders, fetch at the next PC | the slow corner did not close at 60 MHz |
+
+A program write is registered, then the word's clock gate opens its
+latches for the high half of the next clock while the data sits still. The
+latch outputs only change while the host writes, with the engines that read
+them stopped, so the SDC makes them false paths. Their inputs are timed.
+
+Timing at 60 MHz (16.67 ns), from the hardens, approximate:
+
+| Corner | Setup slack |
+| --- | --- |
+| typical, 1.2 V, 25 C | about +8 ns |
+| slow, 1.08 V, 125 C | about +3.9 ns, was -9.4 ns (about 38 MHz) before the adders and fetch change |
+| fast, 1.32 V, -40 C | met |
+
+Hold was met at every corner in the last complete harden, and no corner is
+waived in `src/config.json`. The longest path was an instruction read from
+the latches, decoded and through the 32 bit adder to a pin in one clock.
+Fetching at the next PC took the latch read off it, and the prefix adders
+shortened the rest.
+
+## How a protocol becomes a program
+
+`programs/can_tx.pasm` sends a CAN frame in 30 instructions. The engine is
+set up with the bus pin as its out, set and in pin, MSB first out, an NCO
+increment of 2^32 over the clocks a bit, and the line code unit on for
+output, MSB first, with the CRC-15 polynomial (0x4599 shifted to the top)
+and a stuff bit after 5 equal bits. The host pushes the number of bits, less
+one, from start of frame to the end of the data, then those bits in 32 bit
+words.
+
+```
+bit:
+    pull ifempty
+    wait tick
+    out pins, 1
+    jmp f, stuff
+next:
+    jmp x--, bit
+```
+
+Each `wait tick` holds for the NCO, so every bit starts on a tick. `out
+pins, 1` passes through the line code unit, which puts the bit on the pin,
+into the CRC and into the run count. After five equal bits it sets `F`, and
+`jmp f, stuff` goes to `wait tick`, `stuff`, `jmp next`, which sends the
+opposite bit on the next tick.
+
+When the data runs out, `lc read` copies the CRC into `X`, `mov osr, x`
+puts it in the shift register and `set x, 14` sends its 15 bits through the
+same loop, stuffed like the data. Then `set pins, 1` sends the recessive
+delimiter. At the start of the ACK slot `sync half` sets the NCO phase to
+half way, so the next tick falls in the middle of the slot, and `in pins, 1`
+with `push` tells the host whether anyone acknowledged. The receiver,
+`can_rx.pasm`, runs on a paired engine with the NCO loop on, so it follows
+the sender's edges through the frame.
+
+None of this is CAN hardware. The same unit with NRZI, a differential pair,
+stuffing after six ones and a CRC-16 polynomial is what `usb_ls_tx.pasm`
+uses for low speed USB.
+
+## Limits and trade offs
+
+- A bank is 32 instructions, 64 with a pair, and the programs reload each
+  time the design is selected.
+- The FIFOs are 2 deep. At 10 Mbit/s a SpaceWire link's NULLs need two words
+  taken every 0.8 us, and a word the host has no room for is dropped.
+- Outputs move on clock edges only, 16.7 ns apart, while inputs are stamped
+  to about 180 ps.
+- SpaceWire transmit runs at about 5 Mbit/s (12 clocks a bit), half the
+  10 Mbit/s a link starts at, as each bit's levels take a branch.
+- There is an I2C controller but no I2C target program.
+- Each engine has one stamp source at a time, so a two signal measurement
+  reads its stamps in turn.
+- The FPGA build (`fpga/`) needs a board bigger than a Tang Nano 9K. One
+  engine is about 15k LUTs, with flops in place of the latches and LUTs for
+  the delay lines.
