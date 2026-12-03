@@ -55,7 +55,7 @@ Eight IRQ flags are shared by all three engines.
 
 **Pairing.** With `pair` set, an engine runs PC 32 to 63 from the next
 engine's bank, which has one read port, so the lender stays stopped. CAN
-receive, USB transmit and SpaceWire transmit run paired.
+receive and USB transmit run paired.
 
 **NCO and loop.** Each engine has a 32 bit phase accumulator. A carry out
 is a tick, and `WAIT TICK` paces bits. With the loop on, every edge the
@@ -240,8 +240,9 @@ uses for low speed USB.
   taken every 0.8 us, and a word the host has no room for is dropped.
 - Outputs move on clock edges only, 16.7 ns apart, while inputs are stamped
   to about 180 ps.
-- SpaceWire transmit runs at about 5 Mbit/s (12 clocks a bit), half the
-  10 Mbit/s a link starts at, as each bit's levels take a branch.
+- SpaceWire transmit reaches the 10 Mbit/s a link starts at (6 clocks a bit)
+  because the host encodes the characters and parity, and the engine only
+  shifts out data and strobe.
 - There is an I2C controller but no I2C target program.
 - Each engine has one stamp source at a time, so a two signal measurement
   reads its stamps in turn.

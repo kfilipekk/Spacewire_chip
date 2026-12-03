@@ -38,11 +38,23 @@ no NCO: it frames characters, checks the odd parity that runs across them
 and pushes one word a character, at any rate down to 4 clocks a bit, 15
 Mbit/s at 60 MHz, past the 10 Mbit/s a link starts at. NULLs arrive as ESC
 then FCT, so on an idle link at 10 Mbit/s the host has to take two words
-every 0.8 us or lose them. `programs/spw_tx.pasm` sends the host's characters
-and time codes, and NULLs while it has none, with the parity worked out in
-the program, one NCO tick a bit. Each bit's levels take a branch, so it
-needs 11 clocks a bit: 5 Mbit/s at 12, which any SpaceWire receiver
-takes, but half the 10 Mbit/s the standard has a link start at.
+every 0.8 us or lose them.
+
+`programs/spw_tx.pasm` sends at 10 Mbit/s, 6 clocks a bit on one NCO
+tick each, and keeps up down to 5 clocks, 12 Mbit/s. The host works out
+the characters and their parity and sends the bits data carries, up to 30
+a word with a stop bit after them, so the program only shifts them out:
+the first bit of each pair goes through the line code unit's differential
+pair as data and not data, the second onto both pins at once, and that is
+strobe changing whenever data does not, with no branch on any bit. A word
+holds whole characters, an ESC kept with the time code after it, and ends
+on a character whose data or code has even parity, with a NULL on the end
+if it has to. That is the state a link starts in, so whenever the FIFO
+runs dry the program sends NULLs of its own between two words and the
+parity runs on: an idle link needs nothing from the host. A full word
+lasts 3 us at 10 Mbit/s and a push takes about 4 us over SPI at 15 MHz, so
+a long burst goes out with NULLs between some of its words, which a link
+allows anywhere between characters.
 
 What a flight harness is checked for is skew between data and strobe,
 which eats into the bit the receiver has to tell them apart. `programs/ds_skew.pasm`

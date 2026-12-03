@@ -23,9 +23,10 @@ SpaceWire characters come from an encoder of their own (data and strobe
 from reset, odd parity across characters) and a separate decoder; the
 receive program takes NULLs, data, EOP, EEP, time codes and parity errors
 at 30 down to 4 clocks a bit, with strobe 2 clocks late or every edge
-jittered, the transmit program's output decodes with every bit a clock
-exact length and loops back into the receiver, and the skew meter finds a
-1.3 ns strobe delay to a tap.
+jittered, the transmit program's output at 6 and 5 clocks a bit decodes
+with every bit a clock exact length, NULLs of its own filling a pause in
+the host's words, and loops back into the receiver, and the skew meter
+finds a 1.3 ns strobe delay to a tap.
 The line code unit is checked against the published check values of
 CRC-16/USB, CRC-5/USB and CRC-15/CAN, and against a reference NRZI and bit
 stuffing encoder. The NCO loop has to recover 256 bits of NRZ data from a
