@@ -4,7 +4,7 @@ import os
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, Edge, Timer
+from cocotb.triggers import ClockCycles, Edge, RisingEdge, Timer
 
 from bus import Pins
 from host import Host
@@ -271,6 +271,36 @@ stop:
     await ls.run(100)
     rise, fall = await rx_all(ls, 0)
     assert abs((fall - rise) / 256 - 19.55) < 4 / 256
+
+
+@cocotb.test(skip=GL)
+async def pps_discipline_scaled(dut):
+    #pps_stamp on channel 0 next to freq_count on channel 1, with a second
+    #scaled down to 1200 clocks so four pulses run in a minute, and the
+    #crystal 25 ppm fast, 2.8 taps a second. the host takes each stamp off
+    #between pulses, as it would once a second
+    from test_gps import IF_PIN, S, scaled, scaled_check
+    ls = await setup(dut, scaled())
+    await ls.tdc(IF_PIN, 0)
+    await ls.tdc_cal(92)
+    await ls.program(0, prog("pps_stamp"))
+    await ls.program(1, prog("freq_count"), in_base=IF_PIN)
+    await ls.push(1, 200 - 1)
+    pps = []
+
+    async def drain():
+        while not int(ls.top.enable.value):
+            await RisingEdge(dut.clk)
+        for k in range(4):
+            await ClockCycles(dut.clk, 500 + k * S - ls.chip.n)
+            want = ls.chip.pop_rx(0)
+            lo, hi = await ls.h.read(ENG_BASE + 10, 2)
+            assert lo | (hi << 16) == want, (hex(lo | (hi << 16)), hex(want))
+            pps.append(want)
+    cocotb.start_soon(drain())
+    await ls.run(3 * S + 1100)
+    assert len(pps) == 4, pps
+    scaled_check(pps, await rx_all(ls, 1))
 
 
 @cocotb.test(skip=GL)

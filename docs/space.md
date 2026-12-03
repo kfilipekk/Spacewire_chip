@@ -22,7 +22,7 @@ Doppler, crosses zero.
 
 The chip's own clock error would show up as a frequency error, so channel 0
 stamps the GPS PPS: counting clocks between PPS edges measures the chip's
-clock against GPS, and the host scales the readings by it.
+clock against GPS, and the host scales the readings by it, as below.
 
 ```sh
 . scripts/env.sh && python3 tools/plot_doppler.py
@@ -52,6 +52,31 @@ and the bearing on the Doppler track 0.005 (`tools/plot_aoa.py`).
 A tap is 0.065 degrees of a 1 MHz IF, so the chip is not the limit: 5 ns of
 jitter, a 27 dB signal to noise, still averages to 0.1 degrees at broadside.
 The front ends are, at 2.7 degrees a cm of coax, so they want calibrating.
+
+## Time from GPS
+
+`programs/pps_stamp.pasm` stamps each PPS edge on channel 0 next to
+`freq_count`, and `host/discipline.py` fits the counts to UTC by least
+squares, offset, rate and drift over a minute around the time asked.
+Stamps wrap every 0.28 s and the host cannot read the 48 bit timebase, so
+it unwraps each from the last pulse plus the seconds since at 60 MHz, fine
+for a crystal under 14% off. `tools/test_gps.py` runs the pass above on a
+crystal 25 ppm fast that warms 3 more, with a PPS of 20 ns rms jitter and
+a slow 10 ns sawtooth, the model run only around each pulse and gate
+(ten minutes is 3.6e10 clocks). Before is 60 MHz as it is, set to UTC once:
+
+| | before | after |
+| --- | --- | --- |
+| Doppler, worst | 27.6 Hz | 0.24 Hz |
+| closest approach | 0.48 s early | 1.3 ms |
+| a stamp in UTC | 17 ms | 3.5 ns rms, 9 ns worst |
+
+The rate is right to 3 ppb as it warms. Leaving the sawtooth in, without
+qErr, takes UTC to 5.7 ns rms. Channel 0 has no ring, so no per tap table:
+250 ps of INL and a line 5% off channel 1's cal cost 2e-12 in rate, 0.2 ns
+in UTC. An LO on the crystal is 3.6 kHz off at 145.8 MHz, which the same
+rate takes out (the model's LO is exact). The RTL matches four pulses 1200
+clocks apart.
 
 ## SpaceWire
 
