@@ -4,7 +4,7 @@ import os
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, Edge, Timer
 
 from bus import Pins
 from host import Host
@@ -406,15 +406,65 @@ async def ds_skew_by_tdc(dut):
 
 @cocotb.test(skip=GL)
 async def spw_tx_to_rx(dut):
-    from test_programs import spw_from_words, spw_tx_word
-    bit, base = 12, 10
+    #10 mbit/s, two words of characters then nulls from the program
+    from test_programs import spw_decode, spw_from_words, spw_tx_words, strip_nulls
+    bit, base = 6, 10
+    msg = [0xC3, "eop", ("time", 0x2A), 0x5A]
     ls = await setup(dut)
     await ls.xor(base, base + 1)
-    await ls.program(0, prog("spw_tx"), set_base=base, set_count=2, pair=True,
+    await ls.program(0, prog("spw_tx"), out_base=base, out_count=2, lc_out=True, lc_diff=True,
                      nco_inc=(1 << 32) // bit)
     await ls.program(2, prog("spw_rx"), in_base=base, jmp_pin=base, lc_in=True, lc_poly=1)
     await ls.pins(dirs=3 << base)
-    for c in (0xC3, "eop"):
-        await ls.push(0, spw_tx_word(c))
-    await ls.run(bit * 26)
-    assert spw_from_words(await rx_all(ls, 2)) == [0xC3, "eop"]
+    words = spw_tx_words(msg)
+    assert len(words) == 2
+    for w in words:
+        await ls.push(0, w)
+    await ls.run(bit * 80)
+    got, gaps = spw_decode(ls.chip.trace, base, base + 1)
+    assert strip_nulls(got) == msg and got.count("null") >= 3, got  #eop is odd
+    assert set(gaps) == {bit}
+    assert spw_from_words(await rx_all(ls, 2)) == [0xC3, "eop"]  #the fifo holds two
+async def cable(ls, src, dst, delay_ps, left):
+    #output pin src back on input pin dst delay_ps later, a wire looped at
+    #the far end. edges in flight overlap, so each gets its own timer. left
+    #takes the timebase each edge left the pad on
+    async def land(lvl):
+        await Timer(delay_ps, unit="ps")
+        ls.ext = (ls.ext & ~(1 << dst)) | (lvl << dst)
+        ls.ext_changed.set()
+
+    last = 0
+    while True:
+        await Edge(ls.dut.uo_out)
+        if not ls.dut.uo_out.value.is_resolvable:
+            continue
+        lvl = (int(ls.dut.uo_out.value) >> (src - 2)) & 1  #uo[7:2] are pins 4 to 9
+        if lvl != last:
+            last = lvl
+            cocotb.start_soon(land(lvl))
+            await Timer(1, unit="ps")
+            left.append(int(ls.top.tb.value))
+
+
+@cocotb.test(skip=GL)
+async def cable_meter(dut):
+    #tt_ping through 23.47 ns of cable and the pads. the model gets the same
+    #cable as a waveform from a run of its own, the rtl its own edge back
+    from test_timing import CAL, FIX, PAD_PS, RX, meter_wave
+    from timing import TX_LAT, flight
+    delay = PAD_PS + 23470
+    ls = await setup(dut, meter_wave(delay))
+    ls.wave = Waveform()  #nothing driven from the waveform on the rtl side
+    left = []
+    cocotb.start_soon(cable(ls, TX, RX, delay, left))
+    await ls.tdc(RX, 0)
+    await ls.tdc_cal(CAL)
+    await ls.program(0, prog("tt_ping"), set_base=TX)
+    await ls.pins(dirs=1 << TX)
+    await ls.push(0, 20 << 8)
+    await ls.run(60)
+    sent, back = await rx_all(ls, 0)
+    assert left[0] == (sent >> 8) + TX_LAT, (left, sent >> 8)
+    rt = flight(sent, back, FIX) * T_PS
+    assert abs(rt - delay) < 91, rt

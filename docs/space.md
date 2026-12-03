@@ -50,3 +50,29 @@ puts the two lines on TDC channels 1 and 2 and times each data edge to the
 strobe edge after it. Each is a whole number of bits plus the skew, so a
 straight line through a run gives both the bit period and the skew, and
 the model finds a strobe 1.3 ns late to within a tap, 180 ps.
+
+## Time transfer
+
+PTP (IEEE 1588) and spacecraft time distribution rest on a two way
+exchange. `programs/tt_ping.pasm` sends an edge on a deadline and stamps
+the edge back on TDC channel 1, `programs/tt_echo.pasm` stamps one and
+answers a fixed time later. A send is exact, on the pad 2 clocks after the
+deadline (`wait time` passes on the clock TB reaches it, `set` runs on the
+next, the pin changes on the one after), checked on the RTL; a receive is
+a stamp to a tap. From the master's t1 and t4 and the slave's t2 and t3,
+`host/timing.py` gives the offset ((t2 - t1) - (t4 - t3)) / 2 and the
+delay, the sum over 2.
+
+On the model two chips step together, each one's output fed through a
+cable into the other's waveform, so the TDC times it as any outside edge.
+With the slave 123456 clocks and a fraction of a clock off, over paths of
+5 to 105 ns, offset and delay come back within 75 ps single shot and 17
+ps averaged over 64 exchanges with 100 ps of jitter. As in PTP, a path
+2 ns longer one way puts 1 ns in the offset unseen.
+
+Looped back to one chip it is a cable meter: a run with no cable takes off
+the pads, and a cable looped at its far end is the round trip times 0.66 c
+over 2. Per tap corrected (`host/tdc_cal.py`) one shot is within half a
+tap, 90 ps, at every phase of the clock: 23.47 and 23.71 ns read 23.51 and
+23.69, 2.325 and 2.343 m against 2.322 and 2.346. 64 pings with 100 ps of
+jitter read 3 and 13 ps out, about a mm.

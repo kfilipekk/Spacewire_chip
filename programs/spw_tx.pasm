@@ -1,75 +1,32 @@
-; spacewire transmit on data (set_base) and strobe (the pin after it,
-; set_count 2), one nco tick a bit, on a paired engine. strobe changes on
-; every bit data does not, and the program works out the odd parity. host
-; words: bit 0 the flag, then 8:1 the data lsb first, or for a control
-; character 2:1 the code, the first bit sent in 1 (fct 0, eop 2, eep 1, esc
-; 3), and the bit after it set if another character follows in the word, so
-; esc and its time code go as one: 0xf | t << 5. sends nulls while nothing
-; is queued. isr is 0 or all ones, the parity of the last character's data
-; bits at the start of the next. a bit takes 11 clocks at least, 5 mbit/s
-; is 12
+; spacewire transmit, ecss-e-st-50-12c, on data (out_base) and strobe (the
+; pin after it), out_count 2, lc_out and lc_diff, one nco tick a bit: 10
+; mbit/s is 6 clocks a bit, and it keeps up to 5. the host sends the
+; bits data carries, parity worked out, lsb first with a stop bit after the
+; last, up to 30 a word. a word holds whole characters, an esc with what
+; follows it, the parity worked out as if the link started there, and ends
+; on a character with even parity data or code, a null on the end if need
+; be, so the nulls sent while the fifo is empty fit between any two words.
+; bits 0, 2, 4.. go out through the line code unit's differential pair, d
+; and not d, the odd ones as 0 - y onto both, so strobe changes on every
+; bit data does not
 .program spw_tx
-    jmp top
-even:
-    jmp !x, e0
-    mov isr, ~isr
-    wait tick
-    set pins, 1             ; d 1 s 0, d xor s goes to 1
-    jmp odd
-e0:
-    wait tick
-    set pins, 2
-odd:
-    out x, 1
-    jmp !x, o0
-    mov isr, ~isr
-    wait tick
-    set pins, 3             ; d 1 s 1, back to 0
-    out x, 1                ; the next even bit, or past the last one more
-    jmp y--, even
-    jmp x--, char
+    set x, 46               ; a null, 0 1 1 1 0 1 0 0, then the stop bit
+    in x, 6
+    set x, 4
+    in x, 3
+    in null, 23
+word:
+    mov x, isr
+    pull noblock            ; the null if the fifo is empty
 .wrap_target
-top:
-    set x, 31               ; a null, esc then fct, if the fifo is empty
-    pull noblock
-char:
-    out x, 1                ; the flag
-    jmp !x, data
-    mov x, isr              ; parity 1 after odd data bits
-    jmp !x, cp0
+pair:
     wait tick
-    set pins, 1
-    mov isr, ~isr
-    jmp cf
-cp0:
+    out pins, 1             ; d, s not d
+    out y, 1
+    mov x, osr              ; the stop bit and what is left
+    jmp x--, odd            ; 0 after the last pair
+odd:
     wait tick
-    set pins, 2
-cf:
-    out x, 1
-    set y, 0                ; one pair of code bits
-    wait tick
-    set pins, 3             ; the flag
-    jmp even
-data:
-    mov x, ~isr             ; parity 1 after even data bits
-    jmp !x, dp0
-    wait tick
-    set pins, 1
-    jmp df
-dp0:
-    wait tick
-    set pins, 2
-    mov isr, ~isr           ; data flips on a 0 parity bit, control on a 1
-df:
-    out x, 1
-    set y, 3                ; four pairs of data bits
-    wait tick
-    set pins, 0             ; the flag
-    jmp even
-o0:
-    wait tick
-    set pins, 0
-    out x, 1
-    jmp y--, even
-    jmp x--, char
+    mov pins, sub y         ; d and s both y
+    jmp !x, word
 .wrap

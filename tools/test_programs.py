@@ -950,13 +950,30 @@ def spw_from_words(words):
     return spw_join(chars)
 
 
-def spw_tx_word(c):
-    if isinstance(c, int):
-        return c << 1
-    if isinstance(c, tuple):
-        return 0xF | (c[1] << 5)  #esc, another character, the time
-    c0, c1 = SPW_CODE[c]
-    return 1 | (c0 << 1) | (c1 << 2)
+def spw_tx_frame(chars):
+    #one word for spw_tx: the bits from a link start, a null on the end if
+    #the last data or code has odd parity, then the stop bit
+    bits, frames = spw_bits(chars)
+    if sum(frames[-1][2]) % 2:
+        bits = spw_bits(chars + ["null"])[0]
+    return bits
+
+
+def spw_tx_words(chars):
+    #the host's side of spw_tx: as many whole characters a word as fit in
+    #30 bits, a time code's esc kept with its time
+    words, cur = [], []
+    for c in chars:
+        if cur and len(spw_tx_frame(cur + [c])) > 30:
+            words.append(cur)
+            cur = []
+        cur.append(c)
+    words += [cur] if cur else []
+    out = []
+    for w in words:
+        bits = spw_tx_frame(w)
+        out.append(sum(b << i for i, b in enumerate(bits)) | (1 << len(bits)))
+    return out
 
 
 def spw_rx(chip, e, base):
@@ -1028,7 +1045,8 @@ def test_spw_rx_rates_skew_and_jitter():
 
 
 def spw_tx(chip, e, base, bit):
-    load(chip, e, "spw_tx", set_base=base, set_count=2, pair=True, nco_inc=(1 << 32) // bit)
+    load(chip, e, "spw_tx", out_base=base, out_count=2, lc_out=True, lc_diff=True,
+         nco_inc=(1 << 32) // bit)
     chip.dirs |= 3 << base
 
 
@@ -1039,41 +1057,65 @@ def strip_nulls(chars):
     return [c for c in chars if c != "null"]
 
 
+def spw_tx_run(chip, words, clocks, hold=(), rx=None):
+    #feed words as the fifo takes them, none while the clock is in hold
+    got = []
+    for n in range(clocks):
+        if words and n not in hold and chip.push_tx(0, words[0]):
+            words.pop(0)
+        chip.step()
+        v = chip.pop_rx(rx) if rx is not None else None
+        if v is not None:
+            got.append(v)
+    return got
+
+
+SPW_TX_MSG = [0x00, 0xA5, 0xFF, "eop", ("time", 0x00), ("time", 0x3F), "fct", 0x3C, "eep",
+              0x81, 0x01, 0x02, 0x03, 0x07]
+
+
+def test_spw_tx_host_words():
+    words = spw_tx_words(SPW_TX_MSG)
+    for w in words:
+        assert w >> 31 == 0 and w.bit_length() % 2  #whole pairs, the stop bit
+    bits = [b for w in words for b in ((w >> i) & 1 for i in range(w.bit_length() - 1))]
+    trace, d, s = [], 0, 0
+    for b in bits:
+        s ^= b == d
+        d = b
+        trace.append(d | (s << 1))
+    got, _ = spw_decode(trace, 0, 1)
+    assert strip_nulls(got) == SPW_TX_MSG and got[-1] == "null", got  #0x07 is odd
+    assert len(words) < len(SPW_TX_MSG) / 2
+
+
 def test_spw_tx_characters_and_nulls():
-    #5 mbit/s, 12 clocks a bit. the fastest is 11
-    msg = [0x00, 0xA5, 0xFF, "eop", ("time", 0x00), ("time", 0x3F), "fct", 0x3C, "eep", 0x81]
-    for bit in (12, 11):
+    #10 mbit/s, 6 clocks a bit, the rate a link starts at, and 5, the fastest
+    #it keeps up. a hold on the host halfway through puts nulls between words
+    for bit in (6, 5, 12):
         chip = Chip()
         spw_tx(chip, 0, 4, bit)
-        feed = [spw_tx_word(c) for c in msg]
-        for _ in range(bit * 160):
-            if feed and chip.push_tx(0, feed[0]):
-                feed.pop(0)
-            chip.step()
+        spw_tx_run(chip, spw_tx_words(SPW_TX_MSG), bit * 260, hold=range(bit * 40, bit * 100))
         got, gaps = spw_decode(chip.trace, 4, 5)
-        assert got[:len(msg)] == msg, (bit, got)
-        assert set(got[len(msg):-1]) == {"null"} and got[-1] in ("null", "esc"), got
-        assert set(gaps) == {bit}
+        assert not any(isinstance(c, tuple) and c[0] == "bad" for c in got), got
+        assert strip_nulls(got) == SPW_TX_MSG, (bit, got)
+        assert "null" in got[got.index(0x81):got.index(0x01)], got
+        assert got[-6:-1] == ["null"] * 5, got
+        assert set(gaps) == {bit}, (bit, set(gaps))
 
 
 def test_spw_tx_to_rx_between_engines():
-    bit, base = 12, 10
-    chip = Chip()
-    spw_tx(chip, 0, base, bit)
-    spw_rx(chip, 2, base)
-    msg = [0x12, 0x34, "eop", ("time", 0x2A), 0xFE, "eep"]
-    feed = [spw_tx_word(c) for c in msg]
-    got = []
-    for _ in range(bit * 120):
-        if feed and chip.push_tx(0, feed[0]):
-            feed.pop(0)
-        chip.step()
-        v = chip.pop_rx(2)
-        if v is not None:
-            got.append(v)
-    chars = spw_from_words(got)
-    assert not any(isinstance(c, tuple) and c[0] == "bad" for c in chars)
-    assert strip_nulls(chars) == msg, chars
+    base = 10
+    msg = [0x12, 0x34, "eop", ("time", 0x2A), 0xFE, "eep", 0x00, 0x80, "eop"]
+    for bit in (6, 5):
+        chip = Chip()
+        spw_tx(chip, 0, base, bit)
+        spw_rx(chip, 2, base)
+        got = spw_tx_run(chip, spw_tx_words(msg), bit * 200, rx=2)
+        chars = spw_from_words(got)
+        assert not any(isinstance(c, tuple) and c[0] == "bad" for c in chars)
+        assert strip_nulls(chars) == msg, chars
+        assert chars[-3:] == ["null"] * 3, chars
 
 
 def ds_skew_fit(deltas, bit):
