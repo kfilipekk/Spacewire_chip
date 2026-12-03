@@ -28,6 +28,31 @@ clock against GPS, and the host scales the readings by it.
 . scripts/env.sh && python3 tools/plot_doppler.py
 ```
 
+## Which side of the sky
+
+A pass east of the station and its mirror west have the same range at every
+moment, so the same Doppler. Two antennas 1.03 m apart east to west, half a
+wavelength, tell them apart: one LO takes both to the 1 MHz IF and TDC
+channels 1 and 2 take the two square waves, so the RF phase between the
+antennas is the same share of the IF period between their edges.
+`programs/aoa_phase.pasm` pushes the time from an east rise to the next west
+rise, and `host/interferometer.py` averages them as phasors round the period
+the Doppler gives, so times either side of a period at broadside give 0, not
+half a turn. Through the model, both passes, 150 ps of jitter an edge and
+about 200 times a 1 ms gate: the chip's Doppler readings of the two are the
+same to the bit, within 0.42 Hz, and fit closest approach to 2 ms and the
+maximum elevation to 0.003 degrees. The phases run from 18 degrees at the
+horizon to 90 overhead, positive east, and the right side fits them to
+0.0001 rad rms against 1.6 for the mirror, which is 163 degrees off at the
+top. Each phase is within 0.016 degrees, the angle to the baseline 0.005,
+and the bearing on the Doppler track 0.005 (`tools/plot_aoa.py`).
+
+![which side](aoa.svg)
+
+A tap is 0.065 degrees of a 1 MHz IF, so the chip is not the limit: 5 ns of
+jitter, a 27 dB signal to noise, still averages to 0.1 degrees at broadside.
+The front ends are, at 2.7 degrees a cm of coax, so they want calibrating.
+
 ## SpaceWire
 
 SpaceWire (ECSS-E-ST-50-12C) is the data-strobe link on most ESA and NASA

@@ -405,6 +405,27 @@ async def ds_skew_by_tdc(dut):
 
 
 @cocotb.test(skip=GL)
+async def aoa_phase_between_two_tones(dut):
+    #a doppler shifted 1 mhz if on two pins, b 0.21 clocks ahead of a, so
+    #each time is just short of a period and wraps to minus that
+    from interferometer import offset, wrap
+    from test_programs import tone
+    f, lag = (1e6 + 2345.0) / 60e6, -0.21
+    w = tone(0, f, 10.3, 10.3 + 6 / f)
+    for t, lvl in tone(1, f, 10.3, 10.3 + 6 / f, phase=0.37 + lag * f).tr[1]:
+        w.edge(1, t, lvl)
+    ls = await setup(dut, w)
+    await ls.tdc(0, 1)
+    await ls.tdc_cal(92)
+    await ls.program(0, prog("aoa_phase"))
+    await ls.run(int(4 / f))
+    got = [wrap(offset(g), 1 / f) for g in await rx_all(ls, 0)]
+    assert len(got) == 2
+    for g in got:
+        assert abs(g - lag) < 4 / 256, g
+
+
+@cocotb.test(skip=GL)
 async def spw_tx_to_rx(dut):
     #10 mbit/s, two words of characters then nulls from the program
     from test_programs import spw_decode, spw_from_words, spw_tx_words, strip_nulls
