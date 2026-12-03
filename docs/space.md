@@ -1,4 +1,63 @@
-# A satellite pass without an ADC
+# A space instrument on one tile
+
+The chip is two things a spacecraft or a ground station needs, built from
+the same three engines, the line code unit and three TDC channels that time
+an edge to about 180 ps:
+
+1. a radio ground station with no ADC: everything comes from the edges of a
+   comparator. Doppler to a fraction of a hertz, which side of the sky a
+   satellite is on from two antennas, GPS time, and CubeSat packets.
+2. spacecraft buses: SpaceWire at the 10 Mbit/s a link starts at with its
+   data to strobe skew measured, MIL-STD-1553B, and two way time transfer
+   to well under a nanosecond.
+
+Every number here comes from the cycle exact model (`tools/iss.py`), which
+the RTL matches clock for clock, and each piece has a lockstep test on the
+RTL too. The front end beyond the comparator, mixers, filters, antennas and
+cables, is not modelled; where it would limit a real system, that is said.
+
+## One pass, all at once
+
+The flagship run is one simulated overhead pass, ISS like, 420 km up and 60
+degrees at its highest, of a 145.825 MHz beacon, with everything the three
+engines can do together running together (`tools/test_pass.py`):
+
+- the chip's clock is a cheap crystal, 25 ppm fast and warming 3 ppm more
+  through the pass, and the GPS PPS on channel 0 has 20 ns of jitter and a
+  receiver's sawtooth: engine 0 runs `pps_stamp`
+- two antennas half a wavelength apart east to west share one LO down to a
+  1 MHz IF, squared by comparators onto pins 0 and 1, 150 ps of jitter on
+  every edge: engine 1 runs `freq_count` on the east antenna through TDC
+  channel 1, engine 2 runs `aoa_phase` across channels 1 and 2. Both read
+  channel 1 at once, since every engine has a stamp latch of its own.
+
+The host fits the PPS stamps to UTC, scales the Doppler by the fitted rate,
+fits the pass to the Doppler, and picks the side of the sky and the bearing
+from the phase. The same pass mirrored to the west runs too.
+
+| | crystal taken as 60 MHz | after GPS discipline |
+| --- | --- | --- |
+| Doppler, one 1 ms gate, rms | 26.7 Hz | 0.18 Hz |
+| Doppler, fitted curve, worst | 43.6 Hz | 0.054 Hz |
+| closest approach in UTC | 782 ms early | 0.13 ms |
+| side of the sky, both passes | right | right |
+| bearing, worst (az / el) | 1.45 / 0.45 degrees | 0.006 / 0.004 degrees |
+| one IF edge in UTC | over 10 ms | 3.5 ns rms, 8.9 ns worst |
+
+The east and west passes give Doppler readings the same to the bit and
+opposite phases, which is the point: Doppler alone cannot tell them apart.
+A single gate's worst error is 0.47 Hz, from the edge jitter; with none it
+is 0.16 Hz. This is the model, every piece of which matches the RTL clock
+for clock in its own lockstep test; the three engines together have not
+been run on the RTL as one simulation. Packet decode needs two engines of
+its own and an FM receiver's audio, so it is a second configuration of the
+same tile, below.
+
+![one pass](pass.svg)
+
+## Part 1: a ground station with no ADC
+
+### Doppler from edges
 
 `programs/freq_count.pasm` is a reciprocal frequency counter. It stamps one
 rising edge on a TDC channel, counts N more cycles on the same pin, and
@@ -28,32 +87,7 @@ clock against GPS, and the host scales the readings by it, as below.
 . scripts/env.sh && python3 tools/plot_doppler.py
 ```
 
-## Which side of the sky
-
-A pass east of the station and its mirror west have the same range at every
-moment, so the same Doppler. Two antennas 1.03 m apart east to west, half a
-wavelength, tell them apart: one LO takes both to the 1 MHz IF and TDC
-channels 1 and 2 take the two square waves, so the RF phase between the
-antennas is the same share of the IF period between their edges.
-`programs/aoa_phase.pasm` pushes the time from an east rise to the next west
-rise, and `host/interferometer.py` averages them as phasors round the period
-the Doppler gives, so times either side of a period at broadside give 0, not
-half a turn. Through the model, both passes, 150 ps of jitter an edge and
-about 200 times a 1 ms gate: the chip's Doppler readings of the two are the
-same to the bit, within 0.42 Hz, and fit closest approach to 2 ms and the
-maximum elevation to 0.003 degrees. The phases run from 18 degrees at the
-horizon to 90 overhead, positive east, and the right side fits them to
-0.0001 rad rms against 1.6 for the mirror, which is 163 degrees off at the
-top. Each phase is within 0.016 degrees, the angle to the baseline 0.005,
-and the bearing on the Doppler track 0.005 (`tools/plot_aoa.py`).
-
-![which side](aoa.svg)
-
-A tap is 0.065 degrees of a 1 MHz IF, so the chip is not the limit: 5 ns of
-jitter, a 27 dB signal to noise, still averages to 0.1 degrees at broadside.
-The front ends are, at 2.7 degrees a cm of coax, so they want calibrating.
-
-## Time from GPS
+### Time from GPS
 
 `programs/pps_stamp.pasm` stamps each PPS edge on channel 0 next to
 `freq_count`, and `host/discipline.py` fits the counts to UTC by least
@@ -78,7 +112,54 @@ in UTC. An LO on the crystal is 3.6 kHz off at 145.8 MHz, which the same
 rate takes out (the model's LO is exact). The RTL matches four pulses 1200
 clocks apart.
 
-## SpaceWire
+### Which side of the sky
+
+A pass east of the station and its mirror west have the same range at every
+moment, so the same Doppler. Two antennas 1.03 m apart east to west, half a
+wavelength, tell them apart: one LO takes both to the 1 MHz IF and TDC
+channels 1 and 2 take the two square waves, so the RF phase between the
+antennas is the same share of the IF period between their edges.
+`programs/aoa_phase.pasm` pushes the time from an east rise to the next west
+rise, and `host/interferometer.py` averages them as phasors round the period
+the Doppler gives, so times either side of a period at broadside give 0, not
+half a turn. Through the model, both passes, 150 ps of jitter an edge and
+about 200 times a 1 ms gate: the chip's Doppler readings of the two are the
+same to the bit, within 0.42 Hz, and fit closest approach to 2 ms and the
+maximum elevation to 0.003 degrees. The phases run from 18 degrees at the
+horizon to 90 overhead, positive east, and the right side fits them to
+0.0001 rad rms against 1.6 for the mirror, which is 163 degrees off at the
+top. Each phase is within 0.016 degrees, the angle to the baseline 0.005,
+and the bearing on the Doppler track 0.005 (`tools/plot_aoa.py`).
+
+![which side](aoa.svg)
+
+A tap is 0.065 degrees of a 1 MHz IF, so the chip is not the limit: 5 ns of
+jitter, a 27 dB signal to noise, still averages to 0.1 degrees at broadside.
+The front ends are, at 2.7 degrees a cm of coax, so they want calibrating.
+
+### CubeSat packets
+
+The ISS digipeater and many CubeSats send AX.25 on 145.825 MHz as 1200 baud
+Bell 202 AFSK, mark 1200 Hz and space 2200 Hz. A comparator squares the FM
+receiver's audio and `programs/afsk_demod.pasm` stamps both edges to the
+clock: the last two half cycles make a full one, over 0.67 of a bit is mark,
+and the engine drives the tone as a level on a pin. `programs/ax25_rx.pasm`
+on a second engine reads it with `in pins, 1`, its NCO loop on the level's
+edges, and the line code unit undoes NRZI, takes out stuff bits and runs
+CRC-16/X.25. A sixth one is a flag, where it pushes the CRC, and
+`host/ax25.py` checks that and the FCS on its own. In the model a 63 byte
+`RS0ISS>CQ,ARISS:` position decodes with the tones alone 8% low to 10% high,
+tones and baud both 2% off, or 2% of a bit rms on every edge (17 us), and a
+flipped bit fails. The suite runs 200 clocks a bit; the real 50000 (27M
+clocks, over a stamp wrap) decodes the same. A crossing takes 9 or 10
+clocks, so the shape works to 40 clocks a bit, 1.5 Mbaud, and HDLC alone
+to 8. A tone change shows at a crossing, which leaves an eye of half a bit.
+The loop is phase only, its finest rate step is too coarse for 50000 clocks
+a bit, and 9600 baud G3RUH needs a descrambler the chip does not have.
+
+## Part 2: spacecraft buses
+
+### SpaceWire
 
 SpaceWire (ECSS-E-ST-50-12C) is the data-strobe link on most ESA and NASA
 spacecraft. Data carries the bits and strobe changes whenever data does
@@ -113,7 +194,23 @@ strobe edge after it. Each is a whole number of bits plus the skew, so a
 straight line through a run gives both the bit period and the skew, and
 the model finds a strobe 1.3 ns late to within a tap, 180 ps.
 
-## Time transfer
+### MIL-STD-1553B
+
+MIL-STD-1553B is the command and response bus of most military and many
+civil spacecraft: 1 Mbit/s Manchester II, 20 bit words of a three bit time
+sync that breaks the Manchester rule on purpose, 16 data bits and odd
+parity. `programs/m1553_tx.pasm` (29 words) sends a command or data word
+from one host word, the line code unit's CRC set to x + 1 working out the
+parity and its differential pair giving TX and TX-bar for a transceiver;
+words the host keeps queued go out back to back as one message.
+`programs/m1553_rx.pasm` (26 words) tells the two syncs apart from the
+sync's first half, restarts its timing on the edge in its middle and checks
+parity the same way. Against a separate 1553 encoder and decoder it takes
+both syncs, flags a parity error, and holds on a sender 1.5% slow to 1% fast;
+transmit loops back into receive between two engines, and both run in
+lockstep on the RTL.
+
+### Time transfer
 
 PTP (IEEE 1588) and spacecraft time distribution rest on a two way
 exchange. `programs/tt_ping.pasm` sends an edge on a deadline and stamps
