@@ -138,14 +138,28 @@ class Lockstep:
         v = int(self.top.pc_dbg.value)
         return [(v >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)]
 
-    async def run(self, clocks, check_pins=True):
+    async def _drain(self, e, after, got):
+        #a host that reads engine e's words as uo[1] shows them waiting
+        await after
+        while True:
+            await RisingEdge(self.dut.clk)
+            if int(self.dut.uo_out.value) >> 1 & 1:
+                lo, hi = await self.h.read(ENG_BASE + 0x20 * e + 10, 2)
+                got.append(lo | (hi << 16))
+            else:
+                await self.dut.uo_out.value_change
+
+    async def run(self, clocks, check_pins=True, drain=None):
+        #with drain, the model's words from that engine are taken every
+        #clock and the rtl's over spi, and the model's come back. the spi
+        #has to keep up, or the rtl engine stalls on a full fifo
         self.ext = self.wave.init
         tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
         #the write returns a few clocks after enable is set, so watch for it
         #from before. signals read right at an edge still hold the old
         #value, so every read waits a picosecond past it
-        cocotb.start_soon(self.h.write(0x8016, [self.used]))
+        en = cocotb.start_soon(self.h.write(0x8016, [self.used]))
         while True:
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
@@ -159,8 +173,15 @@ class Lockstep:
                 chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
         tasks.append(cocotb.start_soon(self._wave(t0)))
+        rtl_rx, model_rx = [], []
+        if drain is not None:
+            tasks.append(cocotb.start_soon(self._drain(drain, en, rtl_rx)))
         for n in range(clocks):
             chip.step()
+            if drain is not None:
+                v = chip.pop_rx(drain)
+                if v is not None:
+                    model_rx.append(v)
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
             #what the engines saw this clock, the synchroniser's output
@@ -188,3 +209,7 @@ class Lockstep:
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
         for t in tasks:
             t.cancel()
+        if drain is not None:
+            assert rtl_rx == model_rx[:len(rtl_rx)] and len(model_rx) - len(rtl_rx) <= 2, \
+                (rtl_rx, model_rx)
+            return model_rx

@@ -519,3 +519,27 @@ async def cable_meter(dut):
     assert left[0] == (sent >> 8) + TX_LAT, (left, sent >> 8)
     rt = flight(sent, back, FIX) * T_PS
     assert abs(rt - delay) < 91, rt
+
+
+@cocotb.test(skip=GL)
+async def afsk_to_ax25(dut):
+    #a squared bell 202 tone to a crc checked frame, demodulator on engine 0
+    #driving the tone level onto uo[2], hdlc on engine 1 reading it there.
+    #scaled to 80 clocks a bit (750 kbaud, mark 750 khz, space 1.375 mhz)
+    #so a frame runs in seconds; at 1200 baud a bit is 50000. the tdc
+    #channels look away from the tone, their delay lines are slow to simulate
+    from ax25 import frames
+    from test_ax25 import LEVEL, SPLIT, TONE, afsk, hdlc_bits, nrzi, ui_frame
+    bit = 80
+    frame = ui_frame("RS0ISS", "CQ", [], b">ISS")
+    w, end = afsk(nrzi(hdlc_bits([frame], pre=2, post=1)), pin=TONE, bit=bit, jitter=1.0)
+    ls = await setup(dut, w)
+    await ls.tdc(3, 3)
+    await ls.program(0, prog("afsk_demod"), set_base=LEVEL)
+    await ls.program(1, prog("ax25_rx"), in_base=LEVEL, push_thresh=8,
+                     nco_inc=(1 << 32) // bit, pll_on=True, pll_p=2, lc_in=True,
+                     lc_nrzi=True, lc_ones=True, lc_stuff=5, lc_poly=0x8408)
+    await ls.push(0, int(SPLIT * bit * 256))
+    await ls.push(1, 0xFFFF)
+    got = await ls.run(int(end) + 4 * bit, drain=1)
+    assert frames(got) == [(frame, True)], [hex(g) for g in got]
