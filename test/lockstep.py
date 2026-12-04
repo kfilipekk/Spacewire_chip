@@ -138,21 +138,28 @@ class Lockstep:
         v = int(self.top.pc_dbg.value)
         return [(v >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)]
 
-    async def _drain(self, e, after, got):
-        #a host that reads engine e's words as uo[1] shows them waiting
+    async def _drain(self, engines, after, got):
+        #a host that reads the words waiting as uo[1] shows them. with more
+        #than one engine it asks each for its level first
         await after
         while True:
             await RisingEdge(self.dut.clk)
-            if int(self.dut.uo_out.value) >> 1 & 1:
-                lo, hi = await self.h.read(ENG_BASE + 0x20 * e + 10, 2)
-                got.append(lo | (hi << 16))
-            else:
+            if not int(self.dut.uo_out.value) >> 1 & 1:
                 await self.dut.uo_out.value_change
+                continue
+            for e in engines:
+                n = 1
+                if len(engines) > 1:
+                    n = (await self.h.read(ENG_BASE + 0x20 * e + 12, 1))[0] >> 4 & 7
+                for _ in range(n):
+                    lo, hi = await self.h.read(ENG_BASE + 0x20 * e + 10, 2)
+                    got[e].append(lo | (hi << 16))
 
     async def run(self, clocks, check_pins=True, drain=None):
-        #with drain, the model's words from that engine are taken every
-        #clock and the rtl's over spi, and the model's come back. the spi
-        #has to keep up, or the rtl engine stalls on a full fifo
+        #with drain, an engine or a list of them, the rtl's words are read
+        #over spi and the model pops on the clock the rtl does, so an engine
+        #that waits on a full fifo waits on both. the model's words come
+        #back, with what is still in its fifo at the end
         self.ext = self.wave.init
         tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
@@ -173,15 +180,19 @@ class Lockstep:
                 chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
         tasks.append(cocotb.start_soon(self._wave(t0)))
-        rtl_rx, model_rx = [], []
-        if drain is not None:
-            tasks.append(cocotb.start_soon(self._drain(drain, en, rtl_rx)))
+        engines = [] if drain is None else [drain] if isinstance(drain, int) else list(drain)
+        rtl_rx, model_rx = {e: [] for e in engines}, {e: [] for e in engines}
+        if engines:
+            tasks.append(cocotb.start_soon(self._drain(engines, en, rtl_rx)))
         for n in range(clocks):
+            #the host's read strobe for this clock, set by the last
+            pop = int(self.top.rx_pop.value) if engines else 0
             chip.step()
-            if drain is not None:
-                v = chip.pop_rx(drain)
-                if v is not None:
-                    model_rx.append(v)
+            for e in engines:
+                if pop >> e & 1:
+                    v = chip.pop_rx(e)
+                    if v is not None:
+                        model_rx[e].append(v)
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
             #what the engines saw this clock, the synchroniser's output
@@ -209,7 +220,10 @@ class Lockstep:
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
         for t in tasks:
             t.cancel()
-        if drain is not None:
-            assert rtl_rx == model_rx[:len(rtl_rx)] and len(model_rx) - len(rtl_rx) <= 2, \
-                (rtl_rx, model_rx)
-            return model_rx
+        for e in engines:
+            assert rtl_rx[e] == model_rx[e][:len(rtl_rx[e])] and len(model_rx[e]) - len(rtl_rx[e]) <= 1, \
+                (e, rtl_rx[e], model_rx[e])
+            while chip.eng[e].rx:
+                model_rx[e].append(chip.pop_rx(e))
+        if engines:
+            return model_rx[drain] if isinstance(drain, int) else model_rx

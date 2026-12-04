@@ -48,8 +48,11 @@ The east and west passes give Doppler readings the same to the bit and
 opposite phases, which is the point: Doppler alone cannot tell them apart.
 A single gate's worst error is 0.47 Hz, from the edge jitter; with none it
 is 0.16 Hz. This is the model, every piece of which matches the RTL clock
-for clock in its own lockstep test; the three engines together have not
-been run on the RTL as one simulation. Packet decode needs two engines of
+for clock in its own lockstep test. The three engines together run on the
+RTL in `one_pass_three_engines`, scaled to a PPS every 1500 clocks and a
+2.5 MHz IF, with a host draining all three FIFOs over SPI: the RTL and the
+model agree every clock, and the stamps, both gates and the phases land
+within a tap of the truth. Packet decode needs two engines of
 its own and an FM receiver's audio, so it is a second configuration of the
 same tile, below.
 

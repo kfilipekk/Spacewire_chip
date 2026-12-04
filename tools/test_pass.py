@@ -11,6 +11,7 @@
 #freq_count and aoa_phase both stamp channel 1, and can: each engine has a
 #stamp unit of its own, and a channel's stamp goes out to every engine whose
 #stsel picks it (src/vhdl/engine.vhdl), so both get every east edge.
+#test_lockstep's one_pass_three_engines runs the three on the rtl, scaled.
 #
 #snapshots as test_gps: ten minutes is 3.6e10 clocks, so the model runs
 #only around each pps edge and each gate, with the timebase started where

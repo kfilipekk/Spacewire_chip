@@ -543,3 +543,57 @@ async def afsk_to_ax25(dut):
     await ls.push(1, 0xFFFF)
     got = await ls.run(int(end) + 4 * bit, drain=1)
     assert frames(got) == [(frame, True)], [hex(g) for g in got]
+
+
+@cocotb.test(skip=GL)
+async def one_pass_three_engines(dut):
+    #tools/test_pass.py's three engines at once on the rtl, scaled: a pps
+    #every 1500 clocks on pin 18, both antennas' if at 2.5 mhz with 3.17
+    #khz of doppler on pins 0 and 1, west 7.41 clocks behind east. pps_stamp
+    #on channel 0, freq_count on channel 1 and pin 0 over 100 cycles,
+    #aoa_phase on channels 1 then 2, and a host draining all three as uo[1]
+    #asks. aoa pushes faster than spi reads, so it waits on its fifo
+    from interferometer import offset, wrap
+    from test_programs import tone
+    f, lag, n = (2.5e6 + 3170.0) / 60e6, 7.41, 100
+    pps = [180.37 + 1500.29 * k for k in range(5)]
+    w = tone(0, f, 10.3, 7100)
+    for t, lvl in tone(1, f, 10.3 + lag, 7100).tr[1]:
+        w.edge(1, t, lvl)
+    for t in pps:
+        w.edge(18, t, 1)
+        w.edge(18, t + 100, 0)
+    ls = await setup(dut, w)
+    await ls.tdc(0, 1)
+    await ls.tdc_cal(92)
+    await ls.program(0, prog("pps_stamp"))
+    await ls.program(1, prog("freq_count"), in_base=0)
+    await ls.program(2, prog("aoa_phase"))
+    await ls.push(1, n - 1)
+    got = await ls.run(7000, drain=(0, 1, 2))
+    tap = 180 / T_PS
+
+    def at(s):
+        #a stamp as a clock since the run started
+        return ((s - (ls.chip.tb0 << 8)) & 0xFFFFFFFF) / 256
+
+    #each pulse to a tap
+    assert len(got[0]) == 5, got[0]
+    for s, t in zip(got[0], pps):
+        assert abs(at(s) - t) < tap, (at(s), t)
+    #freq_count's stamps are east rises, two gates back to back each n
+    #periods to a tap or two
+    rises = [t for t, lvl in w.tr[0] if lvl]
+    assert len(got[1]) >= 4, got[1]
+    for s in got[1]:
+        assert min(abs(at(s) - r) for r in rises) < tap, at(s)
+    gates = [((t1 - t0) & 0xFFFFFFFF) / 256 / n * f - 1 for t0, t1 in zip(got[1][0:4:2], got[1][1:4:2])]
+    for g in gates:
+        assert abs(g) < 2 * tap / n * f, gates
+    #aoa_phase took east on the same channel at the same time
+    phases = [wrap(offset(g), 1 / f) for g in got[2]]
+    assert len(phases) >= 4, phases
+    for p in phases:
+        assert abs(p - lag) < 2 * tap, p
+    print(f"pps {len(got[0])}, gates {', '.join(f'{g * 1e6:+.2f}' for g in gates)} ppm, aoa words {len(phases)},"
+          f" worst {max(abs(p - lag) for p in phases) / tap:.2f} taps")
