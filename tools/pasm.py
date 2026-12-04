@@ -10,7 +10,8 @@
 #       jmp x--, bit
 #   .wrap
 #
-#comments start with ; and numbers can be 0x.., 0b.. or a .define name
+#comments start with ; and numbers can be 0x.., 0b.., a .define name or a
+#label, its address
 
 import argparse
 import os
@@ -49,6 +50,8 @@ def _num(tok, prog, line):
     tok = tok.strip()
     if tok in prog.defines:
         return prog.defines[tok]
+    if tok in prog.labels:
+        return prog.labels[tok]
     try:
         return int(tok, 0)
     except ValueError:
