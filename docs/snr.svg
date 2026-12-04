@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520">
+<rect x="0" y="0" width="800" height="520" fill="white"/>
+<text x="425" y="18" font-size="14" text-anchor="middle">zero adc radio in thermal noise, comparator with hysteresis, 60 mhz clock</text>
+<text x="425" y="34" font-size="12" text-anchor="middle">aprs frames decoded (afsk_demod + ax25_rx), fm if 15 khz</text>
+<text x="425" y="284" font-size="12" text-anchor="middle">doppler error, rms (freq_count on a 1 mhz if), if 10 khz</text>
+<line x1="70.0" y1="40" x2="70.0" y2="220" stroke="lightgray"/>
+<line x1="70.0" y1="290" x2="70.0" y2="470" stroke="lightgray"/>
+<line x1="70.0" y1="470" x2="70.0" y2="475" stroke="black"/>
+<text x="70.0" y="488" font-size="11" text-anchor="middle">40</text>
+<line x1="188.3" y1="40" x2="188.3" y2="220" stroke="lightgray"/>
+<line x1="188.3" y1="290" x2="188.3" y2="470" stroke="lightgray"/>
+<line x1="188.3" y1="470" x2="188.3" y2="475" stroke="black"/>
+<text x="188.3" y="488" font-size="11" text-anchor="middle">50</text>
+<line x1="306.7" y1="40" x2="306.7" y2="220" stroke="lightgray"/>
+<line x1="306.7" y1="290" x2="306.7" y2="470" stroke="lightgray"/>
+<line x1="306.7" y1="470" x2="306.7" y2="475" stroke="black"/>
+<text x="306.7" y="488" font-size="11" text-anchor="middle">60</text>
+<line x1="425.0" y1="40" x2="425.0" y2="220" stroke="lightgray"/>
+<line x1="425.0" y1="290" x2="425.0" y2="470" stroke="lightgray"/>
+<line x1="425.0" y1="470" x2="425.0" y2="475" stroke="black"/>
+<text x="425.0" y="488" font-size="11" text-anchor="middle">70</text>
+<line x1="543.3" y1="40" x2="543.3" y2="220" stroke="lightgray"/>
+<line x1="543.3" y1="290" x2="543.3" y2="470" stroke="lightgray"/>
+<line x1="543.3" y1="470" x2="543.3" y2="475" stroke="black"/>
+<text x="543.3" y="488" font-size="11" text-anchor="middle">80</text>
+<line x1="661.7" y1="40" x2="661.7" y2="220" stroke="lightgray"/>
+<line x1="661.7" y1="290" x2="661.7" y2="470" stroke="lightgray"/>
+<line x1="661.7" y1="470" x2="661.7" y2="475" stroke="black"/>
+<text x="661.7" y="488" font-size="11" text-anchor="middle">90</text>
+<line x1="780.0" y1="40" x2="780.0" y2="220" stroke="lightgray"/>
+<line x1="780.0" y1="290" x2="780.0" y2="470" stroke="lightgray"/>
+<line x1="780.0" y1="470" x2="780.0" y2="475" stroke="black"/>
+<text x="780.0" y="488" font-size="11" text-anchor="middle">100</text>
+<text x="425" y="506" font-size="12" text-anchor="middle">c/n0, db-hz (snr in the 15 khz if is 41.8 less, in the 10 khz if 40 less)</text>
+<line x1="70" y1="220.0" x2="780" y2="220.0" stroke="lightgray"/>
+<text x="66" y="224.0" font-size="11" text-anchor="end">0%</text>
+<line x1="70" y1="175.0" x2="780" y2="175.0" stroke="lightgray"/>
+<text x="66" y="179.0" font-size="11" text-anchor="end">25%</text>
+<line x1="70" y1="130.0" x2="780" y2="130.0" stroke="lightgray"/>
+<text x="66" y="134.0" font-size="11" text-anchor="end">50%</text>
+<line x1="70" y1="85.0" x2="780" y2="85.0" stroke="lightgray"/>
+<text x="66" y="89.0" font-size="11" text-anchor="end">75%</text>
+<line x1="70" y1="40.0" x2="780" y2="40.0" stroke="lightgray"/>
+<text x="66" y="44.0" font-size="11" text-anchor="end">100%</text>
+<line x1="70" y1="470.0" x2="780" y2="470.0" stroke="lightgray"/>
+<text x="66" y="474.0" font-size="11" text-anchor="end">0.01 hz</text>
+<line x1="70" y1="434.0" x2="780" y2="434.0" stroke="lightgray"/>
+<text x="66" y="438.0" font-size="11" text-anchor="end">0.1 hz</text>
+<line x1="70" y1="398.0" x2="780" y2="398.0" stroke="lightgray"/>
+<text x="66" y="402.0" font-size="11" text-anchor="end">1 hz</text>
+<line x1="70" y1="362.0" x2="780" y2="362.0" stroke="lightgray"/>
+<text x="66" y="366.0" font-size="11" text-anchor="end">10 hz</text>
+<line x1="70" y1="326.0" x2="780" y2="326.0" stroke="lightgray"/>
+<text x="66" y="330.0" font-size="11" text-anchor="end">100 hz</text>
+<line x1="70" y1="290.0" x2="780" y2="290.0" stroke="lightgray"/>
+<text x="66" y="294.0" font-size="11" text-anchor="end">1000 hz</text>
+<line x1="70" y1="58.0" x2="780" y2="58.0" stroke="gray" stroke-dasharray="4,3"/>
+<line x1="70" y1="398.0" x2="780" y2="398.0" stroke="gray" stroke-dasharray="4,3"/>
+<rect x="70" y="40" width="710" height="180" fill="none" stroke="black"/>
+<rect x="70" y="290" width="710" height="180" fill="none" stroke="black"/>
+<polyline points="150.0,220.0 161.8,220.0 173.7,211.0 185.5,107.5 197.3,67.0 209.2,44.5 221.0,40.0 232.8,40.0" fill="none" stroke="blue" stroke-width="2"/>
+<circle cx="150.0" cy="220.0" r="3" fill="blue"/>
+<circle cx="161.8" cy="220.0" r="3" fill="blue"/>
+<circle cx="173.7" cy="211.0" r="3" fill="blue"/>
+<circle cx="185.5" cy="107.5" r="3" fill="blue"/>
+<circle cx="197.3" cy="67.0" r="3" fill="blue"/>
+<circle cx="209.2" cy="44.5" r="3" fill="blue"/>
+<circle cx="221.0" cy="40.0" r="3" fill="blue"/>
+<circle cx="232.8" cy="40.0" r="3" fill="blue"/>
+<polyline points="185.5,202.0 232.8,193.0 280.2,130.0 327.5,103.0 374.8,76.0 422.2,40.0" fill="none" stroke="darkorange" stroke-width="2"/>
+<circle cx="185.5" cy="202.0" r="3" fill="darkorange"/>
+<circle cx="232.8" cy="193.0" r="3" fill="darkorange"/>
+<circle cx="280.2" cy="130.0" r="3" fill="darkorange"/>
+<circle cx="327.5" cy="103.0" r="3" fill="darkorange"/>
+<circle cx="374.8" cy="76.0" r="3" fill="darkorange"/>
+<circle cx="422.2" cy="40.0" r="3" fill="darkorange"/>
+<polyline points="70.0,290.0 117.3,290.0 164.7,333.8 212.0,342.2 259.3,350.2 306.7,357.9 354.0,365.4 401.3,372.9 448.7,380.1 496.0,387.0 543.3,394.5 590.7,401.9 638.0,408.1 685.3,413.7 732.7,422.6 780.0,428.4" fill="none" stroke="blue" stroke-width="2"/>
+<circle cx="70.0" cy="290.0" r="3" fill="blue"/>
+<circle cx="117.3" cy="290.0" r="3" fill="blue"/>
+<circle cx="164.7" cy="333.8" r="3" fill="blue"/>
+<circle cx="212.0" cy="342.2" r="3" fill="blue"/>
+<circle cx="259.3" cy="350.2" r="3" fill="blue"/>
+<circle cx="306.7" cy="357.9" r="3" fill="blue"/>
+<circle cx="354.0" cy="365.4" r="3" fill="blue"/>
+<circle cx="401.3" cy="372.9" r="3" fill="blue"/>
+<circle cx="448.7" cy="380.1" r="3" fill="blue"/>
+<circle cx="496.0" cy="387.0" r="3" fill="blue"/>
+<circle cx="543.3" cy="394.5" r="3" fill="blue"/>
+<circle cx="590.7" cy="401.9" r="3" fill="blue"/>
+<circle cx="638.0" cy="408.1" r="3" fill="blue"/>
+<circle cx="685.3" cy="413.7" r="3" fill="blue"/>
+<circle cx="732.7" cy="422.6" r="3" fill="blue"/>
+<circle cx="780.0" cy="428.4" r="3" fill="blue"/>
+<polyline points="117.3,290.0 164.7,298.1 212.0,375.2 259.3,384.5 306.7,392.2 354.0,399.5 401.3,406.9 448.7,413.9 496.0,421.3 543.3,428.5" fill="none" stroke="green" stroke-width="2"/>
+<circle cx="117.3" cy="290.0" r="3" fill="green"/>
+<circle cx="164.7" cy="298.1" r="3" fill="green"/>
+<circle cx="212.0" cy="375.2" r="3" fill="green"/>
+<circle cx="259.3" cy="384.5" r="3" fill="green"/>
+<circle cx="306.7" cy="392.2" r="3" fill="green"/>
+<circle cx="354.0" cy="399.5" r="3" fill="green"/>
+<circle cx="401.3" cy="406.9" r="3" fill="green"/>
+<circle cx="448.7" cy="413.9" r="3" fill="green"/>
+<circle cx="496.0" cy="421.3" r="3" fill="green"/>
+<circle cx="543.3" cy="428.5" r="3" fill="green"/>
+<polyline points="70.0,318.7 93.7,322.3 117.3,325.9 141.0,329.5 164.7,333.1 188.3,336.7 212.0,340.3 235.7,343.9 259.3,347.5 283.0,351.1 306.7,354.7 330.3,358.3 354.0,361.9 377.7,365.5 401.3,369.1 425.0,372.7 448.7,376.3 472.3,379.9 496.0,383.5 519.7,387.1 543.3,390.7 567.0,394.3 590.7,397.9 614.3,401.5 638.0,405.1 661.7,408.7 685.3,412.3 709.0,415.9 732.7,419.5 756.3,423.1 780.0,426.7" fill="none" stroke="blue" stroke-width="1" stroke-dasharray="2,3"/>
+<polyline points="70.0,354.7 93.7,358.3 117.3,361.9 141.0,365.5 164.7,369.1 188.3,372.7 212.0,376.3 235.7,379.9 259.3,383.5 283.0,387.1 306.7,390.7 330.3,394.3 354.0,397.9 377.7,401.5 401.3,405.1 425.0,408.7 448.7,412.3 472.3,415.9 496.0,419.5 519.7,423.1 543.3,426.7 567.0,430.3 590.7,433.9 614.3,437.5 638.0,441.1 661.7,444.7 685.3,448.3 709.0,451.9 732.7,455.5 756.3,459.1 780.0,462.7" fill="none" stroke="green" stroke-width="1" stroke-dasharray="2,3"/>
+<line x1="80" y1="52" x2="100" y2="52" stroke="blue" stroke-width="2"/>
+<text x="106" y="56" font-size="11">no fading</text>
+<line x1="80" y1="68" x2="100" y2="68" stroke="darkorange" stroke-width="2"/>
+<text x="106" y="72" font-size="11">rayleigh, fd 1 hz</text>
+<line x1="550" y1="302" x2="570" y2="302" stroke="blue" stroke-width="2"/>
+<text x="576" y="306" font-size="11">1 ms gate</text>
+<line x1="550" y1="318" x2="570" y2="318" stroke="green" stroke-width="2"/>
+<text x="576" y="322" font-size="11">10 ms gate</text>
+<line x1="550" y1="334" x2="570" y2="334" stroke="gray" stroke-width="2" stroke-dasharray="2,3"/>
+<text x="576" y="338" font-size="11">phase noise at the two ends</text>
+<text x="776" y="54.0" font-size="11" text-anchor="end">90%</text>
+<text x="776" y="394.0" font-size="11" text-anchor="end">1 hz</text>
+</svg>

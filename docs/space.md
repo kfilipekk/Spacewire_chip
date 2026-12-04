@@ -160,6 +160,35 @@ to 8. A tone change shows at a crossing, which leaves an eye of half a bit.
 The loop is phase only, its finest rate step is too coarse for 50000 clocks
 a bit, and 9600 baud G3RUH needs a descrambler the chip does not have.
 
+### Real signals
+
+`tools/real_pass.py` takes passes from the SatNOGS archive. In observation
+15573334, the ISS's 437.825 MHz APRS downlink heard near Phoenix on 2
+December 2026, 30 degrees up at best, the FM audio goes through a 900 to
+2500 Hz filter and a comparator with hysteresis (`tools/realistic_rf.py`),
+and only its edges reach `afsk_demod` and `ax25_rx` on the model: all seven
+bursts decode with a good FCS, the five different frames SatNOGS decoded.
+In 15573410, CUTE-1's 436.836 MHz beacon 86 degrees up, the station has
+taken the TLE's Doppler out, so `freq_count` on the tone's edges sees the
+real Doppler less the TLE's. Where C/N0 is 30 dB-Hz or more its 85 ms gates
+agree with the audio's phase slope to 0.62 Hz rms, and the residual stays
+within 3.6 Hz, so the TLE's +9.4 to -9.4 kHz curve held to that. The chip
+only saw the residual here: following the whole swing needs IQ or an
+uncorrected receiver, which SatNOGS does not publish.
+
+`tools/plot_snr.py` sweeps thermal noise, C/N0 being the SNR in a bandwidth
+plus 10 log10 of it. AFSK at 3 kHz deviation in a 15 kHz FM IF decodes 90%
+of frames from 9.4 dB in the IF (51.2 dB-Hz), the FM threshold, and from 26
+dB (67.8 dB-Hz) in Rayleigh fading at 1 Hz. A count on a 1 MHz IF in a 10
+kHz filter, wide enough for the Doppler, is noise at a gate's two ends, 1 /
+(2 pi T sqrt(SNR)): 1 Hz rms needs 41.9 dB (81.9 dB-Hz) with a 1 ms gate and
+23.2 dB (63.2 dB-Hz) with 10 ms; cycles slip under 10 dB. The 150 ps of
+jitter in the pass above is 57 dB in 10 kHz, so its 0.18 Hz is a strong
+signal; a beacon at 20 to 46 dB-Hz, like CUTE-1's, needs gates near a second
+or a narrower filter that follows the carrier.
+
+![decode and doppler against noise](snr.svg)
+
 ## Part 2: spacecraft buses
 
 ### SpaceWire
