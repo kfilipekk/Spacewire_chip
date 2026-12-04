@@ -407,6 +407,34 @@ async def m1553_loop_back(dut):
 
 
 @cocotb.test(skip=GL)
+async def m1553_rt_answers(dut):
+    #a receive command and its data word in, the status out on chip, at 12
+    #clocks a half bit
+    from pasm import assemble
+    from pemu import m1553_rt_define, m1553_status
+    from test_m1553_rt import command, halves, raw, rt_words
+    half, w, t = 12, Waveform(), 20.37
+    words = [(1, command(5, 0, 3, 1)), (0, 0x1234)]
+    for word in words:
+        for h in halves(*word):
+            w.edge(0, t, h)
+            w.edge(1, t, 1 - h)
+            t += half
+    w.edge(0, t, 0)
+    w.edge(1, t, 0)
+    ls = await setup(dut, w)
+    rt = assemble(prog("m1553_rt"), m1553_rt_define(5))
+    await ls.program(0, rt, pair=True, in_right=False, out_right=False, out_base=TX,
+                     set_base=TX, set_count=2, nco_inc=(1 << 32) // half, lc_in=True,
+                     lc_out=True, lc_diff=True, lc_poly=1)
+    await ls.push(0, m1553_status(5))
+    await ls.run(int(t) + 60 * half)
+    got = rt_words(ls.chip.trace, t, len(ls.chip.trace) - 40 * half, half)
+    assert [g[:3] for g in got] == [(1, 5 << 11, True)], got
+    assert await rx_all(ls, 0) == [raw(*x) for x in words]
+
+
+@cocotb.test(skip=GL)
 async def spw_rx_characters(dut):
     from test_programs import spw_bits, spw_rx_word, spw_wave
     msg = [0xA5, ("bad", "eop"), "null", 0x3C]

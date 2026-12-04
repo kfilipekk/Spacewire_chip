@@ -242,6 +242,39 @@ both syncs, flags a parity error, and holds on a sender 1.5% slow to 1% fast;
 transmit loops back into receive between two engines, and both run in
 lockstep on the RTL.
 
+#### A remote terminal with no host in the loop
+
+The standard wants a remote terminal's status word 4 to 12 us after a
+command, from the mid bit crossing of the last word's parity to the mid
+sync crossing of the status, and the host is a few microseconds an SPI
+access away. `programs/m1553_rt.pasm` (60 words, one engine paired with the
+next one's bank) answers on its own. It receives every word as
+`m1553_rx` does and gives it to the host, checks parity and the address
+against `RT` in the program, and for a command to it either takes the
+command's count of data words and then sends the status (receive), or sends
+the status and then the count of data words (transmit), 0 counting 32. The
+host keeps one status word staged in the transmit FIFO with its parity and
+a gap in half bits, and refreshes it between messages; transmit data follow
+as the FIFO has room. A bad parity, another address, broadcast, a short
+message or a data word with bad parity get no answer, and broadcast data
+still reach the host.
+
+`tools/test_m1553_rt.py` runs it against a bus controller with its own
+encoder and decoder, a transceiver that hears the terminal's own output
+200 ns late, and a host that takes 4 us an access: receive with 1 and 32
+data words, transmit with 3 and 32, the cases with no answer, and messages
+back to back with the controller 0.5% fast and slow. Every answer decodes
+and the status lands 1.86 us plus half the gap after the parity, 5.36 us
+with the default gap of 7: 5.26 to 5.46 us over all 14 answers, within
+Notice 1's 7 us. Gaps of 5 to 19 keep a controller 0.5% off inside 4 to 12.
+The transceivers' own delays, a few hundred ns, come on top. A command and
+its status run in lockstep on the RTL at 12 clocks a half bit.
+
+Mode codes are taken as subaddresses, so a mode command gets the wrong
+number of data words; a terminal receiving from another terminal (RT to
+RT) does not answer; the address is in the program rather than on strap
+pins, and the status word is the host's to fill in.
+
 ### Time transfer
 
 PTP (IEEE 1588) and spacecraft time distribution rest on a two way

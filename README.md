@@ -21,9 +21,9 @@ measurement grade:
 - deadlines on a 48 bit timebase, so a frame can start on an exact clock
 
 Programs in `programs/`: UART, SPI controller and target, I2C, CAN transmit and
-receive, MIL-STD-1553B transmit and receive, SpaceWire transmit and receive
-at the 10 Mbit/s a link starts at, 1-Wire, WS2812, NEC IR, an I2C setup
-time meter, a SpaceWire data to strobe skew meter, two way time transfer
+receive, MIL-STD-1553B transmit, receive and a remote terminal, SpaceWire
+transmit and receive at the 10 Mbit/s a link starts at, 1-Wire, WS2812, NEC
+IR, an I2C setup time meter, a SpaceWire data to strobe skew meter, two way time transfer
 and a cable meter (`tt_ping`, `tt_echo`), and APRS from a squared tone, an
 AFSK demodulator on zero crossings and an AX.25 receiver (`afsk_demod`,
 `ax25_rx`). The ISA is in `docs/isa.md`, how it is checked in
