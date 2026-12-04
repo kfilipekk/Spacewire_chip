@@ -186,7 +186,7 @@ def if_edges(snr_db, doppler, cycles, seed, bw=IF_CW, hyst=0.1, fd=None, k_db=No
     return comparator(s, fs, hyst * np.sqrt(2))
 
 
-def count_gate(edges, init, cycles, pin=0, scale=CLOCK):
+def count_gate(edges, init, cycles, pin=0, scale=CLOCK, prog="freq_count"):
     #freq_count over cycles on channel 1, the frequency in hz, None if the
     #gate never closed. scale is clocks a second of the edges
     t0 = 10.0
@@ -194,7 +194,7 @@ def count_gate(edges, init, cycles, pin=0, scale=CLOCK):
     chip = Chip(w)
     chip.tdc_pin[1] = pin
     chip.cal = 92
-    load(chip, 0, "freq_count", in_base=pin)
+    load(chip, 0, prog, in_base=pin)
     chip.push_tx(0, cycles - 1)
     got = []
     end = t0 + edges[-1][0] * scale if edges else 0
@@ -208,7 +208,8 @@ def count_gate(edges, init, cycles, pin=0, scale=CLOCK):
     return cycles / (((got[1] - got[0]) & 0xFFFFFFFF) / 256) * scale
 
 
-def if_gate(snr_db, doppler, cycles=1000, seed=0, **kw):
+def if_gate(snr_db, doppler, cycles=1000, seed=0, prog="freq_count", **kw):
+    #prog picks freq_count or freq_count_hold, the holdoff variant
     edges, init = if_edges(snr_db, doppler, cycles, seed, **kw)
-    f = count_gate(edges, init, cycles)
+    f = count_gate(edges, init, cycles, prog=prog)
     return None if f is None else f - F_IF

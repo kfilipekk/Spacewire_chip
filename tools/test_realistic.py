@@ -89,6 +89,23 @@ def test_doppler_gate_against_thermal_noise():
     assert want / 2 < rms < want * 2, (rms, want, err)
 
 
+def test_freq_count_chatters_without_holdoff():
+    #wide if at 15 db with small hyst: noise chatters right after an edge
+    #and the counter takes an extra cycle, about 1000 hz in a 1 ms gate
+    for seed in (2, 3):
+        err = rf.if_gate(15.0, 0.0, cycles=1000, seed=seed, bw=10e6, hyst=0.01)
+        assert err is not None and abs(err) > 500, (seed, err)
+
+
+def test_freq_count_holdoff_ignores_chatter():
+    #same tone with 30 clocks of holdoff: the extra edge falls inside and
+    #the gate is back near thermal noise, tens of hz at 15 db
+    for seed in (2, 3):
+        err = rf.if_gate(15.0, 0.0, cycles=1000, seed=seed, bw=10e6, hyst=0.01,
+                         prog="freq_count_hold")
+        assert err is not None and abs(err) < 100, (seed, err)
+
+
 def test_real_pass_squelch_and_decode_offline():
     #a pass's audio made up the way satnogs records it, hiss, then a frame
     #at 20 db in the fm if, then hiss; the squelch finds it and the chip

@@ -130,7 +130,8 @@ def _encode(mn, args, prog, line):
     raise AsmError(f"line {line}: unknown instruction {mn!r}")
 
 
-def assemble(text):
+def assemble(text, defines=None):
+    #defines given here win over the program's own, a host setting
     prog = Program()
     body = []
     #first pass: directives, labels, and where each instruction lands
@@ -158,6 +159,8 @@ def assemble(text):
             elif d == ".define":
                 name, val = rest.split(None, 1)
                 prog.defines[name] = _num(val, prog, lineno)
+                if defines and name in defines:
+                    prog.defines[name] = defines[name]
             elif d == ".wrap_target":
                 prog.wrap_target = len(body)
             elif d == ".wrap":

@@ -135,3 +135,27 @@ class Pemu:
         #the channel's last stamp in clocks, its edge and how many so far
         lo, hi, cr, hits = self.read(TIME_BASE + 4 * ch, 4)
         return ((hi << 16) | lo) / 256, (cr >> 8) & 1, hits
+
+
+#mil-std-1553b remote terminal words for programs/m1553_rt.pasm
+def m1553_parity(word):
+    #odd parity over the 16 bits
+    return 1 - bin(word & 0xFFFF).count("1") % 2
+
+
+def m1553_status(rt, bits=0, gap=7):
+    #the staged status: gap in half bits, the status sync, the rt address on
+    #top of the status bits, its parity. 1.86 + gap / 2 us response, so 5 to
+    #19 for the standard's 4 to 12 with a controller 0.5% off
+    word = ((rt & 31) << 11) | (bits & 0x7FF)
+    return (gap << 18) | (1 << 17) | (word << 1) | m1553_parity(word)
+
+
+def m1553_data(word):
+    #a transmit data word, data sync
+    return ((word & 0xFFFF) << 1) | m1553_parity(word)
+
+
+def m1553_rt_define(rt):
+    #the RT define of m1553_rt, the command sync over the address
+    return {"RT": 32 + (rt & 31)}

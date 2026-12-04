@@ -232,6 +232,46 @@ None of this is CAN hardware. The same unit with NRZI, a differential pair,
 stuffing after six ones and a CRC-16 polynomial is what `usb_ls_tx.pasm`
 uses for low speed USB.
 
+## Related work
+
+Several existing parts cover part of this ground, as the table shows.
+
+| Design | What it is | I/O timing | Programmable protocols | Sub-clock capture / launch | Self-calibration | Redundancy |
+| --- | --- | --- | --- | --- | --- | --- |
+| Raspberry Pi RP2350 PIO | programmable I/O state machines in an MCU | one clock, 6.67 ns at 150 MHz | yes (32-instruction programs) | no | n/a | no |
+| TI PRU-ICSS (AM335x) | real-time 32-bit RISC coprocessors | 5 ns at 200 MHz | yes | no | n/a | no (parity on memories) |
+| XMOS xCORE | hardware-threaded event-driven MCU | port timing 2.5 to 10 ns | yes | no | n/a | no |
+| NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
+| TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
+| ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
+| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | none on this tapeout |
+
+The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
+and capture with background calibration. Those are fixed-function timers
+attached to a DSP, not an instruction set that runs arbitrary line codes.
+ETH lockstep work protects compute cores, not timed I/O. What this chip adds
+is sub-clock time as something a protocol program reads directly, on the
+same engines that run SpaceWire, MIL-STD-1553B and the radio. The
+programmable I/O engine, deterministic timing, delay-line TDCs and lockstep
+are each established ideas, and the contribution is putting them together.
+
+## Radiation
+
+The chip is built on the IHP open SG13CMOS5L kit, for which there is no
+public heavy-ion or total-dose beam data. IHP radiation results are for its
+separate space process SG13RH, which this design does not use, so they must
+not be quoted for this chip. The chip therefore makes no radiation-hardness
+claim, and is at most a candidate for a low Earth orbit CubeSat
+demonstration, behind a board-level latch-up current-limiting switch.
+Published LEO dose estimates put the 5-year dose behind 3 mm of aluminium at
+roughly 2 to 5 krad(Si) at 450 km and 51.6 degrees, and 8 to 18 krad(Si) at
+600 km sun-synchronous. ECSS-E-ST-10-12C only lets a part be treated as
+latch-up immune with beam data showing a threshold of at least 60 MeV
+cm2/mg, and design rules alone are not enough. Program and configuration are
+held in latches, which a glitch on a write line could overwrite, so the host
+can read back and rewrite them (scrubbing), and the engines are identical,
+which leaves room for a voted mode in a later version.
+
 ## Limits and trade offs
 
 - A bank is 32 instructions, 64 with a pair, and the programs reload each
