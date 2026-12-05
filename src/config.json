@@ -40,6 +40,20 @@
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
   "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\..*",
 
+  "//": "engine fences (librelane_plugin_pemu), off unless PEMU_FENCES is 1: each engine",
+  "//": "placed in a column of its own, shared logic between, see docs/architecture.md",
+  "meta": {
+    "version": 1,
+    "flow": "Classic",
+    "substituting_steps": {
+      "-OpenROAD.GlobalPlacement": "Pemu.EngineFences",
+      "+OpenROAD.GlobalPlacement": "Pemu.ReleaseFences",
+      "-OpenROAD.FillInsertion": "Pemu.FenceCheck"
+    }
+  },
+  "PEMU_FENCES": 0,
+  "PEMU_FENCE_CFG": 0,
+
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
