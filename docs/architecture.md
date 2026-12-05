@@ -247,6 +247,13 @@ is clk / 8, 7.5 MHz. In simulation, with no pad delay at all, reads at
 clk / 6 already come back a bit late, and writes pass even at clk / 2, a
 clock a level, which on silicon would have no margin at all.
 
+Streamed, a 32 bit FIFO word costs 32 sck periods once the 24 bit header is
+sent: 2.13 us at 15 MHz writing, 15 Mbit/s, and 4.27 us at 7.5 MHz reading,
+7.5 Mbit/s. A SpaceWire link at 10 Mbit/s carries at most 8 Mbit/s of data
+(10 bits a character), so the host keeps a sender fed, but a receiver at the
+full rate would outrun the reads: the link's credit, 8 characters an FCT,
+is what holds the far end back to what the host can take.
+
 | Address | What |
 | --- | --- |
 | 0x0000-0x00ff | program memory, bank b at 64 * b |
@@ -254,12 +261,8 @@ clock a level, which on silicon would have no margin at all.
 | 0x8010-0x8015 | pin out, pin directions, open drain, low and high words |
 | 0x8016 | engine enables, one bit each, so engines start on one clock |
 | 0x8017 | the two pins xored into pin 19 |
-<<<<<<< HEAD
-| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal, the DTC and channel 0's input |
-=======
 | 0x8018-0x801b | TMR mode and fault, resync, upset count, write lock (below) |
-| 0x8020-0x802e | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal |
->>>>>>> v2-tmr
+| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal, the DTC and channel 0's input |
 | 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
 
 The full map is in the header of `src/vhdl/pemu_top.vhdl`.
@@ -438,11 +441,7 @@ Several existing parts cover part of this ground, as the table shows.
 | NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
 | TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
 | ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
-<<<<<<< HEAD
-| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on uo[2] through a DTC | on-chip ring oscillator code-density calibration | none on this tapeout |
-=======
-| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | v2: TMR mode, the three engines voted on the pins |
->>>>>>> v2-tmr
+| This chip | three timed protocol engines | ~150 ps capture | yes (32-word banks, pairable) | capture yes, launch on uo[2] through a DTC | on-chip ring oscillator and DTC loop back calibration | v2: TMR mode, the three engines voted on the pins |
 
 The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
 and capture with background calibration. Those are fixed-function timers

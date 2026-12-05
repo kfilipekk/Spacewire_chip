@@ -37,7 +37,7 @@ program, sets an engine's pins and rate, and starts it, for example a UART
 transmitter on pin 4 (uo[2]):
 
 ```python
-chip = Pemu(spi_xfer)          #spi mode 0, sck under 15 mhz
+chip = Pemu(spi_xfer)          #spi mode 0, sck to 15 mhz writing, 7.5 reading
 chip.program(0, uart_tx_words, out_base=4, side_base=4,
              nco_inc=nco_inc(60_000_000, 115200))
 chip.pins(dirs=1 << 4)
