@@ -349,9 +349,10 @@ pins, and the status word is the host's to fill in.
 PTP (IEEE 1588) and spacecraft time distribution rest on a two way
 exchange. `programs/tt_ping.pasm` sends an edge on a deadline and stamps
 the edge back on TDC channel 1, `programs/tt_echo.pasm` stamps one and
-answers a fixed time later. A send is exact, on the pad 2 clocks after the
+answers a fixed time later. A send is exact, on the pad 3 clocks after the
 deadline (`wait time` passes on the clock TB reaches it, `set` runs on the
-next, the pin changes on the one after), checked on the RTL; a receive is
+next, the engine's pin register takes it on the one after and the shared
+one on the next), checked on the RTL; a receive is
 a stamp to a tap. From the master's t1 and t4 and the slave's t2 and t3,
 `host/timing.py` gives the offset ((t2 - t1) - (t4 - t3)) / 2 and the
 delay, the sum over 2.

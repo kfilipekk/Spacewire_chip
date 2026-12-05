@@ -8,7 +8,7 @@
 
 C = 299792458.0
 VF = 0.66      #velocity factor of a solid polyethylene coax
-TX_LAT = 2     #clocks from a deadline to the edge on the pad
+TX_LAT = 3     #clocks from a deadline to the edge on the pad
 
 
 def span(a, b):

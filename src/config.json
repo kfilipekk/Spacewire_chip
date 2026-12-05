@@ -32,7 +32,7 @@
   "CLOCK_PORT": "clk",
 
   "//": "area mapping, the default delay mapping buffers half the design",
-  "SYNTH_STRATEGY": "AREA 0",
+  "SYNTH_STRATEGY": "AREA 2",
 
 
   "//": "60 mhz, the tdc line is a false path and kept from resizing",
@@ -64,6 +64,11 @@
   "FP_SIZING": "absolute",
 
   "GRT_ALLOW_CONGESTION": 1,
+  "RUN_POST_GRT_DESIGN_REPAIR": 1,
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
+  "PNR_CORNERS": ["nom_fast_1p32V_m40C", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 20,
+  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 20,
 
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,

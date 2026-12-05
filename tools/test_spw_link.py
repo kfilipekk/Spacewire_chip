@@ -69,7 +69,7 @@ class Bench:
             if chip.eng[0].pc == LINK_RESET and pc0 != LINK_RESET:
                 self.resets.append(chip.n)
             st = self.state()
-            if chip.n > 4 and (not self.log or self.log[-1][1] != st):  #side set out
+            if chip.n > 6 and (not self.log or self.log[-1][1] != st):  #side set out
                 self.log.append((chip.n, st))
             pad = chip.trace[-1]
             self.host.poll((pad >> ATTN) & 3, lambda: chip.pop_rx(0),

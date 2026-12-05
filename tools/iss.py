@@ -74,6 +74,7 @@ class Engine:
 
     def reset(self):
         self.enabled = False
+        self.live = False  #enabled as the engine sees it, a clock late
         self.pc = 0
         self.x = self.y = 0
         self.isr = self.isr_cnt = 0
@@ -115,6 +116,7 @@ class Chip:
         self.od = 0
         self.xor_pins = (0, 0)  #pin 19 is these two xored
         self.irq = 0
+        self.pend = []  #the engines' pin writes, a clock on the way to the pins
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
         self.cal = 92                    #taps a clock
@@ -205,10 +207,10 @@ class Chip:
         self.pc0 = [e.pc for e in self.eng]
         self._tdc()
         for e in self.eng:
-            if e.enabled:
+            if e.live:
                 self._stamp(e, vis, prev)
             e.tick = False
-            if e.cfg["nco_inc"] and e.enabled:
+            if e.cfg["nco_inc"] and e.live:
                 e.nco += (e.cfg["nco_inc"] + e.adj) & M32
                 if e.nco >> 32:
                     e.tick = True
@@ -220,11 +222,16 @@ class Chip:
                     e.nco = (e.nco - (err >> e.cfg["pll_p"])) & M32
                     if e.cfg["pll_i"]:
                         e.adj = (e.adj - (err >> e.cfg["pll_i"])) & M32
-            if e.enabled:
+            if e.live:
                 w, s, c = self._exec(e, vis)
                 writes += w
                 irq_set |= s
                 irq_clr |= c
+        #each engine's pins go through a register of its own before the
+        #shared one, so they land a clock after the engine set them
+        writes, self.pend = self.pend, writes
+        for e in self.eng:
+            e.live = e.enabled
         for mask, val, is_dir in writes:
             if is_dir:
                 self.dirs = (self.dirs & ~mask) | (val & mask)

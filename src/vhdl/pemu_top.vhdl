@@ -73,6 +73,15 @@ architecture rtl of tt_um_kfilipekk_pemu is
     type pc6_arr is array (natural range <>) of unsigned(5 downto 0);
     signal start_pc      : pc6_arr(0 to ENGINES - 1);
     signal om, ov, dm, dv : u32_arr(0 to ENGINES - 1);
+    --each engine's pins and enable a clock late, so the wire across the die
+    --to the shared pin register gets a clock of its own
+    signal omq, ovq, dmq, dvq : u32_arr(0 to ENGINES - 1);
+    signal en_q          : std_logic_vector(ENGINES - 1 downto 0);
+    --a host read of a bank, its address and bank a clock after the strobe
+    signal hr_addr       : paddr_t;
+    signal hr_sel        : std_logic_vector(ENGINES - 1 downto 0);
+    signal hr_bank       : unsigned(1 downto 0);
+    signal hr_rd         : std_logic;
     type irq_arr is array (natural range <>) of std_logic_vector(7 downto 0);
     signal iset, iclr    : irq_arr(0 to ENGINES - 1);
     signal tx_push, rx_pop : std_logic_vector(ENGINES - 1 downto 0);
@@ -131,9 +140,7 @@ begin
 
     --the host reads a bank through that engine's port while it is stopped
     rd_mux : for e in 0 to ENGINES - 1 generate
-        prog_raddr(e) <= addr(PCBITS - 1 downto 0) when enable(e) = '0' and re = '1'
-                         and prog_sel = '1' and to_integer(addr(7 downto 6)) = e
-                         else pc_arr(e);
+        prog_raddr(e) <= hr_addr when hr_sel(e) = '1' else pc_arr(e);
         pair_v(e) <= cfg(e).pair;
     end generate;
 
@@ -162,7 +169,7 @@ begin
         u_eng : entity work.engine
             port map (
                 clk => clk, rst_n => rst, cfg => cfg(e),
-                enable => enable(e), restart => restart(e), start_pc => start_pc(e),
+                enable => en_q(e), restart => restart(e), start_pc => start_pc(e),
                 pc_out => pc_arr(e), instr => instr_arr(e),
                 vis => s2, prev => s3, pins_now => pin_out, tb24 => tb24,
                 irq_in => irq,
@@ -271,17 +278,34 @@ begin
             irq     <= (others => '0');
             tb      <= (others => '0');
             enable  <= (others => '0');
+            en_q    <= (others => '0');
+            omq <= (others => (others => '0')); ovq <= (others => (others => '0'));
+            dmq <= (others => (others => '0')); dvq <= (others => (others => '0'));
+            hr_addr <= (others => '0'); hr_sel <= (others => '0');
+            hr_bank <= (others => '0'); hr_rd <= '0';
             s1 <= (others => '0'); s2 <= (others => '0'); s3 <= (others => '0');
         elsif rising_edge(clk) then
             tb <= tb + 1;
             s1 <= pad; s2 <= s1; s3 <= s2;
+            en_q <= enable;
+            omq <= om; ovq <= ov; dmq <= dm; dvq <= dv;
+            hr_addr <= addr(PCBITS - 1 downto 0);
+            hr_bank <= addr(7 downto 6);
+            hr_rd   <= re and prog_sel;
+            for k in 0 to ENGINES - 1 loop
+                if enable(k) = '0' and prog_sel = '1' and to_integer(addr(7 downto 6)) = k then
+                    hr_sel(k) <= '1';
+                else
+                    hr_sel(k) <= '0';
+                end if;
+            end loop;
 
             --pins: engines in order, the highest wins, then the host
             o := pin_out; dr := pin_dir;
             irqv := irq;
             for k in 0 to ENGINES - 1 loop
-                o  := (o and not om(k)) or (ov(k) and om(k));
-                dr := (dr and not dm(k)) or (dv(k) and dm(k));
+                o  := (o and not omq(k)) or (ovq(k) and omq(k));
+                dr := (dr and not dmq(k)) or (dvq(k) and dmq(k));
                 irqv := irqv or iset(k);
             end loop;
             for k in 0 to ENGINES - 1 loop
@@ -322,9 +346,6 @@ begin
             if re = '1' then
                 t_rd    <= t_sel;
                 reg_dat <= (others => '0');
-                if prog_sel = '1' then
-                    reg_dat <= instr_arr(to_integer(addr(7 downto 6)) mod ENGINES);
-                end if;
                 case to_integer(addr) is
                     when 16#8000# => reg_dat <= x"c10c";
                     when 16#8001# => reg_dat <= scratch;
@@ -352,6 +373,11 @@ begin
                         when others => null;
                     end case;
                 end if;
+            end if;
+            --a bank word, read through its port the clock after, still a
+            --clock before the spi side takes it
+            if hr_rd = '1' then
+                reg_dat <= instr_arr(to_integer(hr_bank) mod ENGINES);
             end if;
         end if;
     end process;

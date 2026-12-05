@@ -186,4 +186,4 @@ stop:
     chip.run(700)
     first = next(n for n, v in enumerate(chip.trace) if (v >> TX) & 1)
     #mov t, tb ran on clock 0, so the pin goes high a fixed latency after 500
-    assert 500 <= first <= 503, first
+    assert 502 <= first <= 505, first
