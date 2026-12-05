@@ -83,6 +83,10 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
 #measurement and not a timing path
 set_false_path -through [get_pins -hierarchical *u_dly*/X]
 
+#so is the dtc in front of uo[2]: its delay is the point, and its code only
+#changes on the clock the pin does. every path through it ends in its muxes
+set_false_path -through [get_pins -hierarchical *u_dmux*/X]
+
 #the program memory and engine configuration latches only change while the
 #host writes them, with the engines that read them stopped, so what comes
 #out of them is not a path. their inputs are still timed

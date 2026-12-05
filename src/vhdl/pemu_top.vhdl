@@ -3,7 +3,8 @@
 --pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
 --18 the pps on ui[3] (in), 19 two pins xored, for spacewire's data and strobe.
 --ui[2:0] and uo[0] are the host's spi, ui[3] the pps, uo[1] is high while
---any engine has something in its rx fifo.
+--any engine has something in its rx fifo. pin 4 leaves on uo[2] through the
+--time unit's dtc, a delay of a fraction of a clock.
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
@@ -98,6 +99,14 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal t_stamp       : u32_arr(0 to NCH - 1);
     signal t_dat         : std_logic_vector(15 downto 0);
     signal t_sel, t_rd   : std_logic;
+    --uo[2]'s dtc: each engine's fraction of t, the one moving pin 4, and
+    --the code, loaded only on the clock the pin changes, never mid edge
+    type frac_arr is array (natural range <>) of unsigned(7 downto 0);
+    signal t_lo          : frac_arr(0 to ENGINES - 1);
+    signal fw            : std_logic;
+    signal ffrac         : unsigned(7 downto 0);
+    signal dsel, dnext   : unsigned(6 downto 0);
+    signal dtc_q         : std_logic;
 
     component latch_regs is
         port (
@@ -177,7 +186,7 @@ begin
                 irq_set => iset(e), irq_clr => iclr(e),
                 tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
                 rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
-                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
+                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp, t_frac => t_lo(e),
                 pc_dbg => pc_dbg(e), f_dbg => f_dbg(e), st_dbg => open, ir_dbg => open
             );
     end generate;
@@ -231,10 +240,26 @@ begin
         cfg(e).pll_on      <= q(16 * 10 + 8);
     end generate;
 
+    --the fraction of the engine whose write reaches pin 4, the highest as
+    --in the merge
+    frac_p : process (all)
+    begin
+        fw <= '0';
+        ffrac <= (others => '0');
+        for k in 0 to ENGINES - 1 loop
+            if omq(k)(4) = '1' then
+                fw <= '1';
+                ffrac <= t_lo(k);
+            end if;
+        end loop;
+    end process;
+
     t_sel <= '1' when addr(15 downto 4) = x"802" else '0';
     u_time : entity work.time_unit
         port map (
-            clk => clk, rst_n => rst, pad => pad, tb24 => tb24, a => addr(3 downto 0),
+            clk => clk, rst_n => rst, pad => pad, tb24 => tb24,
+            p4 => pin_out(4), dsel => dsel, fw => fw, ffrac => ffrac, dnext => dnext,
+            dout => dtc_q, a => addr(3 downto 0),
             we => we and t_sel, re => re and t_sel, wdat => wdat, rdat => t_dat,
             hit => t_hit, rise => t_rise, stamp => t_stamp
         );
@@ -275,6 +300,7 @@ begin
             pin_out <= (others => '0');
             pin_dir <= (others => '0');
             pin_od  <= (others => '0');
+            dsel    <= (others => '0');
             irq     <= (others => '0');
             tb      <= (others => '0');
             enable  <= (others => '0');
@@ -340,6 +366,9 @@ begin
             end if;
             pin_out <= o;
             pin_dir <= dr;
+            if o(4) /= pin_out(4) then
+                dsel <= dnext;
+            end if;
             pin_od(31 downto 18) <= (others => '0');
             irq <= irqv;
 
@@ -397,7 +426,8 @@ begin
         end loop;
         uo_out(1) <= any;
     end process;
-    uo_out(7 downto 2) <= std_logic_vector(pin_out(9 downto 4));
+    uo_out(2) <= dtc_q;
+    uo_out(7 downto 3) <= std_logic_vector(pin_out(9 downto 5));
     uio_g : for i in 0 to 7 generate
         uio_out(i) <= '0' when pin_od(10 + i) = '1' else pin_out(10 + i);
         uio_oe(i)  <= pin_dir(10 + i) and (not pin_od(10 + i) or not pin_out(10 + i));

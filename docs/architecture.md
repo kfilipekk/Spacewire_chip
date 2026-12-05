@@ -84,9 +84,9 @@ and 8 bits of fraction, and wrap after 0.28 s.
 
 | Channel | Input |
 | --- | --- |
-| 0 | pin 18, the PPS input on ui[3] |
-| 1 | any pin the host picks at 0x802d, or pin 31, the ring oscillator |
-| 2 | any pin the host picks at 0x802d |
+| 0 | pin 18, the PPS input on ui[3], or the ring or the test pulse (0x802f) |
+| 1 | any pin the host picks at 0x802d, or 29 the DTC's output, 30 the test pulse, 31 the ring oscillator |
+| 2 | the same as channel 1 |
 
 **Delay line.** Each channel has a 192 tap delay line (`src/tdc_line.v`)
 sampled into 192 flops every clock. A tap is two `buf_1` cells, about
@@ -107,11 +107,12 @@ placed.
 
 **Calibration.** The ring oscillator (`src/ring.v`) is a NAND and 30
 inverters with a 5 stage ripple divider, free running against the clock and
-on only while channel 1 picks pin 31. Its edges land anywhere in a clock,
+on only while a channel picks it. Its edges land anywhere in a clock,
 so the longest count it makes over a window of 16384 clocks is the number of
 taps in a clock, `cal`. A restoring divider, one quotient bit a clock, keeps
 2^16 / cal for the scaling. Until the host runs the ring, `cal` is 92, the
-typical corner. The host can also write it.
+typical corner. The host can also write it. Only channel 1's ring counts
+set `cal`; on channels 0 and 2 the ring gives codes for per tap tables.
 
 **Per tap calibration.** Taps are uneven. `host/tdc_cal.py` collects ring
 codes, which fall in each code as often as its tap is wide, and builds a
@@ -120,6 +121,78 @@ chip's scaling keeps every code apart, so the host gets the code back from
 the stamp exactly and looks it up. On the simulated tap delays of an
 earlier one buffer layout, this took the error from about 250 ps at worst
 down to about 15 ps (`docs/isa.md`).
+
+**Test pulse.** A host write to 0x802f with bit 15 set flips one flop, so
+one edge, a flop's delay after a clock edge, reaches every channel that
+picks it. The three codes of the same edge give the skew between the
+channels; `skew` in `host/dtc_cal.py` takes it from the raw codes, which
+reach past where the stamps saturate near a whole clock.
+
+### Edges out: the DTC
+
+Pin 4 leaves on uo[2] through a digital to time converter, `src/dtc.v`:
+four inverters of lead, then seven stages, stage k being 2^k units of six
+`inv_1`, each passed through or bypassed by a `mux2_1`. Every stage is an
+even number of inverters, so rising and falling edges go through the same
+cells and see the same delay, which the buffer taps of the TDC lines do
+not. Every path goes through all seven muxes, so they only add a fixed
+delay. As with the delay lines, the cells carry `keep`, the resizer leaves
+them alone and the SDC makes every path through the muxes a false path.
+
+| Corner | Inverter | Unit | 127 units |
+| --- | --- | --- | --- |
+| fast | about 25 ps | 150 ps | 19 ns |
+| typical | about 38 ps | 225 ps | 29 ns |
+| slow | about 60 ps | 360 ps | 46 ns |
+
+The inverter figures are half a buffer of the tap figures (100, 150 and
+240 ps for two buffers placed), so the full range is more than a clock at
+every corner, which the fraction below needs.
+
+The 7 bit code sits in a register (`dsel` in `pemu_top.vhdl`) that loads
+only on the clock pin 4 changes, so it does not move while an edge is in
+the line, as long as edges are further apart than their delay. The lead
+lets the select settle before the edge reaches the first mux.
+
+The code comes from 0x802f:
+
+| frac (bit 7) | Code for an edge |
+| --- | --- |
+| off | bits 6:0, the same for every edge |
+| on | bits 6:0 are u, the units in one clock. An edge an engine makes takes u x f / 256, f the low byte of that engine's `T`; with f = 0, or an edge from the host, it takes u |
+
+With frac on, an edge set straight after `WAIT TIME` lands at `T` plus 4
+clocks plus the DTC's fixed delay, for any fraction of `T`: one clock more
+than the 3 an output takes without it. The wait passes on the first
+clock with `TB` at or past `T`, which for a `T` with no fraction is a clock
+sooner than for one with, and that clock is made up by the DTC's full u.
+`f` is taken from the engine's `T` on the clock its pin write reaches the
+shared pin register, a clock after the instruction, the same clock the
+code loads. If more than one engine writes pin 4 in a clock, the highest
+one's `T` counts, as in the pin merge. The product keeps only partial
+products of 2^5 and up and adds back the mean of the rest, which is within
+3/4 of a unit of exact and smaller than a full multiplier.
+
+`host/dtc_cal.py` measures the DTC through channel 1 on pin 29: eight
+bursts of edges from the host, code 0 and each single bit, give the seven
+stage weights (each difference to code 0, unwrapped to the clock nearest
+twice the weight below). From those it picks the code nearest a wanted
+delay, and u is a clock over the measured unit. The edges leave at a fixed
+phase to the clock, so each weight is good to about a tap.
+
+It costs about 8.5k um2: 766 inverters and 7 muxes in the DTC (4.3k), 18
+flops for the codes, frac, channel 0's input and the pulse (0.9k), the
+fraction's pick and product (about 2.8k from yosys) and a few muxes. The
+product is the part to drop if area runs short; the DTC with a host code
+alone is about 5.3k.
+
+In the simulations (`test/cells.v`) an inverter is 45 ps and a mux has no
+delay, so a unit is 270 ps and code 0 is 180 ps of lead, and
+`tools/iss.py` puts each uo[2] edge that far after its clock. The lockstep
+tests sweep codes 1 to 127 through the loop back from deadline fractions,
+check that with u = 62 every edge lands the same time after its deadline
+(to within 460 ps), fire the test pulse into all three channels, and run
+the ring on channels 0 and 2.
 
 ## Pins and host
 
@@ -130,7 +203,7 @@ down to about 15 ps (`docs/isa.md`).
 | 10-17 | uio[7:0] | in or out per pin, and open drain per pin |
 | 18 | ui[3] | in, the PPS, and TDC channel 0 |
 | 19 | none | pin a xor pin b, picked at 0x8017 |
-| 20-31 | none | read as 0; 31 is the ring on TDC channel 1 |
+| 20-31 | none | read as 0; as TDC channel inputs 29 is the DTC's output, 30 the test pulse and 31 the ring |
 
 An open drain pin only ever pulls low. Its output enable is on only while it
 drives a 0, and `formal/top.sby` proves that, and that no pin is driven
@@ -154,7 +227,7 @@ Letting go of cs_n drops a frame part way, which `formal/host.sby` proves.
 | 0x8010-0x8015 | pin out, pin directions, open drain, low and high words |
 | 0x8016 | engine enables, one bit each, so engines start on one clock |
 | 0x8017 | the two pins xored into pin 19 |
-| 0x8020-0x802e | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal |
+| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal, the DTC and channel 0's input |
 | 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
 
 The full map is in the header of `src/vhdl/pemu_top.vhdl`.
@@ -244,7 +317,7 @@ Several existing parts cover part of this ground, as the table shows.
 | NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
 | TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
 | ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
-| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | none on this tapeout |
+| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on uo[2] through a DTC | on-chip ring oscillator code-density calibration | none on this tapeout |
 
 The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
 and capture with background calibration. Those are fixed-function timers
@@ -278,8 +351,9 @@ which leaves room for a voted mode in a later version.
   time the design is selected.
 - The FIFOs are 2 deep. At 10 Mbit/s a SpaceWire link's NULLs need two words
   taken every 0.8 us, and a word the host has no room for is dropped.
-- Outputs move on clock edges only, 16.7 ns apart, while inputs are stamped
-  to about 180 ps.
+- Only uo[2] has the DTC. The other outputs move on clock edges, 16.7 ns
+  apart, while inputs are stamped to about 180 ps, and uo[2] trails them by
+  the DTC's lead and muxes even at code 0.
 - SpaceWire transmit reaches the 10 Mbit/s a link starts at (6 clocks a bit)
   because the host encodes the characters and parity, and the engine only
   shifts out data and strobe.

@@ -20,10 +20,40 @@ import isa  # noqa: E402
 M32 = 0xFFFFFFFF
 TO_MASK = (1 << 20) - 1  #timeout register width
 TDC_LAT = 4  #clocks from the sampling edge to a fine stamp being ready
+TAPS = 192
 TAP_PS = 180         #a delay line tap, two buffers of test/cells.v
 PERIOD_PS = 16666    #the clock the sims run
+#uo[2]'s dtc as test/cells.v has it: inverters of INV_PS, a lead of DTC_LEAD
+#and DTC_UNIT a unit, muxes of no delay
+INV_PS = 45
+DTC_LEAD = 4
+DTC_UNIT = 6
+DTC_PIN = 4
+#the ring's half period, its nand and 30 inverters
+RING_HALF_PS = 14150 + 30 * INV_PS
+#what tdc channels 1 and 2 take as pins 29-31, channel 0 by the host's 9:8
+SRC_DTC, SRC_PULSE, SRC_RING = 29, 30, 31
+CH0_SRC = (isa.PPS, SRC_RING, SRC_PULSE, isa.PPS)
 NENG = isa.ENGINES
 DEPTH = 32
+
+
+def dtc_ps(code):
+    #uo[2] behind pin 4 for a code, in the sims
+    return (DTC_LEAD + DTC_UNIT * code) * INV_PS
+
+
+def dtc_frac(f, units):
+    #the code an engine's fraction of t makes with frac on, as the rtl: a
+    #whole t is a whole clock, and partial products under 2^5 are dropped
+    #with their mean added back
+    if f == 0:
+        return units
+    p = 192
+    for i in range(7):
+        if units >> i & 1:
+            p += (f << i) & ~31
+    return (p >> 8) & 127
 
 
 class Waveform:
@@ -120,8 +150,22 @@ class Chip:
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
         self.cal = 92                    #taps a clock
-        self.tdc_hits = {}               #clock -> [(channel, rise, stamp)]
+        self.tdc_hits = {}               #clock -> [(channel, rise, stamp, code)]
         self.tdc_snap0 = [None] * 3
+        self.tdc_last = [(0, 0, 0)] * 3  #(stamp, rise, code) as the host reads them
+        self.tdc_count = [0] * 3
+        #uo[2]'s dtc: the host's code or units a clock, frac, channel 0's
+        #input, the code the last edge took and the edges as they leave
+        self.dtc = 0
+        self.frac = False
+        self.ch0 = 0
+        self.dsel = 0
+        self.dtc_init = None
+        self.dtc_edges = []              #(ps, level, code)
+        self.pulse = 0
+        self.pulse_edges = []            #(ps, level)
+        self.ring_ps = None              #when the ring started, ps from clock 0
+        self.hw = []                     #host writes landing at the end of this clock
         self.hist = []
         self.trace = []
         #devices answer the chip: each has drive(n, pad) giving (mask, value)
@@ -177,6 +221,37 @@ class Chip:
         v |= (((v >> a) ^ (v >> b)) & 1) << isa.XOR
         return v & ((1 << isa.PINS) - 1)
 
+    def host_write(self, addr, w):
+        #a host write to a pin or time unit register whose strobe is in this
+        #clock: it lands with the clock's end, the test pulse too
+        if addr == 0x802F and w >> 15 & 1:
+            self.pulse ^= 1
+            self.pulse_edges.append(((self.n + 1) * PERIOD_PS, self.pulse))
+        self.hw.append((addr, w))
+
+    def _host_land(self, addr, w):
+        if addr == 0x8010:
+            self.out = (self.out & ~0xFFFF) | w
+        elif addr == 0x802C:
+            self.cal = w & 0xFF
+        elif addr == 0x802D:
+            self.tdc_pin[1:] = [w & 31, (w >> 8) & 31]
+        elif addr == 0x802F:
+            self.dtc, self.frac, self.ch0 = w & 127, bool(w >> 7 & 1), (w >> 8) & 3
+
+    def host_read(self, addr):
+        #pin out and the time unit's registers as the host reads them
+        if addr == 0x8010:
+            return self.out & 0xFFFF
+        a = addr - 0x8020
+        if a < 12:
+            k, r = a // 4, a % 4
+            val, rise, code = self.tdc_last[k]
+            return [val & 0xFFFF, val >> 16, (rise << 8) | code, self.tdc_count[k] & 0xFFFF][r]
+        return {12: self.cal, 13: self.tdc_pin[1] | (self.tdc_pin[2] << 8),
+                14: min(2047, (1 << 16) // self.cal),
+                15: self.dtc | (self.frac << 7) | (self.ch0 << 8) | (self.pulse << 15)}[a]
+
     def tb24(self):
         return (((self.n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
 
@@ -205,7 +280,14 @@ class Chip:
         writes = []
         irq_set, irq_clr = 0, 0
         self.pc0 = [e.pc for e in self.eng]
-        self._tdc()
+        t_now = [e.t for e in self.eng]  #t as the dtc sees it, before this clock
+        if self.dtc_init is None:
+            self.dtc_init = (self.out >> DTC_PIN) & 1
+            #the lines ran before the model did: what they caught in the
+            #last few clocks still comes out
+            for m in range(n - TDC_LAT - 1, n):
+                self._tdc(m)
+        self._tdc(n)
         for e in self.eng:
             if e.live:
                 self._stamp(e, vis, prev)
@@ -224,7 +306,7 @@ class Chip:
                         e.adj = (e.adj - (err >> e.cfg["pll_i"])) & M32
             if e.live:
                 w, s, c = self._exec(e, vis)
-                writes += w
+                writes += [(m, v, d, e.idx) for m, v, d in w]
                 irq_set |= s
                 irq_clr |= c
         #each engine's pins go through a register of its own before the
@@ -232,44 +314,89 @@ class Chip:
         writes, self.pend = self.pend, writes
         for e in self.eng:
             e.live = e.enabled
-        for mask, val, is_dir in writes:
+        was = self.out
+        fw = None
+        for mask, val, is_dir, idx in writes:
             if is_dir:
                 self.dirs = (self.dirs & ~mask) | (val & mask)
             else:
                 self.out = (self.out & ~mask) | (val & mask)
+                if mask >> DTC_PIN & 1:
+                    fw = idx  #the highest engine moving pin 4, as in the merge
+        code = self.dtc
+        if self.frac and fw is not None:
+            code = dtc_frac(t_now[fw] & 0xFF, self.dtc)
+        for addr, w in self.hw:
+            if addr == 0x8010:
+                self._host_land(addr, w)
+        #the dtc takes its code on the clock pin 4 changes, the edge leaves
+        #with the clock's end
+        if (self.out ^ was) >> DTC_PIN & 1:
+            self.dsel = code
+            self.dtc_edges.append(((self.n + 1) * PERIOD_PS + dtc_ps(code),
+                                   (self.out >> DTC_PIN) & 1, code))
+        for addr, w in self.hw:
+            if addr != 0x8010:
+                self._host_land(addr, w)
+        self.hw = []
         self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
         self.n += 1
 
-    def _tdc(self):
+    def _src(self, pin, now_ps):
+        #a channel's input once an edge is through the first tap: its level
+        #and when it last changed, edges with ps + TAP_PS <= now_ps
+        if pin in (SRC_DTC, SRC_PULSE):
+            lst, init = (self.dtc_edges, self.dtc_init) if pin == SRC_DTC else (self.pulse_edges, 0)
+            i = bisect.bisect_right(lst, (now_ps - TAP_PS, 2, 0))
+            return (lst[i - 1][1], lst[i - 1][0]) if i else (init, None)
+        if pin == SRC_RING:
+            #the divider's last flop toggles every 16 ring periods, the
+            #output high from reset, falling first. the ring starts once
+            if self.ring_ps is None:
+                return 1, None
+            m = (now_ps - TAP_PS - self.ring_ps) // (32 * RING_HALF_PS)
+            if m < 1:
+                return 1, None
+            return 1 - m % 2, self.ring_ps + 32 * RING_HALF_PS * m
+        #edges with int(t * PERIOD_PS) + TAP_PS <= now_ps
+        lst = self.wave.tr.get(pin, [])
+        i = bisect.bisect_left(lst, ((now_ps - TAP_PS + 1) / PERIOD_PS, -1))
+        if not i:
+            return (self.wave.init >> pin) & 1, None
+        return lst[i - 1][1], int(lst[i - 1][0] * PERIOD_PS)
+
+    def _tdc(self, n):
         #the delay lines as the sims run them: an edge at whole picoseconds,
         #each tap TAP_PS on. an edge shows once it is through the first tap,
         #its code is the taps it got through by the sample, and the stamp
         #comes out TDC_LAT clocks later. a tap that changes on the clock edge
         #itself counts as through, which is the order icarus takes
-        n = self.n
         now_ps = n * PERIOD_PS
         recip = min(2047, (1 << 16) // self.cal)
-        for k, pin in enumerate(self.tdc_pin):
-            #edges with int(t * PERIOD_PS) + TAP_PS <= now_ps
-            lst = self.wave.tr.get(pin, [])
-            i = bisect.bisect_left(lst, ((now_ps - TAP_PS + 1) / PERIOD_PS, -1))
-            lvl = lst[i - 1][1] if i else (self.wave.init >> pin) & 1
+        for k, lvl, val, code in self.tdc_hits.get(n, []):
+            self.tdc_last[k] = (val, lvl, code)
+            self.tdc_count[k] += 1
+        pins = [CH0_SRC[self.ch0]] + self.tdc_pin[1:]
+        for k, pin in enumerate(pins):
+            lvl, edge_ps = self._src(pin, now_ps)
             was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
             if was is None or was == lvl:
                 continue
-            edge_ps = int(lst[i - 1][0] * PERIOD_PS)
-            code = min((now_ps - edge_ps) // TAP_PS, self.cal + 2)
+            #the ring on channel 1 has the whole line, the rest stop a tap
+            #or two past a clock
+            top = TAPS if k == 1 and pin == SRC_RING else self.cal + 2
+            code = min((now_ps - edge_ps) // TAP_PS, top)
             p = code * recip
             frac = 255 if p >> 16 else p >> 8
             val = ((((n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32
-            self.tdc_hits.setdefault(n + TDC_LAT, []).append((k, lvl, val))
+            self.tdc_hits.setdefault(n + TDC_LAT, []).append((k, lvl, val, code))
 
     def _stamp(self, e, vis, prev):
         n = self.n
         if e.st_ready:
             return
         if e.stsel >= isa.STSEL_TDC:
-            for k, rise, val in self.tdc_hits.get(n, []):
+            for k, rise, val, _ in self.tdc_hits.get(n, []):
                 if k == e.stsel - isa.STSEL_TDC and \
                    ((rise and e.edge & isa.EDGE_RISE) or (not rise and e.edge & isa.EDGE_FALL)):
                     e.st_val, e.st_ready = val, True

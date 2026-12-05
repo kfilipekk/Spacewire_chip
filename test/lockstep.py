@@ -57,6 +57,9 @@ class Lockstep:
         self.ext_changed = Event()
         self.used = 0
         self.top = dut.user_project
+        #the ring runs free from when it is picked, which the model is told
+        self.ring_t = None
+        cocotb.start_soon(self._ring())
 
     async def program(self, e, src, **cfg):
         prog = assemble(src) if isinstance(src, str) else src
@@ -94,6 +97,16 @@ class Lockstep:
         #pin 19 is pin a xor pin b
         self.chip.xor_pins = (a, b)
         await self.h.write(0x8017, [a | (b << 8)])
+
+    async def dtc(self, code=0, frac=False, ch0=0):
+        #uo[2]'s dtc: the code, or with frac the units a clock, and what
+        #channel 0 takes: 0 the pps, 1 the ring, 2 the test pulse
+        self.chip.dtc, self.chip.frac, self.chip.ch0 = code, frac, ch0
+        await self.h.write(0x802F, [code | (frac << 7) | (ch0 << 8)])
+
+    async def _ring(self):
+        await RisingEdge(self.top.u_time.ring_on)
+        self.ring_t = cocotb.utils.get_sim_time("ps")
 
     async def tdc_cal(self, taps):
         #taps a clock, what the ring would find. 16.666 ns of 180 ps is 92
@@ -155,11 +168,13 @@ class Lockstep:
                     lo, hi = await self.h.read(ENG_BASE + 0x20 * e + 10, 2)
                     got[e].append(lo | (hi << 16))
 
-    async def run(self, clocks, check_pins=True, drain=None):
+    async def run(self, clocks, check_pins=True, drain=None, host=None):
         #with drain, an engine or a list of them, the rtl's words are read
         #over spi and the model pops on the clock the rtl does, so an engine
         #that waits on a full fifo waits on both. the model's words come
-        #back, with what is still in its fifo at the end
+        #back, with what is still in its fifo at the end. host, a coroutine
+        #function, runs once the engines start; its writes to the dtc
+        #register reach the model on the clock the rtl takes them
         self.ext = self.wave.init
         tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
@@ -179,14 +194,23 @@ class Lockstep:
             if self.used >> e & 1:
                 chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
+        if self.ring_t is not None:
+            chip.ring_ps = int(self.ring_t - t0)
         tasks.append(cocotb.start_soon(self._wave(t0)))
         engines = [] if drain is None else [drain] if isinstance(drain, int) else list(drain)
         rtl_rx, model_rx = {e: [] for e in engines}, {e: [] for e in engines}
         if engines:
             tasks.append(cocotb.start_soon(self._drain(engines, en, rtl_rx)))
+        if host is not None:
+            async def after():
+                await en
+                await host()
+            tasks.append(cocotb.start_soon(after()))
         for n in range(clocks):
             #the host's read strobe for this clock, set by the last
             pop = int(self.top.rx_pop.value) if engines else 0
+            if host is not None and int(self.top.we.value) and int(self.top.addr.value) == 0x802F:
+                chip.host_write(0x802F, int(self.top.wdat.value))
             chip.step()
             for e in engines:
                 if pop >> e & 1:

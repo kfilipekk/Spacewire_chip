@@ -530,10 +530,12 @@ async def cable(ls, src, dst, delay_ps, left):
 async def cable_meter(dut):
     #tt_ping through 23.47 ns of cable and the pads. the model gets the same
     #cable as a waveform from a run of its own, the rtl its own edge back
+    #uo[2] leaves through the dtc, its lead at code 0 on top of the cable
+    from iss import dtc_ps
     from test_timing import CAL, FIX, PAD_PS, RX, meter_wave
     from timing import TX_LAT, flight
     delay = PAD_PS + 23470
-    ls = await setup(dut, meter_wave(delay))
+    ls = await setup(dut, meter_wave(delay + dtc_ps(0)))
     ls.wave = Waveform()  #nothing driven from the waveform on the rtl side
     left = []
     cocotb.start_soon(cable(ls, TX, RX, delay, left))
@@ -546,7 +548,7 @@ async def cable_meter(dut):
     sent, back = await rx_all(ls, 0)
     assert left[0] == (sent >> 8) + TX_LAT, (left, sent >> 8)
     rt = flight(sent, back, FIX) * T_PS
-    assert abs(rt - delay) < 91, rt
+    assert abs(rt - delay - dtc_ps(0)) < 91, rt
 
 
 @cocotb.test(skip=GL)
@@ -625,3 +627,88 @@ async def one_pass_three_engines(dut):
         assert abs(p - lag) < 2 * tap, p
     print(f"pps {len(got[0])}, gates {', '.join(f'{g * 1e6:+.2f}' for g in gates)} ppm, aoa words {len(phases)},"
           f" worst {max(abs(p - lag) for p in phases) / tap:.2f} taps")
+
+
+async def sweep(dut, units, edges):
+    #a deadline stepping on by 20 clocks and 2/256 each edge, pin 4 put out
+    #at it through the dtc with frac on, and channel 1 on the dtc's output.
+    #the engine reads every stamp, so the model's are the rtl's
+    from iss import SRC_DTC
+    from test_dtc_cal import STEP, SWEEP, Y, landings
+    ls = await setup(dut)
+    await ls.tdc(SRC_DTC, 0)
+    await ls.dtc(units, frac=True)
+    await ls.program(0, SWEEP, set_base=TX)
+    await ls.push(0, Y)
+    await ls.run(edges * (Y // 256) + 60)
+    return landings(ls.chip, edges)
+
+
+@cocotb.test(skip=GL)
+async def dtc_codes_climb_into_ch1(dut):
+    #127 units a clock, so the fractions make codes 1 to 127 and the
+    #looped back delay climbs with them
+    from test_dtc_cal import EDGES, climb
+    climb(await sweep(dut, 127, EDGES))
+
+
+@cocotb.test(skip=GL)
+async def dtc_edges_land_on_the_deadline(dut):
+    #the units a clock the sims' inverters make: an edge lands the same
+    #time after its deadline whatever the deadline's fraction
+    from test_dtc_cal import UNITS, lands
+    lo, hi = lands(await sweep(dut, UNITS, 64))
+    dut._log.info(f"edge after its deadline: {lo:.0f} to {hi:.0f} ps")
+
+
+STAMP2 = """
+.program stamp2
+    set stsel, {}
+    set edge, 3
+    wait stamp
+    mov isr, stamp
+    push
+    wait stamp
+    mov isr, stamp
+    push
+stop:
+    jmp stop
+"""
+
+
+@cocotb.test(skip=GL)
+async def pulse_into_all_three(dut):
+    #one pulse picked on all three channels, fired twice from the host
+    #while the engines run: each channel stamps both edges, alike
+    from iss import SRC_PULSE
+    ls = await setup(dut)
+    await ls.tdc(SRC_PULSE, SRC_PULSE)
+    await ls.dtc(ch0=2)
+    for e in range(3):
+        await ls.program(e, STAMP2.format(32 + e))
+
+    async def fire():
+        for _ in range(2):
+            await ls.h.write(0x802F, [(2 << 8) | 0x8000])
+            await ClockCycles(dut.clk, 20)
+    await ls.run(800, host=fire)
+    got = [await rx_all(ls, e) for e in range(3)]
+    assert len(got[0]) == 2 and got[0] == got[1] == got[2], got
+    #it leaves on a clock edge, so it is a clock of taps by the next
+    assert ls.chip.tdc_last[0][2] == T_PS // 180
+
+
+@cocotb.test(skip=GL)
+async def ring_into_ch0_and_ch2(dut):
+    #the ring on channels 0 and 2 at once, its edges 16 ring periods apart
+    from iss import RING_HALF_PS, SRC_RING
+    ls = await setup(dut)
+    await ls.tdc(0, SRC_RING)
+    await ls.dtc(ch0=1)
+    await ls.program(0, STAMP2.format(32))
+    await ls.program(2, STAMP2.format(34))
+    await ls.run(100)
+    a, b = await rx_all(ls, 0), await rx_all(ls, 2)
+    assert len(a) == 2 and a == b, (a, b)
+    gap = ((a[1] - a[0]) & 0xFFFFFFFF) / 256 * T_PS
+    assert abs(gap - 32 * RING_HALF_PS) < 180, gap

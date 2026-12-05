@@ -38,7 +38,7 @@
   "//": "60 mhz, the tdc line is a false path and kept from resizing",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
-  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*",
+  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\..*",
 
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",

@@ -9,18 +9,29 @@ module sg13cmos5l_buf_1 (input wire A, output wire X);
     assign #(`BUF_NS) X = A;
 endmodule
 
-//the ring oscillator's cells. slower than the real ones so a sim of it
-//has fewer events, its edges still land all over a clock
-`ifndef RING_NS
-`define RING_NS 0.500
+//an inverter, half a buffer, for the dtc and the ring
+`ifndef INV_NS
+`define INV_NS 0.045
 `endif
 
 module sg13cmos5l_inv_1 (input wire A, output wire Y);
-    assign #(`RING_NS) Y = ~A;
+    assign #(`INV_NS) Y = ~A;
 endmodule
 
+//the ring's nand carries most of its half period, 15.5 ns with the 30
+//inverters, slower than the real ring so a sim of it has fewer events.
+//its edges still land all over a clock
+`ifndef NAND_NS
+`define NAND_NS 14.150
+`endif
+
 module sg13cmos5l_nand2_1 (input wire A, input wire B, output wire Y);
-    assign #(`RING_NS) Y = ~(A & B);
+    assign #(`NAND_NS) Y = ~(A & B);
+endmodule
+
+//the dtc's stage muxes, no delay of their own: every path has all seven
+module sg13cmos5l_mux2_1 (input wire A0, input wire A1, input wire S, output wire X);
+    assign X = S ? A1 : A0;
 endmodule
 
 //clock gate and latch for the program memory

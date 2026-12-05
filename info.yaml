@@ -19,6 +19,7 @@ project:
   source_files:
     - "generated/pemu.v"
     - "tdc_line.v"
+    - "dtc.v"
     - "ring.v"
     - "latch_mem.v"
     - "latch_regs.v"
