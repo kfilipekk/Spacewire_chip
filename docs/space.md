@@ -226,6 +226,75 @@ strobe edge after it. Each is a whole number of bits plus the skew, so a
 straight line through a run gives both the bit period and the skew, and
 the model finds a strobe 1.3 ns late to within a tap, 180 ps.
 
+#### The link layer
+
+The exchange level of ECSS-E-ST-50-12C clause 8 runs as two programs.
+`programs/spw_link.pasm` is the receiver and the state machine together,
+64 words on engine 0 paired with engine 1's bank, so engine 1 stays
+stopped. `programs/spw_ltx.pasm` (28 words) on engine 2 sends. The state
+goes out on two side set pins, which tell the sender to stay low, send
+NULLs, send one FCT, or send the host's words, and which the host reads
+as the link's state. `host/spw_link.py` does the rest.
+
+On the chip, with no host in the loop:
+
+- the states ErrorReset, ErrorWait, Started, Connecting and Run, and the
+  way back to ErrorReset on every error
+- ErrorReset from 64 NCO ticks, the 12.8 us windows from a count of quiet
+  42 clock timeouts and received NULLs
+- disconnect: no edge for 42 clocks inside a character
+- parity on every character, ESC followed by ESC, EOP or EEP, an FCT
+  before Connecting, data or a time code before Run
+- Started to Connecting on a NULL, Connecting to Run on an FCT, the FCT
+  that Connecting sends
+
+On the host: credit both ways. It sends a character only on credit,
+counts the FCTs the chip pushes, resets the link on a credit error over
+56, and grants an FCT for each 8 characters of buffer it frees. It also
+resets the link on an EOP or EEP in Started or Connecting. None of this is
+timed.
+
+`tools/spw_ref.py` is a link end of its own, with the standard's NULL
+hunt, states, timers and credit, and shares no code with the programs.
+Against it on the model, over the D and S pins (`tools/test_spw_link.py`):
+
+| | |
+| --- | --- |
+| both ends from reset to Run | 21.3 us, the far end 20.9 us |
+| far end starting 60 us later, to Run | 25.3 to 26.1 us after it starts |
+| ErrorReset | 6.42 us |
+| ErrorWait and Started, quiet line | 12.92 us |
+| Connecting, NULLs and no FCT | 13.72 us |
+| disconnect, from the last edge, 14 cut points | 783 to 933 ns |
+
+A parity error, an escape error, a broken cable mid packet and too many
+FCTs each take both ends back through ErrorReset to Run. With one FCT of
+credit the sender stops after 8 characters and goes on at the next FCT.
+Packets with EOP and EEP cross both ways, and a time code from the far
+end arrives marked.
+
+Where it falls short of the standard:
+
+- credit is counted by the host, so a credit error is caught when the
+  host reads the FCT, not on the clock. The chip sends one FCT in
+  Connecting, the host the rest.
+- the receiver frames from the first edge after a quiet line instead of
+  hunting for a NULL. That is where a far end coming out of reset puts
+  one; a stream joined in the middle fails parity and goes round again.
+- before Run a gap between characters counts toward the state's timer
+  rather than as a disconnect. Inside a character, and in Run, it is one.
+- the windows are 17 units: 12.92 us when quiet, 13.7 us of NULLs.
+- in ErrorWait an EOP or EEP is dropped rather than an error; in Started
+  and Connecting the host catches it.
+- Ready always goes on to Started; the host holds a link down by stopping
+  the engines.
+- the sender sees a state change at its next word, within 1.8 us, and in
+  Connecting each word costs two more bit times on the bit before it.
+- it receives at up to 10 Mbit/s and sends at 10. A full 2 word FIFO
+  resets the link rather than lose a character, and at about 4 us a word
+  over SPI the host is the limit on throughput either way.
+- time codes are received, not sent.
+
 ### MIL-STD-1553B
 
 MIL-STD-1553B is the command and response bus of most military and many
