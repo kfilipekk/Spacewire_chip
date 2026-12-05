@@ -98,6 +98,39 @@ except a wait. Bit rates come from the NCO through `WAIT TICK`.
 - A pin an engine sees was sampled one clock before, after two flops of
   synchroniser. A pin's sample shows what was driven over the clock before.
 
+## Host registers
+
+16 bit words over SPI (`docs/architecture.md` has the frame and its address
+modes). Engine registers sit at 0x8100 + 0x20 * e.
+
+| Address | Register |
+| --- | --- |
+| 0x0000-0x00ff | program memory, bank b at 64 * b, 32 words each |
+| 0x8000 | id, 0xc10c |
+| 0x8001 | scratch |
+| 0x8010, 0x8011 | pin out, pins 15:0 and 17:16 |
+| 0x8012, 0x8013 | pin directions |
+| 0x8014, 0x8015 | open drain |
+| 0x8016 | engine enables, one bit each |
+| 0x8017 | pin 19 is pin 4:0 xor pin 12:8 |
+| 0x8018 | TMR. Write: 0 TMR mode. Read: 0 TMR mode, 6:4 engines named off the vote since the last resync, 8 write lock open |
+| 0x8019 | resync, write only: all three engines restart on one clock at PC 13:8 with empty FIFOs and the fault cleared; bit 0 runs them, 0 leaves them stopped |
+| 0x801a | upset count, read only: clocks on which an engine was newly named off the vote, 16 bits, stops at 0xffff, cleared by reset |
+| 0x801b | write lock, write only: 0xa5 then 0x5a on two consecutive bus writes opens it; it shuts when any engine is enabled |
+| 0x8020-0x802f | time unit |
+| e + 0 | control: 0 enable, 1 restart, 13:8 start PC; reads 15:10 PC and 0 enable |
+| e + 1 to e + 7 | configuration: bases and counts, side set, flags, wrap, thresholds, NCO increment |
+| e + 8, e + 9 | TX lo, hi; writing hi pushes |
+| e + 10, e + 11 | RX lo, hi; reading lo holds hi, and pops once the host clocks the first bit of lo |
+| e + 12 | status: TX level 2:0, RX level 6:4, F 8, PC 15:10 |
+| e + 13 to e + 16 | CRC polynomial, line code, NCO loop |
+
+Program memory and configuration (e + 1 to 7, 13 to 16) are latches and
+only take writes with the lock open and every engine stopped. In TMR mode
+a write to any engine's registers reaches all three, and reading RX lo pops
+all three. A restart lands a clock after its write, with the PC that write
+set.
+
 ## Line code unit
 
 Each engine has one in its shift path. It acts on `OUT PINS, 1` and

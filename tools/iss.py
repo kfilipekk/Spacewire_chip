@@ -9,6 +9,10 @@
 #
 #time is one format everywhere: 24.8 fixed point clocks. tb, stamps and the
 #deadline T all compare and subtract directly
+#
+#in tmr mode the three engines run one program, and the pins that reach a
+#pad are their 2 of 3 vote. an engine off the vote is named in fault and
+#counted once in seu, until a resync restarts all three together
 
 import bisect
 import os
@@ -36,6 +40,13 @@ SRC_DTC, SRC_PULSE, SRC_RING = 29, 30, 31
 CH0_SRC = (isa.PPS, SRC_RING, SRC_PULSE, isa.PPS)
 NENG = isa.ENGINES
 DEPTH = 32
+#the pins voted in tmr mode, the ones that reach a pad
+VOTE_O = sum(1 << p for p in list(isa.OUT_ONLY) + list(isa.BIDIR))
+VOTE_D = sum(1 << p for p in isa.BIDIR)
+
+
+def maj(a, b, c):
+    return (a & b) | (a & c) | (b & c)
 
 
 def dtc_ps(code):
@@ -146,7 +157,12 @@ class Chip:
         self.od = 0
         self.xor_pins = (0, 0)  #pin 19 is these two xored
         self.irq = 0
-        self.pend = []  #the engines' pin writes, a clock on the way to the pins
+        self.pend = [[] for _ in range(NENG)]  #each engine's pin writes, a clock on the way
+        self.tmr = False
+        self.fault = 0     #engines off the vote, sticky
+        self.seu = 0       #engines newly named, saturating at 16 bits
+        self.quiet = False
+        self.req = None    #a restart for the end of this clock: mask, pc, flush
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
         self.cal = 92                    #taps a clock
@@ -189,15 +205,33 @@ class Chip:
         self.eng[e].pc = pc
 
     def push_tx(self, e, v):
+        #in tmr mode a push reaches all three
         q = self.eng[e].tx
         if len(q) >= self.FIFO:
             return False
-        q.append(v & M32)
+        for k in range(NENG) if self.tmr else [e]:
+            if len(self.eng[k].tx) < self.FIFO:
+                self.eng[k].tx.append(v & M32)
         return True
 
     def pop_rx(self, e):
         q = self.eng[e].rx
-        return q.pop(0) if q else None
+        v = q.pop(0) if q else None
+        for k in range(NENG) if self.tmr else []:
+            if k != e and self.eng[k].rx:
+                self.eng[k].rx.pop(0)
+        return v
+
+    def restart(self, mask, pc=0, flush=False):
+        #engines in mask back to pc at the end of this clock, the fifos kept
+        #or emptied, as a restart a clock after its write
+        self.req = (mask, pc, flush)
+
+    def resync(self, pc=0, run=True):
+        #all three restart together from pc with empty fifos, fault cleared
+        for e in self.eng:
+            e.enabled = run
+        self.restart((1 << NENG) - 1, pc, True)
 
     #pins
     def pad(self, ext, out=None, dirs=None):
@@ -277,9 +311,11 @@ class Chip:
         #before the synchroniser has filled, it shows the first level seen
         vis = self.hist[max(0, n - isa.SYNC)]
         prev = self.hist[max(0, n - isa.SYNC - 1)]
-        writes = []
+        writes = [[] for _ in range(NENG)]
         irq_set, irq_clr = 0, 0
         self.pc0 = [e.pc for e in self.eng]
+        req, self.req = self.req, None
+        snap = [(list(e.tx), list(e.rx)) for e in self.eng] if req else None
         t_now = [e.t for e in self.eng]  #t as the dtc sees it, before this clock
         if self.dtc_init is None:
             self.dtc_init = (self.out >> DTC_PIN) & 1
@@ -306,7 +342,7 @@ class Chip:
                         e.adj = (e.adj - (err >> e.cfg["pll_i"])) & M32
             if e.live:
                 w, s, c = self._exec(e, vis)
-                writes += [(m, v, d, e.idx) for m, v, d in w]
+                writes[e.idx] += w
                 irq_set |= s
                 irq_clr |= c
         #each engine's pins go through a register of its own before the
@@ -316,13 +352,10 @@ class Chip:
             e.live = e.enabled
         was = self.out
         fw = None
-        for mask, val, is_dir, idx in writes:
-            if is_dir:
-                self.dirs = (self.dirs & ~mask) | (val & mask)
-            else:
-                self.out = (self.out & ~mask) | (val & mask)
-                if mask >> DTC_PIN & 1:
-                    fw = idx  #the highest engine moving pin 4, as in the merge
+        for k in range(NENG):
+            if any(not d and m >> DTC_PIN & 1 for m, v, d in writes[k]):
+                fw = k  #the highest engine moving pin 4, as in the merge
+        self._pins(writes, req)
         code = self.dtc
         if self.frac and fw is not None:
             code = dtc_frac(t_now[fw] & 0xFF, self.dtc)
@@ -340,7 +373,63 @@ class Chip:
                 self._host_land(addr, w)
         self.hw = []
         self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
+        if req:
+            mask, pc, flush = req
+            for e in self.eng:
+                if mask >> e.idx & 1:
+                    self._restart(e, pc, None if flush else snap[e.idx])
         self.n += 1
+
+    def _pins(self, writes, req):
+        #each engine's writes as one mask and value, then merged in order,
+        #the highest engine winning. in tmr mode the pins that reach a pad
+        #take the 2 of 3 vote of what each engine alone would make of them
+        agg = []
+        for ws in writes:
+            om = ov = dm = dv = 0
+            for mask, val, is_dir in ws:
+                if is_dir:
+                    dm |= mask
+                    dv = (dv & ~mask) | (val & mask)
+                else:
+                    om |= mask
+                    ov = (ov & ~mask) | (val & mask)
+            agg.append((om, ov, dm, dv))
+        o, d = self.out, self.dirs
+        no = [(o & ~om) | (ov & om) for om, ov, _, _ in agg]
+        nd = [(d & ~dm) | (dv & dm) for _, _, dm, dv in agg]
+        for om, ov, dm, dv in agg:
+            o = (o & ~om) | (ov & om)
+            d = (d & ~dm) | (dv & dm)
+        vo, vd = maj(*no), maj(*nd)
+        if self.tmr:
+            o = (o & ~VOTE_O) | (vo & VOTE_O)
+            d = (d & ~VOTE_D) | (vd & VOTE_D)
+        self.out, self.dirs = o, d
+        #an engine off the vote on a voted pin. a restart clears the fault,
+        #and the clock after it the pins compared are the ones set before
+        #it, so neither counts
+        odd = 0
+        for k in range(NENG):
+            if (no[k] ^ vo) & VOTE_O or (nd[k] ^ vd) & VOTE_D:
+                odd |= 1 << k
+        if req:
+            self.fault = 0
+        elif self.tmr and not self.quiet:
+            if odd & ~self.fault and self.seu < 0xFFFF:
+                self.seu += 1
+            self.fault |= odd
+        self.quiet = bool(req)
+
+    def _restart(self, e, pc, fifos):
+        #state as at reset, the fifos as they were before this clock unless
+        #emptied
+        en, live = e.enabled, e.live
+        e.reset()
+        e.enabled, e.live = en, live
+        if fifos:
+            e.tx, e.rx = fifos
+        e.pc = pc
 
     def _src(self, pin, now_ps):
         #a channel's input once an edge is through the first tap: its level

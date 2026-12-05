@@ -15,6 +15,7 @@ entity engine is
         cfg      : in  cfg_t;
         enable   : in  std_logic;
         restart  : in  std_logic;              --pc to start_pc, state cleared
+        flush    : in  std_logic := '0';       --with restart, the fifos emptied too
         start_pc : in  unsigned(5 downto 0);
         pc_out   : out paddr_t;
         instr    : in  word_t;                 --the word at pc_out
@@ -651,6 +652,10 @@ begin
             v.pc := start_pc;
             v.tx := r.tx; v.tx_n := r.tx_n;
             v.rx := r.rx; v.rx_n := r.rx_n;
+            if flush = '1' then
+                v.tx_n := (others => '0');
+                v.rx_n := (others => '0');
+            end if;
         end if;
 
         rin <= v;

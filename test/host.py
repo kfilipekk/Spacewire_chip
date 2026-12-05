@@ -3,6 +3,9 @@ from cocotb.triggers import ClockCycles
 
 from bus import Probe
 
+HOLD, FLIP = 0x40, 0x20
+LOCK = 0x801B
+
 
 class Host:
     def __init__(self, dut, pins, half=4):
@@ -35,10 +38,16 @@ class Host:
         await ClockCycles(self.clk, 2 * self.h)
         return got
 
-    async def write(self, addr, words):
+    #mode in the command byte: HOLD keeps the address, FLIP alternates
+    #lo and hi of a 32 bit register, so a fifo streams in one frame
+    async def write(self, addr, words, mode=0):
         body = [x for w in words for x in (w >> 8, w & 0xFF)]
-        await self._frame([0x00, addr >> 8, addr & 0xFF], body)
+        await self._frame([mode, addr >> 8, addr & 0xFF], body)
 
-    async def read(self, addr, n):
-        got = await self._frame([0x80, addr >> 8, addr & 0xFF, 0x00], [0] * (2 * n))
+    async def read(self, addr, n, mode=0):
+        got = await self._frame([0x80 | mode, addr >> 8, addr & 0xFF, 0x00], [0] * (2 * n))
         return [(got[2 * i] << 8) | got[2 * i + 1] for i in range(n)]
+
+    async def unlock(self):
+        #the write lock on programs and configuration, 0xa5 then 0x5a
+        await self.write(LOCK, [0xA5, 0x5A], HOLD)

@@ -1,8 +1,10 @@
 --spi target for the host, mode 0, msb first, turned into a word bus.
 --a frame is cmd, addr hi, addr lo, then 16 bit words with the address
 --counting up. cmd bit 7 set is a read, which has one dummy byte after the
---address so the first word can be fetched. sck is sampled on clk, so it
---has to stay under clk / 4
+--address so the first word can be fetched. cmd bit 6 holds the address,
+--bit 5 instead flips its bit 0 each word, lo and hi of a 32 bit register,
+--so a fifo streams in one frame. sck is sampled on clk, so it has to stay
+--under clk / 4, and a read's miso moves up to 3 clocks after sck falls
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -19,6 +21,7 @@ entity host_spi is
         bus_wdat : out std_logic_vector(15 downto 0);
         bus_we   : out std_logic;
         bus_re   : out std_logic;
+        bus_take : out std_logic;  --the host clocked the first bit of a word read
         bus_rdat : in  std_logic_vector(15 downto 0)
     );
 end entity;
@@ -29,14 +32,29 @@ architecture rtl of host_spi is
     signal sh_in  : std_logic_vector(15 downto 0);
     signal sh_out : std_logic_vector(15 downto 0);
     signal rd     : std_logic;
+    signal md     : std_logic_vector(1 downto 0);  --hold, flip bit 0
     signal addr   : unsigned(15 downto 0);
     signal fetch  : std_logic_vector(2 downto 0);
     signal word   : std_logic_vector(15 downto 0);
     signal we, re : std_logic;
+    signal take   : std_logic;
+    signal nxt    : unsigned(15 downto 0);
+
+    function step(a : unsigned(15 downto 0); m : std_logic_vector(1 downto 0)) return unsigned is
+    begin
+        if m(0) = '1' then
+            return a(15 downto 1) & not a(0);
+        elsif m(1) = '1' then
+            return a;
+        end if;
+        return a + 1;
+    end function;
 begin
     bus_addr <= addr;
     bus_we   <= we;
     bus_re   <= re;
+    bus_take <= take;
+    nxt      <= step(addr, md);
     miso     <= sh_out(15);
 
     --proved by formal/host.sby: letting go of cs drops a frame part way,
@@ -55,6 +73,7 @@ begin
             cs_s   <= cs_s(1 downto 0) & cs_n;
             we     <= '0';
             re     <= '0';
+            take   <= '0';
             fetch  <= fetch(1 downto 0) & re;
             --read data is there a couple of clocks after the strobe
             if fetch(1) = '1' then
@@ -62,7 +81,7 @@ begin
             end if;
             --the address moves on once a write strobe has been seen
             if we = '1' then
-                addr <= addr + 1;
+                addr <= nxt;
             end if;
 
             rise := sck_s(2) = '0' and sck_s(1) = '1';
@@ -79,6 +98,7 @@ begin
                 case to_integer(bits) is
                     when 7 =>
                         rd <= din(7);
+                        md <= din(6 downto 5);
                     when 15 =>
                         addr(15 downto 8) <= unsigned(din(7 downto 0));
                     when 23 =>
@@ -90,6 +110,8 @@ begin
                             we       <= '1';
                             bits     <= to_unsigned(24, 6);
                         end if;
+                    when 32 =>
+                        take <= rd;
                     when 47 =>
                         bits <= to_unsigned(32, 6);
                     when others =>
@@ -99,7 +121,7 @@ begin
                 if rd = '1' and bits = 32 then
                     --a word goes out and the next one is fetched behind it
                     sh_out <= word;
-                    addr   <= addr + 1;
+                    addr   <= nxt;
                     re     <= '1';
                 else
                     sh_out <= sh_out(14 downto 0) & '0';

@@ -1,9 +1,12 @@
 #runs the rtl and tools/iss.py side by side and compares them every clock.
 #both get the same programs, configuration and outside waveform. the rtl is
 #set up over spi like the real host would, the model directly, then the
-#engines start on one clock through the enable register
+#engines start on one clock through the enable register. what the host does
+#while it runs, pushes, pops, restarts and enables, the model takes from the
+#rtl's strobes on the clock they land
 
 import os
+import re
 import sys
 
 import cocotb
@@ -14,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 from iss import NENG, Chip, Waveform  # noqa: E402,F401
 from pasm import assemble  # noqa: E402
 from pemu import ENG_BASE, cfg_regs  # noqa: E402,F401
+from host import FLIP  # noqa: E402
 
 T_PS = 16666
 NPIN = 20
@@ -28,6 +32,7 @@ STATE = [("pc", 6), ("x", 32), ("y", 32), ("isr", 32), ("osr", 32),
          ("edge", 2), ("st_val", 32), ("st_ready", 1), ("adj", 32), ("crc", 32),
          ("run", 3), ("last", 1), ("line", 1)]
 STATE_BITS = 500
+STATE_REG = None
 
 
 def unpack(v):
@@ -60,6 +65,35 @@ class Lockstep:
         #the ring runs free from when it is picked, which the model is told
         self.ring_t = None
         cocotb.start_soon(self._ring())
+        self.open = False     #the write lock, open until an engine runs
+
+    async def unlock(self):
+        if not self.open:
+            await self.h.unlock()
+            self.open = True
+
+    def upset(self, e, name, bit):
+        #one bit of an engine's state flipped in the rtl and the model alike,
+        #a single event upset. ghdl names the state flop itself, r is a wire
+        #off it, so the flop is found in the generated verilog
+        global STATE_REG
+        if STATE_REG is None:
+            v = open(os.path.join(os.path.dirname(__file__), "..", "src", "generated", "pemu.v")).read()
+            body = v[v.index("module engine_Brtl"):]
+            STATE_REG = re.search(r"assign r = (\w+);", body).group(1)
+        low = 0
+        for f, w in STATE:
+            if f == name:
+                break
+            low += w
+        reg = self.top[f"eng_g[{e}]_u_eng"][STATE_REG]
+        reg.value = int(reg.value) ^ (1 << (low + bit))
+        m = self.chip.eng[e]
+        setattr(m, name, getattr(m, name) ^ (1 << bit))
+
+    async def tmr(self, on=True):
+        self.chip.tmr = on
+        await self.h.write(0x8018, [int(on)])
 
     async def program(self, e, src, **cfg):
         prog = assemble(src) if isinstance(src, str) else src
@@ -67,6 +101,7 @@ class Lockstep:
         c = prog.config()
         c.update(cfg)
         self.chip.config(e, **c)
+        await self.unlock()
         #one burst per bank, then the configuration in one burst too
         words = list(prog.words)
         for chunk in range(0, len(words), 32):
@@ -81,6 +116,7 @@ class Lockstep:
     async def bank(self, b, words):
         #fill a bank without starting its engine, a paired engine reads it
         self.chip.load(b, words)
+        await self.unlock()
         await self.h.write(64 * b, list(words))
 
     async def pins(self, out=0, dirs=0, od=0):
@@ -168,20 +204,33 @@ class Lockstep:
                     lo, hi = await self.h.read(ENG_BASE + 0x20 * e + 10, 2)
                     got[e].append(lo | (hi << 16))
 
-    async def run(self, clocks, check_pins=True, drain=None, host=None):
+    def _strobes(self):
+        #the host's strobes for this clock as the engines get them
+        t = self.top
+        num = lambda h: int(str(h.value).lower().replace("x", "0").replace("z", "0"), 2)
+        pc = num(t.start_pc)  #unknown until written, as tx_lo
+        return (int(t.enable.value), int(t.tx_push.value), num(t.tx_word),
+                int(t.rx_pop.value), int(t.rst_eng.value), int(t.flush.value),
+                [(pc >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)])
+
+    async def run(self, clocks, check_pins=True, drain=None, host=None, at=None):
         #with drain, an engine or a list of them, the rtl's words are read
         #over spi and the model pops on the clock the rtl does, so an engine
         #that waits on a full fifo waits on both. the model's words come
         #back, with what is still in its fifo at the end. host, a coroutine
         #function, runs once the engines start; its writes to the dtc
-        #register reach the model on the clock the rtl takes them
+        #register reach the model on the clock the rtl takes them. at maps a
+        #clock to a function called just after it, to start host writes or
+        #upset a register in both
+        at = at or {}
+        self.open = False
         self.ext = self.wave.init
         tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
         #the write returns a few clocks after enable is set, so watch for it
         #from before. signals read right at an edge still hold the old
         #value, so every read waits a picosecond past it
-        en = cocotb.start_soon(self.h.write(0x8016, [self.used]))
+        en_w = cocotb.start_soon(self.h.write(0x8016, [self.used]))
         while True:
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
@@ -200,23 +249,32 @@ class Lockstep:
         engines = [] if drain is None else [drain] if isinstance(drain, int) else list(drain)
         rtl_rx, model_rx = {e: [] for e in engines}, {e: [] for e in engines}
         if engines:
-            tasks.append(cocotb.start_soon(self._drain(engines, en, rtl_rx)))
+            tasks.append(cocotb.start_soon(self._drain(engines, en_w, rtl_rx)))
         if host is not None:
             async def after():
-                await en
+                await en_w
                 await host()
             tasks.append(cocotb.start_soon(after()))
         for n in range(clocks):
-            #the host's read strobe for this clock, set by the last
-            pop = int(self.top.rx_pop.value) if engines else 0
+            #the host's strobes for this clock, set by the last
+            en, push, word, pop, rs, flush, pcs = self._strobes()
+            for e in range(NENG):
+                chip.eng[e].enabled = bool(en >> e & 1)
+            restarts = [e for e in range(NENG) if rs >> e & 1]
+            if restarts:
+                assert len(set(pcs[e] for e in restarts)) == 1, pcs
+                chip.restart(rs, pcs[restarts[0]], bool(flush))
             if host is not None and int(self.top.we.value) and int(self.top.addr.value) == 0x802F:
                 chip.host_write(0x802F, int(self.top.wdat.value))
             chip.step()
-            for e in engines:
-                if pop >> e & 1:
-                    v = chip.pop_rx(e)
-                    if v is not None:
+            for e in range(NENG):
+                q = chip.eng[e]
+                if pop >> e & 1 and q.rx:
+                    v = q.rx.pop(0)
+                    if e in engines:
                         model_rx[e].append(v)
+                if push >> e & 1 and len(q.tx) < chip.FIFO:
+                    q.tx.append(word)
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
             #what the engines saw this clock, the synchroniser's output
@@ -242,6 +300,11 @@ class Lockstep:
                 assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
             irq = int(self.top.irq.value)
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
+            fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)
+            assert (fault, seu) == (chip.fault, chip.seu), \
+                f"clock {n}: fault, seu rtl {fault:03b} {seu} model {chip.fault:03b} {chip.seu}"
+            if n in at:
+                at[n]()
         for t in tasks:
             t.cancel()
         for e in engines:

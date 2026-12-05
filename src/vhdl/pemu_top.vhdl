@@ -3,8 +3,9 @@
 --pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
 --18 the pps on ui[3] (in), 19 two pins xored, for spacewire's data and strobe.
 --ui[2:0] and uo[0] are the host's spi, ui[3] the pps, uo[1] is high while
---any engine has something in its rx fifo. pin 4 leaves on uo[2] through the
---time unit's dtc, a delay of a fraction of a clock.
+--any engine has something in its rx fifo, or in tmr mode an engine is named
+--in the fault register. pin 4 leaves on uo[2] through the time unit's dtc, a
+--delay of a fraction of a clock.
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
@@ -13,7 +14,15 @@
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
 --  0x8017 pin 19 is pin 4:0 xor pin 12:8
---  0x8100 + 0x20 * e, engine e:
+--  0x8018 tmr: 0 tmr mode. reads 6:4 the engines named off the vote,
+--         8 the write lock open
+--  0x8019 resync: all three restart on one clock at pc 13:8, fifos
+--         emptied, fault cleared, 0 runs them
+--  0x801a seu count, engines newly named off the vote, saturating
+--  0x801b write lock: 0xa5 then 0x5a, on consecutive writes, opens it
+--         for program and configuration writes until an engine runs
+--  0x8100 + 0x20 * e, engine e (all three at once in tmr mode, reads
+--  from e):
 --    +0 ctrl: 0 enable, 1 restart, 13:8 start pc (reads 15:10 pc)
 --    +1 in_base 4:0, out_base 9:5, out_count 15:10
 --    +2 set_base 4:0, set_count 7:5, side_base 12:8, side_n 14:13
@@ -22,7 +31,8 @@
 --    +5 push_thresh 5:0, pull_thresh 13:8
 --    +6/7 nco increment lo/hi
 --    +8/9 tx lo/hi, writing hi pushes
---    +10/11 rx lo/hi, reading lo pops and holds hi
+--    +10/11 rx lo/hi, reading lo holds hi and pops once the host clocks
+--        its first bit
 --    +12 status: tx level 2:0, rx level 6:4, f 8, pc 15:10
 --    +13/14 crc polynomial lo/hi
 --    +15 line code: msb first 0, on out 1, on in 2, nrzi 3, diff 4,
@@ -49,7 +59,7 @@ end entity;
 architecture rtl of tt_um_kfilipekk_pemu is
     signal addr          : unsigned(15 downto 0);
     signal wdat, rdat    : std_logic_vector(15 downto 0);
-    signal we, re        : std_logic;
+    signal we, re, take  : std_logic;
     signal miso          : std_logic;
     signal reg_dat       : std_logic_vector(15 downto 0);
     signal scratch       : std_logic_vector(15 downto 0);
@@ -71,6 +81,10 @@ architecture rtl of tt_um_kfilipekk_pemu is
 
     signal cfg           : cfg_arr(0 to ENGINES - 1);
     signal enable, restart : std_logic_vector(ENGINES - 1 downto 0);
+    --a restart reaches the engines a clock after its write, with the start
+    --pc that write set
+    signal rst_eng       : std_logic_vector(ENGINES - 1 downto 0);
+    signal flush, rs_w   : std_logic;
     type pc6_arr is array (natural range <>) of unsigned(5 downto 0);
     signal start_pc      : pc6_arr(0 to ENGINES - 1);
     signal om, ov, dm, dv : u32_arr(0 to ENGINES - 1);
@@ -108,6 +122,25 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal dsel, dnext   : unsigned(6 downto 0);
     signal dtc_q         : std_logic;
 
+    --tmr: the engines a host write reaches, what each engine alone would
+    --make of the pins, the 2 of 3 vote and the engines off it
+    signal tgt           : std_logic_vector(ENGINES - 1 downto 0);
+    signal tmr, quiet    : std_logic;
+    signal n_o, n_d      : u32_arr(0 to ENGINES - 1);
+    signal v_o, v_d      : u32;
+    signal odd, tmr_fault : std_logic_vector(ENGINES - 1 downto 0);
+    signal seu_cnt       : unsigned(15 downto 0);
+    --only the pins that reach a pad are voted: out on 4-17, directions on
+    --10-17
+    constant VOTE_O : u32 := x"0003fff0";
+    constant VOTE_D : u32 := x"0003fc00";
+    --write lock on the latches, and the reads of an rx lo the last two
+    --fetches
+    signal lk_arm, lk_open : std_logic;
+    signal prog_we       : std_logic;
+    signal cfg_we        : std_logic_vector(ENGINES - 1 downto 0);
+    signal rq            : std_logic_vector(1 downto 0);
+
     component latch_regs is
         port (
             clk, rst_n, we : in std_logic;
@@ -124,6 +157,11 @@ architecture rtl of tt_um_kfilipekk_pemu is
             return to_integer(a(6 downto 5));
         end if;
         return -1;
+    end function;
+
+    function maj(a, b, c : u32) return u32 is
+    begin
+        return (a and b) or (a and c) or (b and c);
     end function;
 begin
     --reset goes in at once and comes out on a clock
@@ -142,10 +180,18 @@ begin
             clk => clk, rst_n => rst,
             sck => ui_in(0), mosi => ui_in(1), cs_n => ui_in(2), miso => miso,
             bus_addr => addr, bus_wdat => wdat, bus_we => we, bus_re => re,
-            bus_rdat => rdat
+            bus_take => take, bus_rdat => rdat
         );
 
     prog_sel <= '1' when addr(15 downto 8) = x"00" else '0';
+
+    --latches are written only with the lock open and every engine stopped
+    prog_we <= we and prog_sel and lk_open and not (or enable);
+
+    --in tmr mode a write to any engine's registers reaches all three
+    tgt_g : for e in 0 to ENGINES - 1 generate
+        tgt(e) <= '1' when eng_of(addr) = e or (tmr = '1' and eng_of(addr) >= 0) else '0';
+    end generate;
 
     --the host reads a bank through that engine's port while it is stopped
     rd_mux : for e in 0 to ENGINES - 1 generate
@@ -155,7 +201,7 @@ begin
 
     u_prog : entity work.prog_mem
         port map (
-            clk => clk, rst_n => rst, we => we and prog_sel, waddr => addr(7 downto 0),
+            clk => clk, rst_n => rst, we => prog_we, waddr => addr(7 downto 0),
             wdata => wdat, pair => pair_v, raddr => prog_raddr, rdata => instr_arr
         );
 
@@ -178,7 +224,7 @@ begin
         u_eng : entity work.engine
             port map (
                 clk => clk, rst_n => rst, cfg => cfg(e),
-                enable => en_q(e), restart => restart(e), start_pc => start_pc(e),
+                enable => en_q(e), restart => rst_eng(e), flush => flush, start_pc => start_pc(e),
                 pc_out => pc_arr(e), instr => instr_arr(e),
                 vis => s2, prev => s3, pins_now => pin_out, tb24 => tb24,
                 irq_in => irq,
@@ -205,10 +251,11 @@ begin
     begin
         slot <= resize(addr(4 downto 0) - 1, 4) when addr(4 downto 0) < 8
                 else resize(addr(4 downto 0) - 6, 4);
-        ok <= '1' when eng_of(addr) = e and ((addr(4 downto 0) >= 1 and addr(4 downto 0) <= 7)
+        ok <= '1' when tgt(e) = '1' and ((addr(4 downto 0) >= 1 and addr(4 downto 0) <= 7)
                    or (addr(4 downto 0) >= 13 and addr(4 downto 0) <= 16)) else '0';
+        cfg_we(e) <= we and ok and lk_open and not (or enable);
         u_cfg : latch_regs
-            port map (clk => clk, rst_n => rst, we => we and ok, waddr => std_logic_vector(slot),
+            port map (clk => clk, rst_n => rst, we => cfg_we(e), waddr => std_logic_vector(slot),
                       wdata => wdat, q => q);
         cfg(e).in_base     <= wd(q, 0)(4 downto 0);
         cfg(e).out_base    <= wd(q, 0)(9 downto 5);
@@ -267,23 +314,43 @@ begin
     tx_word <= unsigned(wdat) & unsigned(tx_lo(to_integer(addr(6 downto 5)) mod ENGINES));
 
     host_strobes : process (all)
-        variable e : integer;
     begin
         tx_push <= (others => '0');
         rx_pop  <= (others => '0');
         restart <= (others => '0');
-        e := eng_of(addr);
-        if e >= 0 then
-            if we = '1' and addr(4 downto 0) = 9 then
-                tx_push(e) <= '1';
+        for k in 0 to ENGINES - 1 loop
+            if tgt(k) = '1' then
+                if we = '1' and addr(4 downto 0) = 9 then
+                    tx_push(k) <= '1';
+                end if;
+                if take = '1' and rq(1) = '1' then
+                    rx_pop(k) <= '1';
+                end if;
+                if we = '1' and addr(4 downto 0) = 0 then
+                    restart(k) <= wdat(1);
+                end if;
             end if;
-            if re = '1' and addr(4 downto 0) = 10 then
-                rx_pop(e) <= '1';
-            end if;
-            if we = '1' and addr(4 downto 0) = 0 then
-                restart(e) <= wdat(1);
-            end if;
-        end if;
+        end loop;
+    end process;
+    rs_w <= we when addr = x"8019" else '0';
+
+    --what each engine's pins alone would make of the pins, and the vote
+    vote : process (all)
+        variable no, nd : u32_arr(0 to ENGINES - 1);
+        variable vo, vd : u32;
+    begin
+        for k in 0 to ENGINES - 1 loop
+            no(k) := (pin_out and not omq(k)) or (ovq(k) and omq(k));
+            nd(k) := (pin_dir and not dmq(k)) or (dvq(k) and dmq(k));
+        end loop;
+        vo := maj(no(0), no(1), no(2));
+        vd := maj(nd(0), nd(1), nd(2));
+        --an engine is off the vote on a voted pin
+        for k in 0 to ENGINES - 1 loop
+            odd(k) <= to_std(((no(k) xor vo) and VOTE_O) /= 0 or ((nd(k) xor vd) and VOTE_D) /= 0);
+        end loop;
+        n_o <= no; n_d <= nd;
+        v_o <= vo; v_d <= vd;
     end process;
 
     main : process (clk, rst)
@@ -305,6 +372,15 @@ begin
             tb      <= (others => '0');
             enable  <= (others => '0');
             en_q    <= (others => '0');
+            rst_eng <= (others => '0');
+            flush   <= '0';
+            tmr     <= '0';
+            quiet   <= '0';
+            tmr_fault <= (others => '0');
+            seu_cnt <= (others => '0');
+            lk_arm  <= '0';
+            lk_open <= '0';
+            rq      <= "00";
             omq <= (others => (others => '0')); ovq <= (others => (others => '0'));
             dmq <= (others => (others => '0')); dvq <= (others => (others => '0'));
             hr_addr <= (others => '0'); hr_sel <= (others => '0');
@@ -314,6 +390,8 @@ begin
             tb <= tb + 1;
             s1 <= pad; s2 <= s1; s3 <= s2;
             en_q <= enable;
+            rst_eng <= restart or (rst_eng'range => rs_w);
+            flush   <= rs_w;
             omq <= om; ovq <= ov; dmq <= dm; dvq <= dv;
             hr_addr <= addr(PCBITS - 1 downto 0);
             hr_bank <= addr(7 downto 6);
@@ -337,6 +415,41 @@ begin
             for k in 0 to ENGINES - 1 loop
                 irqv := irqv and not iclr(k);
             end loop;
+            --tmr mode: the voted pins in place of the merge
+            if tmr = '1' then
+                o  := (o and not VOTE_O) or (v_o and VOTE_O);
+                dr := (dr and not VOTE_D) or (v_d and VOTE_D);
+            end if;
+            --an engine newly off the vote is counted once until a resync
+            --clears it. a restart clears the fault and the clock after it
+            --compares pins the engines set before it, so neither counts
+            quiet <= or rst_eng;
+            if (or rst_eng) = '1' then
+                tmr_fault <= (others => '0');
+            elsif tmr = '1' and quiet = '0' then
+                tmr_fault <= tmr_fault or odd;
+                if (or (odd and not tmr_fault)) = '1' and seu_cnt /= x"ffff" then
+                    seu_cnt <= seu_cnt + 1;
+                end if;
+            end if;
+            --two consecutive writes open the lock, an engine running shuts it
+            if we = '1' then
+                lk_arm <= to_std(addr = x"801b" and wdat = x"00a5");
+                if addr = x"801b" and lk_arm = '1' and wdat = x"005a" then
+                    lk_open <= '1';
+                end if;
+            end if;
+            if (or enable) = '1' then
+                lk_open <= '0';
+            end if;
+            if re = '1' then
+                e := eng_of(addr);
+                if e >= 0 and addr(4 downto 0) = 10 then
+                    rq <= rq(0) & to_std(rx_lvl(e) /= 0);
+                else
+                    rq <= rq(0) & '0';
+                end if;
+            end if;
             w := unsigned(wdat);
             if we = '1' then
                 case to_integer(addr) is
@@ -351,18 +464,23 @@ begin
                     when 16#8017# =>
                         xa <= w(4 downto 0);
                         xb <= w(12 downto 8);
+                    when 16#8018# => tmr <= wdat(0);
+                    when 16#8019# =>
+                        enable   <= (others => wdat(0));
+                        start_pc <= (others => w(13 downto 8));
                     when others => null;
                 end case;
-                e := eng_of(addr);
-                if e >= 0 then
-                    case to_integer(addr(4 downto 0)) is
-                        when 0 =>
-                            enable(e)   <= wdat(0);
-                            start_pc(e) <= w(13 downto 8);
-                        when 8 => tx_lo(e) <= wdat;
-                        when others => null;
-                    end case;
-                end if;
+                for k in 0 to ENGINES - 1 loop
+                    if tgt(k) = '1' then
+                        case to_integer(addr(4 downto 0)) is
+                            when 0 =>
+                                enable(k)   <= wdat(0);
+                                start_pc(k) <= w(13 downto 8);
+                            when 8 => tx_lo(k) <= wdat;
+                            when others => null;
+                        end case;
+                    end if;
+                end loop;
             end if;
             pin_out <= o;
             pin_dir <= dr;
@@ -384,6 +502,8 @@ begin
                     when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
                     when 16#8016# => reg_dat <= std_logic_vector(resize(unsigned(enable), 16));
                     when 16#8017# => reg_dat <= "000" & std_logic_vector(xb) & "000" & std_logic_vector(xa);
+                    when 16#8018# => reg_dat <= "0000000" & lk_open & "0" & tmr_fault & "000" & tmr;
+                    when 16#801a# => reg_dat <= std_logic_vector(seu_cnt);
                     when others => null;
                 end case;
                 e := eng_of(addr);
@@ -424,6 +544,9 @@ begin
                 any := '1';
             end if;
         end loop;
+        if tmr = '1' and (or tmr_fault) = '1' then
+            any := '1';
+        end if;
         uo_out(1) <= any;
     end process;
     uo_out(2) <= dtc_q;
@@ -438,4 +561,17 @@ begin
     --psl default clock is rising_edge(clk);
     --psl od_only_pulls_low : assert always (uio_oe and uio_out and std_logic_vector(pin_od(17 downto 10))) = x"00";
     --psl oe_needs_dir : assert always (uio_oe and not std_logic_vector(pin_dir(17 downto 10))) = x"00";
+
+    --tmr, also formal/top.sby: two engines that agree set the pins that
+    --reach a pad whatever the third does, and the fault names any engine
+    --off the vote on such a pin
+    --psl tmr_pair_01 : assert always (tmr = '1' and we = '0' and omq(0) = omq(1) and ovq(0) = ovq(1) and dmq(0) = dmq(1) and dvq(0) = dvq(1)) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
+    --psl tmr_pair_02 : assert always (tmr = '1' and we = '0' and omq(0) = omq(2) and ovq(0) = ovq(2) and dmq(0) = dmq(2) and dvq(0) = dvq(2)) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
+    --psl tmr_pair_12 : assert always (tmr = '1' and we = '0' and omq(1) = omq(2) and ovq(1) = ovq(2) and dmq(1) = dmq(2) and dvq(1) = dvq(2)) -> next (rst = '0' or (((pin_out xor prev(n_o(1))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(1))) and VOTE_D) = 0));
+    --psl tmr_fault_any : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and ((((n_o(0) xor n_o(1)) or (n_o(1) xor n_o(2))) and VOTE_O) /= 0 or (((n_d(0) xor n_d(1)) or (n_d(1) xor n_d(2))) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault /= "000");
+    --psl tmr_names_0 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((n_o(0) xor n_o(1)) and (n_o(0) xor n_o(2)) and VOTE_O) /= 0 or ((n_d(0) xor n_d(1)) and (n_d(0) xor n_d(2)) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(0) = '1');
+    --psl tmr_names_1 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((n_o(1) xor n_o(0)) and (n_o(1) xor n_o(2)) and VOTE_O) /= 0 or ((n_d(1) xor n_d(0)) and (n_d(1) xor n_d(2)) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(1) = '1');
+    --psl tmr_names_2 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((n_o(2) xor n_o(0)) and (n_o(2) xor n_o(1)) and VOTE_O) /= 0 or ((n_d(2) xor n_d(0)) and (n_d(2) xor n_d(1)) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(2) = '1');
+    --and no latch is written with the lock shut or an engine running
+    --psl lock_shuts_latches : assert always (lk_open = '0' or enable /= "000") -> (prog_we = '0' and cfg_we = "000");
 end architecture;

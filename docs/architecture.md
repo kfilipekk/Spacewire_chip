@@ -213,12 +213,39 @@ Pin 19 is for SpaceWire: data xor strobe changes once a bit, so
 `spw_rx.pasm` takes a bit on each change, with no NCO, down to 4 clocks a bit.
 
 The host's SPI is ui[0] sck, ui[1] mosi, ui[2] cs_n and uo[0] miso, and
-uo[1] is high while an RX FIFO holds data. The target (`host_spi.vhdl`) is
-mode 0, MSB first, and samples sck on the chip clock, so sck stays under
-15 MHz. A frame is a command byte (bit 7 set for a read), the
-address high and low, then 16 bit words with the address counting up. A
-read has one dummy byte after the address so the first word can be fetched.
-Letting go of cs_n drops a frame part way, which `formal/host.sby` proves.
+uo[1] is high while an RX FIFO holds data, or in TMR mode while an engine
+is named in the fault register. The target (`host_spi.vhdl`) is mode 0, MSB
+first, and samples sck on the chip clock. A frame is a command byte, the
+address high and low, then 16 bit words. A read has one dummy byte after
+the address so the first word can be fetched. Letting go of cs_n drops a
+frame part way, which `formal/host.sby` proves.
+
+| Command bit | Meaning |
+| --- | --- |
+| 7 | read |
+| 6 | hold: every word goes to, or comes from, the same address |
+| 5 | flip: the address alternates between an even address and the next, lo and hi of a 32 bit register |
+| neither | the address counts up after each word |
+
+Flip streams a FIFO: `cmd 0x20, addr 0x8108, lo, hi, lo, hi, ...` pushes
+any number of 32 bit words to engine 0 in one frame, and a read with
+`0xa0` at 0x810a takes them out the same way. A read fetches each word
+before the host clocks it, so the frame always fetches one word past the
+last one it shifts out. Reading RX lo therefore only peeks: the pop happens
+when the host clocks the first bit of that word, so the word fetched ahead
+at the end of a frame is never lost. Hold is for writing one register
+several times, as the write lock wants.
+
+How fast sck can go follows from the synchroniser: sck, mosi and cs_n each
+pass two flops, and an edge is the change between two samples. Each sck
+level has to be seen by at least one clock, so a level must last more than
+a clock (16.7 ns), and with some margin writes run at clk / 4, 15 MHz. A
+read is slower: miso changes on the clock after the third sample that sees
+sck fall, up to 3 clocks (50 ns) after the fall, plus the output pad, and
+the host samples it on the next rising edge. With an even duty cycle that
+is clk / 8, 7.5 MHz. In simulation, with no pad delay at all, reads at
+clk / 6 already come back a bit late, and writes pass even at clk / 2, a
+clock a level, which on silicon would have no margin at all.
 
 | Address | What |
 | --- | --- |
@@ -227,10 +254,104 @@ Letting go of cs_n drops a frame part way, which `formal/host.sby` proves.
 | 0x8010-0x8015 | pin out, pin directions, open drain, low and high words |
 | 0x8016 | engine enables, one bit each, so engines start on one clock |
 | 0x8017 | the two pins xored into pin 19 |
+<<<<<<< HEAD
 | 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal, the DTC and channel 0's input |
+=======
+| 0x8018-0x801b | TMR mode and fault, resync, upset count, write lock (below) |
+| 0x8020-0x802e | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal |
+>>>>>>> v2-tmr
 | 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
 
 The full map is in the header of `src/vhdl/pemu_top.vhdl`.
+
+## Fault tolerance
+
+These are additions for a second chip, aimed at spacecraft I/O where a
+single event upset can flip a flop. All three engines are identical, so
+they can run one program in step and be voted.
+
+**TMR mode.** Bit 0 of 0x8018 turns it on. The host loads the same program
+into all three banks and the same configuration, and starts them on one
+clock (`Pemu.program_tmr` in `host/pemu.py`). In TMR mode a write to any
+engine's registers reaches all three: configuration, control, TX pushes and
+restarts. Reading RX lo pops all three, and the word comes from the engine
+addressed.
+
+**The vote.** Each engine's pin writes already go through a register of
+their own (`omq`, `ovq`, `dmq`, `dvq`) before the shared pin register. For
+each engine the top works out what the pins would become if that engine
+alone wrote them, `(pins and not mask) or (value and mask)`, and the new pin
+is the bitwise 2 of 3 majority of those three. Voting the effective pin and
+not the mask and value apart means an engine that writes a pin to the level
+it already has agrees with one that leaves it alone. The vote takes the
+place of the merge on the pins that reach a pad, outputs on pins 4 to 17
+and directions on pins 10 to 17; the rest keep the merge, since nothing
+outside sees them. The host's own pin writes come after the vote, as they
+come after the merge. The vote is one level of logic between the engine
+registers and the pin register, in one clock.
+
+**Fault and count.** An engine whose effective pin differs from the vote on
+any voted output or direction bit is named in a sticky 3 bit fault field
+(0x8018 bits 6:4). A clock on which an engine is newly named adds one to a
+16 bit count at 0x801a, which stops at 0xffff; one upset that keeps an
+engine off the vote for many clocks counts once. With TMR mode on, a named
+engine also raises uo[1]. That pin already means "the host has something to
+do", the fault stays until a resync, so a level the host polls or takes as
+an interrupt cannot be missed, and one read of 0x8018 tells a fault from RX
+data. With TMR mode off uo[1] is as before.
+
+**Resync.** A write to 0x8019 restarts all three engines on the same clock
+at the PC in bits 13:8, empties their FIFOs, clears the fault, and with bit
+0 set runs them. The restart lands a clock after the write strobe, with the
+start PC that write set (this also fixes the per engine restart, which used
+the PC of the write before). The clock of the restart and the one after
+still compare pins the engines set before it, so neither names or counts
+anything. Every flop of an engine's state comes back equal; an upset in a
+program or configuration latch does not, the fault comes back, and the host
+rewrites them (scrubbing) under the write lock. A resync is one 5 byte
+frame, 40 sck periods plus about 5 clocks from cs_n falling to the restart:
+325 clocks (5.4 us) measured with sck at clk / 8, about 165 clocks (2.8 us)
+with writes at clk / 4. An engine part way through a frame stops there; the
+host picks its moment.
+
+There is no automatic resync. Being back at a PC (the wrap target, say)
+does not mean an engine is idle: the restart clears the NCO phase, the loop
+and X and Y, so on most protocols an automatic restart would put a glitch
+on the wire. When to resync is the host's call, which knows the protocol.
+
+**What is still single.** The vote masks one engine. What all three share
+is not voted:
+
+- the pin, direction and open drain registers themselves, and the voter,
+  one copy each. A flip in the pin register shows on the pad until an engine
+  writes that pin again. Three pin registers with a vote at the pads would be
+  about 66 more flops (3.2k um2) and wires to every pad, which the routing
+  does not have room for
+- the clock, the reset and its synchroniser, the host SPI port and the host
+  registers (enables, TMR bit, fault, count)
+- the input synchroniser, the timebase and the time unit, which all three
+  engines read: an upset there reaches all three alike and is not seen
+- the eight IRQ flags, set and cleared by any engine
+- RX words, which come from the engine addressed, not a vote
+- pins that never reach a pad (outputs 0 to 3, directions 0 to 9)
+
+**Write lock.** Program and configuration latches only take writes while
+the lock is open and every engine is stopped. Writing 0xa5 then 0x5a to
+0x801b on two consecutive bus writes opens it (any other write between
+them starts over), and it shuts on the clock any engine is enabled; it does
+not reopen when they stop. The latch write enables are gated by the lock
+and by every enable being 0. So a glitched or misaddressed SPI frame
+cannot change a program while it runs, and the SDC's claim that the latch
+outputs only change with their engines stopped, which is why they are
+false paths, holds in hardware. Loaders unlock first; scrubbing stops the
+engines, unlocks, rewrites, and resyncs. Bit 8 of 0x8018 reads the lock.
+
+**Area.** 6.9k um2 more in the yosys estimate (`make area`). By module,
+5.6k is in the top: 29 flops (1.4k um2 for the count, fault, restarts,
+lock, mode and RX read tracking), the vote and fault on 22 pin bits, the
+broadcast decode and the new reads. 0.6k is the address modes in the SPI
+target. The rest is abc mapping each engine a little differently for a
+change of six gates (the FIFO counts cleared on a resync).
 
 ## Physical design
 
@@ -317,7 +438,11 @@ Several existing parts cover part of this ground, as the table shows.
 | NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
 | TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
 | ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
+<<<<<<< HEAD
 | This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on uo[2] through a DTC | on-chip ring oscillator code-density calibration | none on this tapeout |
+=======
+| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | v2: TMR mode, the three engines voted on the pins |
+>>>>>>> v2-tmr
 
 The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
 and capture with background calibration. Those are fixed-function timers
@@ -343,7 +468,8 @@ latch-up immune with beam data showing a threshold of at least 60 MeV
 cm2/mg, and design rules alone are not enough. Program and configuration are
 held in latches, which a glitch on a write line could overwrite, so the host
 can read back and rewrite them (scrubbing), and the engines are identical,
-which leaves room for a voted mode in a later version.
+and the second chip adds a voted mode (Fault tolerance, above), which masks
+an upset in one engine but makes no hardness claim either.
 
 ## Limits and trade offs
 

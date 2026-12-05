@@ -51,6 +51,7 @@ async def program_memory_holds_every_bank(dut):
     rng = random.Random(1)
     #bank b is 32 words at 64 * b
     banks = [[rng.randrange(0x10000) for _ in range(32)] for _ in range(3)]
+    await h.unlock()
     for b, words in enumerate(banks):
         await h.write(64 * b, words)
     for b, words in enumerate(banks):
@@ -112,6 +113,7 @@ async def load(h, e, name, **cfg):
     c = dict(DEFAULTS)
     c.update(prog.config())
     c.update(cfg)
+    await h.unlock()
     await h.write(64 * e, prog.words)
     regs = cfg_regs(c)
     await h.write(ENG_BASE + 0x20 * e + 1, [regs[k] for k in range(1, 8)])

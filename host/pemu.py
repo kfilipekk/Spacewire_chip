@@ -10,6 +10,10 @@ TIME_BASE = 0x8020
 PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
 ENGINES = 3
+TMR, RESYNC, SEU, LOCK = 0x8018, 0x8019, 0x801A, 0x801B
+#command byte modes: HOLD keeps the address, FLIP alternates lo and hi of a
+#32 bit register, so a fifo streams in one frame
+HOLD, FLIP = 0x40, 0x20
 
 
 def cfg_regs(c):
@@ -53,15 +57,20 @@ class Pemu:
         self.enabled = 0
 
     #bus
-    def write(self, addr, words):
+    def write(self, addr, words, mode=0):
         body = []
         for w in words:
             body += [(w >> 8) & 0xFF, w & 0xFF]
-        self.xfer(bytes([0x00, addr >> 8, addr & 0xFF] + body))
+        self.xfer(bytes([mode, addr >> 8, addr & 0xFF] + body))
 
-    def read(self, addr, n):
-        got = self.xfer(bytes([0x80, addr >> 8, addr & 0xFF, 0] + [0] * (2 * n)))[4:]
+    def read(self, addr, n, mode=0):
+        got = self.xfer(bytes([0x80 | mode, addr >> 8, addr & 0xFF, 0] + [0] * (2 * n)))[4:]
         return [(got[2 * i] << 8) | got[2 * i + 1] for i in range(n)]
+
+    def unlock(self):
+        #programs and configuration only take writes after 0xa5 then 0x5a,
+        #and only until an engine runs
+        self.write(LOCK, [0xA5, 0x5A], HOLD)
 
     def id(self):
         return self.read(0x8000, 1)[0]
@@ -74,6 +83,9 @@ class Pemu:
         for k in cfg:
             if k not in DEFAULTS:
                 raise ValueError("no such setting: " + k)
+        if self.enabled:
+            raise RuntimeError("the write lock stays shut while an engine runs")
+        self.unlock()
         for chunk in range(0, len(words), 32):
             self.write(64 * ((e + chunk // 32) % ENGINES), list(words[chunk:chunk + 32]))
         regs = cfg_regs(c)
@@ -96,14 +108,45 @@ class Pemu:
         st = self.read(ENG_BASE + 0x20 * e + 12, 1)[0]
         return dict(tx=st & 7, rx=(st >> 4) & 7, f=(st >> 8) & 1, pc=st >> 10)
 
-    def push(self, e, v):
-        self.write(ENG_BASE + 0x20 * e + 8, [v & 0xFFFF, (v >> 16) & 0xFFFF])
+    def push(self, e, *vs):
+        #any number of words in one frame, lo and hi in turn
+        self.write(ENG_BASE + 0x20 * e + 8,
+                   [x for v in vs for x in (v & 0xFFFF, (v >> 16) & 0xFFFF)], FLIP)
 
     def pop(self, e):
         if self.status(e)["rx"] == 0:
             return None
         lo, hi = self.read(ENG_BASE + 0x20 * e + 10, 2)
         return lo | (hi << 16)
+
+    def pop_all(self, e):
+        #every word waiting, in one frame
+        n = self.status(e)["rx"]
+        w = self.read(ENG_BASE + 0x20 * e + 10, 2 * n, FLIP) if n else []
+        return [w[2 * i] | (w[2 * i + 1] << 16) for i in range(n)]
+
+    #triple modular redundancy: one program on all three engines, the pins
+    #that reach a pad voted 2 of 3
+    def program_tmr(self, words, pc=0, **cfg):
+        #tmr on, the program into all three banks, the configuration once
+        #(in tmr mode it reaches all three), then all three started
+        self.stop()
+        self.write(TMR, [1])
+        self.program(0, words, **cfg)
+        for e in range(1, ENGINES):
+            self.write(64 * e, list(words[:32]))
+        self.resync(pc)
+
+    def resync(self, pc=0, run=True):
+        #all three restart on one clock at pc with empty fifos, fault cleared
+        self.enabled = (1 << ENGINES) - 1 if run else 0
+        self.write(RESYNC, [(pc << 8) | int(run)])
+
+    def tmr_status(self):
+        #the engines named off the vote since the last resync, the upsets
+        #counted, and whether the write lock is open
+        st, _, seu = self.read(TMR, 3)
+        return dict(fault=(st >> 4) & 7, seu=seu, open=(st >> 8) & 1)
 
     #pins the host drives itself, and open drain
     def pins(self, out=0, dirs=0, od=0):

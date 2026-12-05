@@ -84,6 +84,9 @@ and SymbiYosys proves them with the GHDL plugin by k-induction:
 | host SPI | letting go of CS drops a frame part way, nothing is written after |
 | top | an open drain pin only ever pulls low |
 | top | no pin is driven that the host left as an input |
+| top | TMR: when two engines' registered pin writes agree, the pins that reach a pad take their value whatever the third does (one property for each pair) |
+| top | TMR: when the engines disagree on a voted pin, the fault is set, and the engine that differs from both others is named (one for any, one per engine) |
+| top | no program or configuration latch write enable rises with the lock shut or an engine running |
 
 `formal/engine_eq.sby` checks the engine against a second statement of the
 ISA, `formal/engine_spec.vhdl`, written from the model and not from the RTL.
@@ -98,9 +101,43 @@ a shift count let past 32, an engine running while stopped, a stopped
 engine's PC creeping on, a delay counting down by two, a timeout count
 stepping by two, open drain ignored,
 a pin driven without its direction set, and deselect not resetting a
-frame. The
+frame. For the TMR and lock properties: the vote replaced by engine 2's
+pins fails the pair properties, the direction bits left out of the fault
+fails the fault properties, and the configuration latches written without
+the lock fails the lock property. The
 Makefile also fails any proof whose model ends up with no assertions, since
 a checker that silently drops out still "passes".
+
+## Fault tolerance
+
+`tools/test_tmr.py` runs TMR mode on the model: MIL-STD-1553B transmit on
+three engines gives the same pins clock for clock as on one; an OSR bit
+flipped in one engine part way through a UART byte changes the bytes on a
+single engine, but in TMR mode the pins match an undisturbed run, the fault
+names that engine (each of the three in turn) and the count goes to one; a
+resync clears the fault and the next bytes go out with none; a resync
+straight after an upset, while the pins on their way still disagree, counts
+nothing more; an engine already named is not counted again, and the count
+stops at 0xffff.
+
+`test/test_fault.py` does the same on the RTL in lockstep with the model, which
+now models TMR mode, restarts, and pushes, pops and enables made while it
+runs, and compares the fault and count every clock:
+
+- MIL-STD-1553B in TMR mode, pins equal to one engine of the model alone
+- a single event upset: engine 1's OSR flipped in the RTL (the state flop
+  written through cocotb) and in the model on the same clock, part way
+  through a UART byte. The pins carry the right bytes, the fault reads
+  engine 1, the count 1 and uo[1] is high; a resync over SPI clears it and
+  two more bytes, pushed in one frame, go out with no fault. The restart
+  lands 325 clocks after the resync frame starts, with sck at clk / 8
+- the write lock: shut from reset, shut when another write comes between
+  0xa5 and 0x5a, open after both, shut again by an engine running and not
+  reopened by stopping it, judged by the latch write enables and by reading
+  the program back
+- a FIFO streamed both ways in one frame each through an engine that echoes
+  words, with the word a frame fetches ahead at its end not popped, and a
+  held address read and written several times
 
 ## Flow
 
