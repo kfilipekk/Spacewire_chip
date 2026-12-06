@@ -103,19 +103,15 @@ end architecture;
 --is the taps a clock, which the host runs now and then to calibrate. a
 --divider keeps 2^16 over that for the channels.
 --and the way out: uo[2] goes through a delay of 0 to 127 units, the dtc,
---its code loaded on the clock the pin changes. the code is the host's, or
---with frac on the fraction of t of the engine whose write moved the pin,
---times the units a clock, so an edge after wait time lands a fixed time
---after t.
+--the host's code, loaded on the clock the pin changes.
 --host registers, 16 bit words from 0x8020:
 --  +4k ch k: +0 stamp lo (holds hi), +1 stamp hi, +2 code 7:0 rise 8, +3 hits
 --  +12 taps a clock, the ring overwrites it every window while it runs
 --  +13 ch1 pin 4:0, ch2 pin 12:8. 29 the dtc's output, 30 the test pulse,
 --      31 the ring (only on ch1 does it calibrate)
 --  +14 2^16 over the taps a clock
---  +15 dtc code 6:0, or with frac 7 on the units a clock. ch0 input 9:8: 0
---      pps, 1 ring, 2 test pulse. writing 15 set flips the test pulse, read
---      back on 15
+--  +15 dtc code 6:0. ch0 input 9:8: 0 pps, 1 ring, 2 test pulse. writing
+--      15 set flips the test pulse, read back on 15
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -128,8 +124,6 @@ entity time_unit is
         tb24  : in  u32;
         p4    : in  std_logic;              --pin 4 as registered, into the dtc
         dsel  : in  unsigned(6 downto 0);   --the dtc code, held from the last edge
-        fw    : in  std_logic;              --an engine moves pin 4 this clock
-        ffrac : in  unsigned(7 downto 0);   --and the fraction of its t
         dnext : out unsigned(6 downto 0);   --the code the next edge takes
         dout  : out std_logic;              --uo[2]
         a     : in  unsigned(3 downto 0);
@@ -179,8 +173,7 @@ architecture rtl of time_unit is
     signal src      : u32;                  --what ch1 and ch2 pick from
     signal dq       : std_logic;
     signal pulse    : std_logic;
-    signal dval     : unsigned(6 downto 0); --the code, or with frac the units a clock
-    signal frac     : std_logic;
+    signal dval     : unsigned(6 downto 0); --the host's code
     signal c0       : unsigned(1 downto 0);
     signal cal      : unsigned(7 downto 0);
     signal recip    : unsigned(10 downto 0);
@@ -210,25 +203,7 @@ begin
     u_dtc : dtc port map (din => p4, sel => std_logic_vector(dsel), dout => dq);
     dout <= dq;
 
-    --the next edge's code. with frac the units a clock scale the writer's
-    --fraction of t, and a whole t takes a whole clock: its wait passes a
-    --clock sooner than one with a fraction. the product drops partial
-    --product bits under 2^5 and adds back their mean, within 3/4 of a unit
-    dnext_p : process (all)
-        variable p : unsigned(14 downto 0);
-    begin
-        p := to_unsigned(192, 15);
-        for i in 0 to 6 loop
-            if dval(i) = '1' then
-                p := p + (shift_left(resize(ffrac, 15), i) and to_unsigned(16#7fe0#, 15));
-            end if;
-        end loop;
-        if frac = '1' and fw = '1' and ffrac /= 0 then
-            dnext <= p(14 downto 8);
-        else
-            dnext <= dval;
-        end if;
-    end process;
+    dnext <= dval;
 
     u_line0 : tdc_line generic map (N => TAPS) port map (clk => clk, din => din(0), snap => snap(0));
     u_line1 : tdc_line generic map (N => TAPS) port map (clk => clk, din => din(1), snap => snap(1));
@@ -271,7 +246,6 @@ begin
             hold    <= (others => '0');
             rdat    <= (others => '0');
             dval    <= (others => '0');
-            frac    <= '0';
             c0      <= (others => '0');
             pulse   <= '0';
         elsif rising_edge(clk) then
@@ -331,7 +305,6 @@ begin
                         sel(2) <= unsigned(wdat(12 downto 8));
                     when 15 =>
                         dval  <= unsigned(wdat(6 downto 0));
-                        frac  <= wdat(7);
                         c0    <= unsigned(wdat(9 downto 8));
                         --the test pulse, one edge a write, a flop's delay
                         --after the clock on every line it is picked on
@@ -358,7 +331,7 @@ begin
                         when 13 => rdat <= "000" & std_logic_vector(sel(2)) & "000"
                                            & std_logic_vector(sel(1));
                         when 14 => rdat <= "00000" & std_logic_vector(recip);
-                        when 15 => rdat <= pulse & "00000" & std_logic_vector(c0) & frac
+                        when 15 => rdat <= pulse & "00000" & std_logic_vector(c0) & '0'
                                            & std_logic_vector(dval);
                         when others => null;
                     end case;

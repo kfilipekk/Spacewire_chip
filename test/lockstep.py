@@ -134,11 +134,11 @@ class Lockstep:
         self.chip.xor_pins = (a, b)
         await self.h.write(0x8017, [a | (b << 8)])
 
-    async def dtc(self, code=0, frac=False, ch0=0):
-        #uo[2]'s dtc: the code, or with frac the units a clock, and what
-        #channel 0 takes: 0 the pps, 1 the ring, 2 the test pulse
-        self.chip.dtc, self.chip.frac, self.chip.ch0 = code, frac, ch0
-        await self.h.write(0x802F, [code | (frac << 7) | (ch0 << 8)])
+    async def dtc(self, code=0, ch0=0):
+        #uo[2]'s dtc code, and what channel 0 takes: 0 the pps, 1 the ring,
+        #2 the test pulse
+        self.chip.dtc, self.chip.ch0 = code, ch0
+        await self.h.write(0x802F, [code | (ch0 << 8)])
 
     async def _ring(self):
         await RisingEdge(self.top.u_time.ring_on)
