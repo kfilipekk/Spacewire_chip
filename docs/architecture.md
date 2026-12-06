@@ -390,6 +390,41 @@ the latches, decoded and through the 32 bit adder to a pin in one clock.
 Fetching at the next PC took the latch read off it, and the prefix adders
 shortened the rest.
 
+**Engine fences.** The vote masks one engine, so a particle strike must not
+upset two. At 130 nm the charge from one strike collects within about 2 um,
+and placed freely the three engines interleave, cell beside cell. With
+`PEMU_FENCES` set to 1 in `src/config.json` (it is 0 by default), the plugin
+in `librelane_plugin_pemu` adds three steps to the flow through
+`meta.substituting_steps`. Before global placement it works out which block
+each cell belongs to, the same way as `tools/plot_floorplan.py`
+(`tools/blocks.py`), and puts each engine's own cells, its logic and FIFOs,
+in an exclusive region: OpenROAD's global placer places a region's cells
+inside it and keeps every other cell out. Each region is a full height
+column sized to the design's own utilisation, about 310 x 703 um, with
+engine 0 at the left edge, engine 1 in the middle and engine 2 at the right
+edge, and the shared logic (program memory, configuration latches, time
+unit, host port, vote) in the two spaces of about 400 um between them.
+Columns because metal3 is the only horizontal layer: a tall column keeps an
+engine's own wiring on the two vertical layers, where full width bands put
+it on metal3. Packing the columns together with 20 um gaps was worse still,
+since it pushes the shared logic away from the engines on both sides. After
+global placement the regions are dropped, as the resizer's new buffers
+belong to none and detailed placement would push them out; the cells stay
+where the fences put them. A last step before fill measures it. On the v1
+netlist (build eng18): 7.4k cells, 95k um2 and 523 flops an engine, every
+fenced cell of one engine more than 395 um from another engine's, wire
+length up 31% after detailed placement and the placer's congestion estimate
+1.35 against 1.16 unfenced. Fencing the configuration latches with their
+engines (`PEMU_FENCE_CFG`) cost less wire, up 27%. Timing and routing with
+fences are not yet known from a full harden. What it does not cover: the
+vote, the pin registers, the clock tree, reset and the host port are single
+whatever the placement; buffers the resizer adds later on nets into an
+engine are not fenced, and a few dozen sit within 5 um of another engine's
+cells; the configuration latches are fenced only with `PEMU_FENCE_CFG`; the
+three program banks sit side by side, so one strike could flip the same bit
+of two banks. And distance makes a double upset from one strike unlikely; it
+is not measured or proven.
+
 ## How a protocol becomes a program
 
 `programs/can_tx.pasm` sends a CAN frame in 30 instructions. The engine is
