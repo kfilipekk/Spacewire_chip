@@ -22,9 +22,8 @@ On top of that the chip measures time:
 - a line code unit per engine: CRC of any width, NRZI and bit stuffing,
   for CAN, USB and HDLC style framing
 
-It closes timing at 60 MHz at the typical corner. The longest path, an
-instruction fetched, decoded and through the 32 bit adder to a pin in one
-clock, limits the slow corner (1.08 V, 125 C) to about 38 MHz.
+It closes timing at 60 MHz at the typical and fast corners. At the slow
+corner (1.08 V, 125 C) it runs at about 56 MHz.
 
 The host loads programs and talks to the engines over an SPI target on
 ui[2:0] and uo[0]. State is lost when the design is deselected, so the host

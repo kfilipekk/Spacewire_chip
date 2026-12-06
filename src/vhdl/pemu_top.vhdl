@@ -108,6 +108,10 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal pc_dbg        : pc6_arr(0 to ENGINES - 1);
     signal f_dbg         : std_logic_vector(ENGINES - 1 downto 0);
     signal rx_hold       : word_arr(0 to ENGINES - 1);
+    --a read of an engine register is taken next to each engine first and
+    --picked a clock later, still a clock before the spi side takes it
+    signal ew            : word_arr(0 to ENGINES - 1);
+    signal ew_on         : std_logic_vector(ENGINES - 1 downto 0);
 
     signal t_hit, t_rise : std_logic_vector(NCH - 1 downto 0);
     signal t_stamp       : u32_arr(0 to NCH - 1);
@@ -363,6 +367,8 @@ begin
             lk_arm  <= '0';
             lk_open <= '0';
             rq      <= "00";
+            ew      <= (others => (others => '0'));
+            ew_on   <= (others => '0');
             omq <= (others => (others => '0')); ovq <= (others => (others => '0'));
             dmq <= (others => (others => '0')); dvq <= (others => (others => '0'));
             hr_addr <= (others => '0'); hr_sel <= (others => '0');
@@ -488,23 +494,33 @@ begin
                     when 16#801a# => reg_dat <= std_logic_vector(seu_cnt);
                     when others => null;
                 end case;
-                e := eng_of(addr);
-                if e >= 0 then
+                for k in 0 to ENGINES - 1 loop
                     case to_integer(addr(4 downto 0)) is
                         when 0 =>
-                            reg_dat <= std_logic_vector(pc_dbg(e)) & "000000000" & enable(e);
-                        when 10 =>
-                            reg_dat    <= std_logic_vector(rx_data(e)(15 downto 0));
-                            rx_hold(e) <= std_logic_vector(rx_data(e)(31 downto 16));
-                        when 11 => reg_dat <= rx_hold(e);
+                            ew(k) <= std_logic_vector(pc_dbg(k)) & "000000000" & enable(k);
+                        when 10 => ew(k) <= std_logic_vector(rx_data(k)(15 downto 0));
+                        when 11 => ew(k) <= rx_hold(k);
                         when 12 =>
-                            reg_dat <= std_logic_vector(pc_dbg(e)) & "0" & f_dbg(e)
-                                     & "0" & std_logic_vector(rx_lvl(e)) & "0"
-                                     & std_logic_vector(tx_lvl(e));
-                        when others => null;
+                            ew(k) <= std_logic_vector(pc_dbg(k)) & "0" & f_dbg(k)
+                                   & "0" & std_logic_vector(rx_lvl(k)) & "0"
+                                   & std_logic_vector(tx_lvl(k));
+                        when others => ew(k) <= (others => '0');
                     end case;
+                end loop;
+                e := eng_of(addr);
+                if e >= 0 then
+                    ew_on(e) <= '1';
+                    if addr(4 downto 0) = 10 then
+                        rx_hold(e) <= std_logic_vector(rx_data(e)(31 downto 16));
+                    end if;
                 end if;
             end if;
+            for k in 0 to ENGINES - 1 loop
+                if ew_on(k) = '1' then
+                    reg_dat  <= ew(k);
+                    ew_on(k) <= '0';
+                end if;
+            end loop;
             --a bank word, read through its port the clock after, still a
             --clock before the spi side takes it
             if hr_rd = '1' then

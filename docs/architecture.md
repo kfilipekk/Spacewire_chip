@@ -137,7 +137,10 @@ even number of inverters, so rising and falling edges go through the same
 cells and see the same delay, which the buffer taps of the TDC lines do
 not. Every path goes through all seven muxes, so they only add a fixed
 delay. As with the delay lines, the cells carry `keep`, the resizer leaves
-them alone and the SDC makes every path through the muxes a false path.
+them alone and the SDC makes every path through the muxes a false path. The
+one exception is the first lead inverter: pin 4's net reaches all three
+engines, and the resizer has to be free to buffer it in front of the
+DTC.
 
 | Corner | Inverter | Unit | 127 units |
 | --- | --- | --- | --- |
@@ -146,53 +149,37 @@ them alone and the SDC makes every path through the muxes a false path.
 | slow | about 60 ps | 360 ps | 46 ns |
 
 The inverter figures are half a buffer of the tap figures (100, 150 and
-240 ps for two buffers placed), so the full range is more than a clock at
-every corner, which the fraction below needs.
+240 ps for two buffers placed). Six is the least even unit whose 127 units
+cover a clock (16.7 ns, with margin 17 ns) at the fast corner: four would
+be 12.7 ns. So any delay within a clock can be set at every corner.
 
-The 7 bit code sits in a register (`dsel` in `pemu_top.vhdl`) that loads
-only on the clock pin 4 changes, so it does not move while an edge is in
-the line, as long as edges are further apart than their delay. The lead
-lets the select settle before the edge reaches the first mux.
+The 7 bit code is the host's, written to 0x802f bits 6:0. It is a shadow:
+a second register (`dsel` in `pemu_top.vhdl`) takes it only on the clock
+pin 4 changes, so a write never moves the code while an edge is in the
+line, as long as edges are further apart than their delay. The lead lets
+the select settle before the edge reaches the first mux.
 
-The code comes from 0x802f:
-
-| frac (bit 7) | Code for an edge |
-| --- | --- |
-| off | bits 6:0, the same for every edge |
-| on | bits 6:0 are u, the units in one clock. An edge an engine makes takes u x f / 256, f the low byte of that engine's `T`; with f = 0, or an edge from the host, it takes u |
-
-With frac on, an edge set straight after `WAIT TIME` lands at `T` plus 4
-clocks plus the DTC's fixed delay, for any fraction of `T`: one clock more
-than the 3 an output takes without it. The wait passes on the first
-clock with `TB` at or past `T`, which for a `T` with no fraction is a clock
-sooner than for one with, and that clock is made up by the DTC's full u.
-`f` is taken from the engine's `T` on the clock its pin write reaches the
-shared pin register, a clock after the instruction, the same clock the
-code loads. If more than one engine writes pin 4 in a clock, the highest
-one's `T` counts, as in the pin merge. The product keeps only partial
-products of 2^5 and up and adds back the mean of the rest, which is within
-3/4 of a unit of exact and smaller than a full multiplier.
-
-`host/dtc_cal.py` measures the DTC through channel 1 on pin 29: eight
+Channels 1 and 2 can take the DTC's output as pin 29, so it loops back
+inside the chip. `host/dtc_cal.py` measures it through channel 1: eight
 bursts of edges from the host, code 0 and each single bit, give the seven
 stage weights (each difference to code 0, unwrapped to the clock nearest
 twice the weight below). From those it picks the code nearest a wanted
-delay, and u is a clock over the measured unit. The edges leave at a fixed
-phase to the clock, so each weight is good to about a tap.
+delay. The edges leave at a fixed phase to the clock, so each weight is
+good to about a tap.
 
-It costs about 8.5k um2: 766 inverters and 7 muxes in the DTC (4.3k), 18
-flops for the codes, frac, channel 0's input and the pulse (0.9k), the
-fraction's pick and product (about 2.8k from yosys) and a few muxes. The
-product is the part to drop if area runs short; the DTC with a host code
-alone is about 5.3k.
+It costs about 6k um2: 766 inverters and 7 muxes in the DTC (4.3k), the
+host's code, its shadow, channel 0's input and the pulse (0.9k) and a few
+muxes. An earlier version could also take the code from the fraction of
+the deadline of the engine moving the pin, which cost a pick and a
+multiply (2.6k um2 from yosys) and went to save area.
 
 In the simulations (`test/cells.v`) an inverter is 45 ps and a mux has no
 delay, so a unit is 270 ps and code 0 is 180 ps of lead, and
 `tools/iss.py` puts each uo[2] edge that far after its clock. The lockstep
-tests sweep codes 1 to 127 through the loop back from deadline fractions,
-check that with u = 62 every edge lands the same time after its deadline
-(to within 460 ps), fire the test pulse into all three channels, and run
-the ring on channels 0 and 2.
+tests move the code on from the host while an engine toggles pin 4 and
+check each code's delay over code 0's on channel 1 (every code on the
+model, ten on the RTL, to within a tap), fire the test pulse into all
+three channels, and run the ring on channels 0 and 2.
 
 ## Pins and host
 
@@ -233,7 +220,11 @@ any number of 32 bit words to engine 0 in one frame, and a read with
 before the host clocks it, so the frame always fetches one word past the
 last one it shifts out. Reading RX lo therefore only peeks: the pop happens
 when the host clocks the first bit of that word, so the word fetched ahead
-at the end of a frame is never lost. Hold is for writing one register
+at the end of a frame is never lost. Inside, a fetch takes three clocks: a
+read of an engine's registers is taken next to each engine on the first and
+picked between them on the second, as a program word is read through its
+bank's port, and `host_spi` takes it on the third, long before even a clk / 4
+sck needs it. Hold is for writing one register
 several times, as the write lock wants.
 
 How fast sck can go follows from the synchroniser: sck, mosi and cs_n each
@@ -376,24 +367,34 @@ latches for the high half of the next clock while the data sits still. The
 latch outputs only change while the host writes, with the engines that read
 them stopped, so the SDC makes them false paths. Their inputs are timed.
 
-Timing at 60 MHz (16.67 ns), from the hardens, approximate:
+Timing at 60 MHz (16.67 ns). Setup signs off at the typical and fast
+corners (`SETUP_VIOLATION_CORNERS` in `src/config.json`); hold must be met
+at all three. At the slow corner the chip runs slower:
 
-| Corner | Setup slack |
+| Corner | Setup at 60 MHz |
 | --- | --- |
-| typical, 1.2 V, 25 C | about +8 ns |
-| slow, 1.08 V, 125 C | about +3.9 ns, was -9.4 ns (about 38 MHz) before the adders and fetch change |
+| typical, 1.2 V, 25 C | met |
 | fast, 1.32 V, -40 C | met |
+| slow, 1.08 V, 125 C | not met: -1.05 ns in the last v1 harden, so about 56 MHz |
 
-Hold was met at every corner in the last complete harden, and no corner is
-waived in `src/config.json`. The longest path was an instruction read from
-the latches, decoded and through the 32 bit adder to a pin in one clock.
+The longest path was once an instruction read from the latches, decoded and
+through the 32 bit adder to a pin in one clock (-9.4 ns slow, about 38 MHz).
 Fetching at the next PC took the latch read off it, and the prefix adders
-shortened the rest.
+shortened the rest. What was left came from routing: detailed routing
+detours long nets that global routing never saw, around metal3, the only
+horizontal layer, and leaves drive 1 cells on them, and nothing in the
+classic flow repairs timing after it. So the plugin in
+`librelane_plugin_pemu` adds a step after detailed routing that extracts
+parasitics, upsizes cells on failing setup paths at the slow corner, reroutes
+and repairs antennas, twice (`PEMU_SIZEUP_ROUNDS`). On v1 it took the slow
+corner from -5.06 to -1.05 ns. The remaining paths were the host's read
+multiplexer, an engine's pin value into the shared pins and the
+instruction fetch; the read multiplexer now has a clock of its own.
 
 **Engine fences.** The vote masks one engine, so a particle strike must not
 upset two. At 130 nm the charge from one strike collects within about 2 um,
 and placed freely the three engines interleave, cell beside cell. With
-`PEMU_FENCES` set to 1 in `src/config.json` (it is 0 by default), the plugin
+`PEMU_FENCES` set to 1 in `src/config.json`, as it is, the plugin
 in `librelane_plugin_pemu` adds three steps to the flow through
 `meta.substituting_steps`. Before global placement it works out which block
 each cell belongs to, the same way as `tools/plot_floorplan.py`
@@ -415,12 +416,12 @@ netlist (build eng18): 7.4k cells, 95k um2 and 523 flops an engine, every
 fenced cell of one engine more than 395 um from another engine's, wire
 length up 31% after detailed placement and the placer's congestion estimate
 1.35 against 1.16 unfenced. Fencing the configuration latches with their
-engines (`PEMU_FENCE_CFG`) cost less wire, up 27%. Timing and routing with
+engines (`PEMU_FENCE_CFG`, on) cost less wire, up 27%. Timing and routing with
 fences are not yet known from a full harden. What it does not cover: the
 vote, the pin registers, the clock tree, reset and the host port are single
 whatever the placement; buffers the resizer adds later on nets into an
 engine are not fenced, and a few dozen sit within 5 um of another engine's
-cells; the configuration latches are fenced only with `PEMU_FENCE_CFG`; the
+cells; the configuration latches are fenced only while `PEMU_FENCE_CFG` is set; the
 three program banks sit side by side, so one strike could flip the same bit
 of two banks. And distance makes a double upset from one strike unlikely; it
 is not measured or proven.

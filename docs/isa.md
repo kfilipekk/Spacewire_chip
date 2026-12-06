@@ -43,11 +43,8 @@ falling or both.
 
 Edges out: pin 4 (uo[2]) goes through a DTC, 0 to 127 units of six
 inverters, about 225 ps a unit typical (`docs/architecture.md`). Its code
-is the host's, or with frac on it comes from the deadline: an engine that
-sets pin 4 after `WAIT TIME` puts the edge at `T` plus 4 clocks plus a
-fixed delay, `T`'s fraction included, once the host has set the units in
-a clock. `host/dtc_cal.py` measures the stage weights and that number
-through a loop back into channel 1.
+is the host's, taken on the clock pin 4 changes. `host/dtc_cal.py`
+measures the stage weights through a loop back into channel 1.
 
 Time unit registers, 16 bit words:
 
@@ -57,7 +54,7 @@ Time unit registers, 16 bit words:
 | 0x802c | taps a clock, `cal`; the ring on channel 1 overwrites it every window |
 | 0x802d | channel 1 input 4:0, channel 2 input 12:8: a pin, or 29 the DTC's output, 30 the test pulse, 31 the ring |
 | 0x802e | 2^16 / cal, read only |
-| 0x802f | DTC code 6:0, or with frac (bit 7) the units in a clock; channel 0 input 9:8: 0 the PPS, 1 the ring, 2 the test pulse; writing bit 15 set flips the test pulse, which reads back on 15 |
+| 0x802f | DTC code 6:0; channel 0 input 9:8: 0 the PPS, 1 the ring, 2 the test pulse; writing bit 15 set flips the test pulse, which reads back on 15 |
 
 ## Registers
 

@@ -35,10 +35,11 @@
   "SYNTH_STRATEGY": "AREA 2",
 
 
-  "//": "60 mhz, the tdc line is a false path and kept from resizing",
+  "//": "60 mhz, the tdc line is a false path and kept from resizing, so is the dtc but for its",
+  "//": "first lead inverter, which the resizer can buffer in front of on pin 4's long net",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
-  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\..*",
+  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\.(?!lead\\W+0\\W).*",
 
   "//": "librelane_plugin_pemu steps: engine fences around global placement (PEMU_FENCES, each",
   "//": "engine in a column of its own, see docs/architecture.md), their check before fill, and",
@@ -55,8 +56,9 @@
       "-OpenROAD.FillInsertion": "Pemu.FenceCheck"
     }
   },
-  "PEMU_FENCES": 0,
-  "PEMU_FENCE_CFG": 0,
+  "PEMU_FENCES": 1,
+  "PEMU_FENCE_CFG": 1,
+  "PEMU_FENCE_GAP": 20,
   "PEMU_SIZEUP_ROUNDS": 2,
   "PEMU_SIZEUP_MARGINS": [1.0, 2.0],
   "PEMU_SIZEUP_CORNERS": ["nom_slow_1p08V_125C"],
