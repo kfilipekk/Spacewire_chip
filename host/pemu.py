@@ -90,7 +90,11 @@ class Pemu:
         self.start(self.enabled & ~mask)
 
     def restart(self, e, pc=0):
-        self.write(ENG_BASE + 0x20 * e, [2 | (pc << 8) | ((self.enabled >> e) & 1)])
+        #the restart strobe is taken on the clock the start pc is written, so
+        #it would use the last one: the pc goes in first, then the restart
+        ctrl = (pc << 8) | ((self.enabled >> e) & 1)
+        self.write(ENG_BASE + 0x20 * e, [ctrl])
+        self.write(ENG_BASE + 0x20 * e, [2 | ctrl])
 
     def status(self, e):
         st = self.read(ENG_BASE + 0x20 * e + 12, 1)[0]

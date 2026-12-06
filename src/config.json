@@ -64,6 +64,9 @@
   "FP_SIZING": "absolute",
 
   "GRT_ALLOW_CONGESTION": 1,
+  "GRT_ADJUSTMENT": 0.12,
+  "CTS_CORNERS": ["nom_typ_1p20V_25C"],
+  "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_o21ai_1", "sg13cmos5l_a22oi_1", "sg13cmos5l_a221oi_1", "sg13cmos5l_nand3_1", "sg13cmos5l_nand4_1"],
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
   "RUN_POST_GRT_RESIZER_TIMING": 1,
   "PNR_CORNERS": ["nom_fast_1p32V_m40C", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
