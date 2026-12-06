@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #scripts/post_route_sizeup.sh <base build> <new tag> [in odb] [spef] [margin]
 #one round of post_route_sizeup.tcl on a routed harden: the base build's
-#detailed routing odb (or in odb, a previous round's) is upsized and
+#routed odb (the plugin's last sizeup round if it ran, else detailed
+#routing's, or in odb, a previous round's) is upsized and
 #rerouted, put in a copy of the base build as build-<new tag>, and that
 #runs librelane from there to sta. pass the new build's odb and spef back
 #in for another round. SIGNOFF=1 runs on to the end of the flow instead
@@ -13,7 +14,8 @@ T=$2
 B="$H/build-$T"
 R="$A/runs/wokwi"
 drt=$(ls -d "$R"/*-openroad-detailedrouting | head -1)
-in=${3:-$(ls "$drt"/*.odb | head -1)}
+last=$(ls "$R"/*-pemu-postroutesizeup/*-sizeup/*.odb 2>/dev/null | sort -V | tail -1)
+in=${3:-${last:-$(ls "$drt"/*.odb | head -1)}}
 spef=${4:-$(ls "$R"/*-openroad-rcx/nom/*.spef | head -1)}
 margin=${5:-1.0}
 env_tcl=$(ls "$R"/*-openroad-stapostpnr/nom_slow_1p08V_125C/_env*.tcl | head -1)
