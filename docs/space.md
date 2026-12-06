@@ -370,3 +370,39 @@ over 2. Per tap corrected (`host/tdc_cal.py`) one shot is within half a
 tap, 90 ps, at every phase of the clock: 23.47 and 23.71 ns read 23.51 and
 23.69, 2.325 and 2.343 m against 2.322 and 2.346. 64 pings with 100 ps of
 jitter read 3 and 13 ps out, about a mm.
+
+## Beam test
+
+There is no public heavy-ion or proton beam data for the open
+SG13CMOS5L kit, or for SG13G2. IHP has published results for its
+separate SG13RH space process, which this chip does not use. A beam
+run on this chip would be a first open-PDK data point.
+
+The test runs the same deterministic program twice on one die, for
+example m1553_tx or uart. First with TMR mode off on engine 0 alone,
+then with TMR mode on with all three engines voted at register
+0x8018. The pins are captured by the host or a logic analyser and
+compared word by word against the expected stream. The 16-bit upset
+counter at 0x801a and the fault register, which names the engine at
+0x8018 bits 6:4, log each upset the vote masked. Errors in the plain
+run are counted from the stream. Upsets per bit per fluence in the
+plain run against residual errors in the TMR run give the hardening
+ratio on the same die, in the same beam, at the same time.
+
+Each fault is healed by the resync command at 0x8019 in about 5.4 us
+at sck = clk/8. After each run the latch contents, program and
+configuration, are read back and compared to count upsets in latches,
+which TMR mode does not correct. The host rewrites them under the
+two-key write lock at 0x801b. A board-level current-limiting load
+switch, for example TI's TPS7H2201-SP, catches latch-up, and supply
+current is logged.
+
+Some parts stay outside the vote. The voter, the shared pin register,
+clock, reset and the host port are single points. The engine fences
+make a double upset from one strike less likely, but that is not
+proven.
+
+The path is RADNEXT, the EU-funded transnational access programme
+for radiation facilities. Its next standard proposal deadline was
+given as 15 February 2027, to be checked on the RADNEXT site. Silicon
+from the 2027 shuttle would come back late 2027.
