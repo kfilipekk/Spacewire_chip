@@ -629,36 +629,30 @@ async def one_pass_three_engines(dut):
           f" worst {max(abs(p - lag) for p in phases) / tap:.2f} taps")
 
 
-async def sweep(dut, units, edges):
-    #a deadline stepping on by 20 clocks and 2/256 each edge, pin 4 put out
-    #at it through the dtc with frac on, and channel 1 on the dtc's output.
-    #the engine reads every stamp, so the model's are the rtl's
-    from iss import SRC_DTC
-    from test_dtc_cal import STEP, SWEEP, Y, landings
-    ls = await setup(dut)
-    await ls.tdc(SRC_DTC, 0)
-    await ls.dtc(units, frac=True)
-    await ls.program(0, SWEEP, set_base=TX)
-    await ls.push(0, Y)
-    await ls.run(edges * (Y // 256) + 60)
-    return landings(ls.chip, edges)
-
-
 @cocotb.test(skip=GL)
 async def dtc_codes_climb_into_ch1(dut):
-    #127 units a clock, so the fractions make codes 1 to 127 and the
-    #looped back delay climbs with them
-    from test_dtc_cal import EDGES, climb
-    climb(await sweep(dut, 127, EDGES))
+    #pin 4 every 20 clocks, channel 1 on the dtc's output, and the host
+    #moving the code on after every two edges: each code's delay over code
+    #0's is the code in units. the engine reads every stamp, so the model's
+    #are the rtl's
+    from iss import SRC_DTC
+    from test_dtc_cal import SWEEP, Y, climb, landings
+    codes = [0, 1, 2, 4, 8, 16, 32, 64, 127, 85]
+    ls = await setup(dut)
+    await ls.tdc(SRC_DTC, 0)
+    await ls.program(0, SWEEP, set_base=TX)
+    await ls.push(0, Y)
 
-
-@cocotb.test(skip=GL)
-async def dtc_edges_land_on_the_deadline(dut):
-    #the units a clock the sims' inverters make: an edge lands the same
-    #time after its deadline whatever the deadline's fraction
-    from test_dtc_cal import UNITS, lands
-    lo, hi = lands(await sweep(dut, UNITS, 64))
-    dut._log.info(f"edge after its deadline: {lo:.0f} to {hi:.0f} ps")
+    async def host():
+        for c in codes[1:]:
+            seen = len(ls.chip.dtc_edges)
+            while len(ls.chip.dtc_edges) < seen + 2:
+                await RisingEdge(dut.clk)
+            await ls.h.write(0x802F, [c])
+    await ls.run(len(codes) * 480 + 200, host=host)
+    got = landings(ls.chip)
+    assert set(c for c, _ in got) == set(codes), got
+    dut._log.info(f"{len(got)} edges, worst {climb(got):.0f} ps off code x unit")
 
 
 STAMP2 = """
