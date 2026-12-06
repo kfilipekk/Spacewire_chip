@@ -1,9 +1,10 @@
-#librelane plugin: fence regions that keep the three engines apart, so one
-#particle strike cannot upset two of them. librelane imports any module
-#named librelane_plugin_* on its path, and the harden runs from the repo
-#root, so this package is found there. the steps go into the flow through
-#meta.substituting_steps in src/config.json and do nothing unless
-#PEMU_FENCES is set
+#librelane plugin for tt-pemu. librelane imports any module named
+#librelane_plugin_* on its path, and the harden runs from the repo root, so
+#this package is found there. its steps go into the classic flow through
+#meta.substituting_steps in src/config.json:
+#engine fences (odb script fences.py) keep the three engines apart, so one
+#particle strike cannot upset two of them, and do nothing unless PEMU_FENCES
+#is set. post-route sizeup (sizeup.py) upsizes after detailed routing
 import os
 from decimal import Decimal
 from typing import List, Optional
@@ -13,6 +14,9 @@ from librelane.logging import info
 from librelane.steps import Step
 from librelane.steps.odb import OdbpyStep
 
+from .sizeup import PostRouteSizeup
+
+__all__ = ["EngineFences", "ReleaseFences", "FenceCheck", "PostRouteSizeup"]
 __version__ = "1"
 
 VARS = [

@@ -65,6 +65,10 @@ async def tdc_code_tracks_the_edge(dut):
     pps = pins.bit(3)
     pps.set(0)
     await ClockCycles(dut.clk, 5)  #reset comes out a couple of clocks late
+    if SDF:
+        #cal resets for 180 ps taps and masks the line past it: the placed
+        #taps are shorter, so open the mask to the whole line
+        await h.write(0x802C, [190])
     offs, codes = (2.0, 6.0, 10.0, 14.0), []
     for i, off in enumerate(offs):
         await RisingEdge(dut.clk)
