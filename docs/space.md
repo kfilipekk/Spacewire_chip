@@ -226,6 +226,51 @@ strobe edge after it. Each is a whole number of bits plus the skew, so a
 straight line through a run gives both the bit period and the skew, and
 the model finds a strobe 1.3 ns late to within a tap, 180 ps.
 
+#### A margin schmoo
+
+Measuring a harness's skew says how much it has; what a receiver can stand
+is found by breaking it. `programs/spw_tx_at.pasm` is `spw_tx` started on a
+deadline, so two engines send the same characters a set number of clocks
+apart. Data comes from the first one's pair on uo[2], through the DTC, and
+strobe from the second's, so the skew is whole clocks from the two starts
+and the rest in DTC units, either way round (`host/schmoo.py`). The units
+are the eight burst weights and code 0's delay is taken from the loop back,
+so each skew is a calibrated one, not a count of units.
+
+The receiver, `Window` in `tools/spw_ref.py`, clocks on data xor strobe,
+its clock a fixed delay behind inside, and its flop takes data with a setup
+and a hold; data moving inside them counts as an error, and every edge has
+60 ps rms of jitter. So data has to sit still over a window after each
+edge: 0.9 to 1.9 ns for a 1.5 ns clock, 0.6 ns setup and 0.4 ns hold. At 10
+Mbit/s nothing breaks until the skew nears a bit. Strobe late, a bit
+clocked by strobe fails when data moves for the next bit before the
+window's far end, at a bit less 1.9 ns. Data late, the strobe's next edge
+overtakes it and clocks the bit data moved for, which fails at a bit plus
+the window's near end. The sweep goes a clock at a time out from zero, then
+8 units at a time across that clock, then single units, and takes where the
+errors among the bits that side can break cross half (`tools/test_schmoo.py`,
+30 random bytes, four draws of jitter each):
+
+| Window set | Strobe late fails at | Data late fails at | Window found |
+| --- | --- | --- | --- |
+| 0.9 to 1.9 ns | 98.102 ns | 100.844 ns | 0.848 to 1.894 ns |
+| 2.2 to 3.4 ns | 96.630 ns | 102.174 ns | 2.178 to 3.366 ns |
+| 0.2 to 1.4 ns | 98.631 ns | 100.138 ns | 0.142 to 1.365 ns |
+
+Every edge of every window is within 58 ps, under a quarter of the sims'
+270 ps unit. What is left is the weights and code 0's own reading, each to
+a tap at one phase, and the jitter drawn; the steps land where the
+calibrated codes put them, not exactly a unit apart.
+
+![skew schmoo](schmoo.svg)
+
+On silicon the pads and board add a skew of their own between uo[2] and
+the strobe's pin, which the loop back cannot see; `ds_skew` on the two
+lines looped into ui[0] and ui[1] would take it out to a tap. In the model
+the other pins leave exactly on the clock edge. Only uo[2] has the DTC, so
+data is always the line on it and the other way round is the strobe
+starting first.
+
 #### The link layer
 
 The exchange level of ECSS-E-ST-50-12C clause 8 runs as two programs.
@@ -370,6 +415,52 @@ over 2. Per tap corrected (`host/tdc_cal.py`) one shot is within half a
 tap, 90 ps, at every phase of the clock: 23.47 and 23.71 ns read 23.51 and
 23.69, 2.325 and 2.343 m against 2.322 and 2.346. 64 pings with 100 ps of
 jitter read 3 and 13 ps out, about a mm.
+
+#### A pulse at the master's second
+
+White Rabbit takes PTP below a nanosecond by putting the slave's edges
+where the master's time says rather than on its own clock edges. The DTC
+on uo[2] does that in miniature (`tools/test_pps.py`). Two chips on a
+cable trade the master's time over `tt_ping` and `tt_echo`, 16 exchanges
+averaged, and then both drive a pulse with `programs/pps_out.pasm`, the
+master at its second with code 0 and the slave at the same instant on its
+own timebase: the whole clocks of the offset by the engine's deadline, the
+fraction by the DTC code nearest it from the eight burst stage weights
+(`host/pps.py`). Its edge comes back through the loop back on channel 2,
+and over the next seconds the slave tries the code on the other side of
+the fraction too and keeps whichever measures nearer.
+
+The corners scale the TDC tap to the routed lines' measured means, 92,
+139 and 221 ps, and the DTC's inverters with it, a quarter tap as in the
+sims, and calibrate the TDC and the DTC again at each. Four cables of 1.25
+to 101 ns, six random phases and timebases on each, 100 ps of jitter on
+the cable; the slave's pulse less the master's:
+
+| Corner | Tap | DTC unit | weights alone, mean / rms | looped back, mean / rms / worst | unit over root 12 |
+| --- | --- | --- | --- | --- | --- |
+| fast | 92 ps | 138 ps | -23 / 52 ps | -23 / 52 / 103 ps | 40 ps |
+| typical | 139 ps | 210 ps | +89 / 104 ps | +81 / 96 / 199 ps | 61 ps |
+| slow | 221 ps | 330 ps | -64 / 116 ps | +4 / 98 / 219 ps | 95 ps |
+
+What limits it:
+
+- the DTC's unit. Codes are a unit apart, so rounding alone is a unit
+  over root 12 rms and half a unit worst, which is where the fast corner
+  sits.
+- calibration. Each burst leaves at one phase of the clock, so each weight
+  is read to a tap, and a code with several bits set adds their errors.
+  The loop back reads the code actually sent to a tap, which is what takes
+  the slow corner's mean from -64 to +4 ps. But every reading is against
+  code 0's, which also leaves at one phase: its error is the mean that is
+  left, 55 ps high at the typical corner. On silicon that is a fixed
+  offset a chip, taken out once against a reference.
+- the time transfer, 16 to 23 ps rms on the offset from 16 exchanges.
+
+The model's seconds are 300 clocks apart on two clocks at the same rate; a
+real slave tracks the rate as well, as `host/discipline.py` does for GPS.
+The two chips' pads are taken as alike, the exchange and the pulse share
+uo[2] and so take turns, and the loop back sees the DTC's output before the
+pad.
 
 ## Beam test
 

@@ -49,9 +49,9 @@ def maj(a, b, c):
     return (a & b) | (a & c) | (b & c)
 
 
-def dtc_ps(code):
+def dtc_ps(code, inv=INV_PS):
     #uo[2] behind pin 4 for a code, in the sims
-    return (DTC_LEAD + DTC_UNIT * code) * INV_PS
+    return (DTC_LEAD + DTC_UNIT * code) * inv
 
 
 class Waveform:
@@ -153,6 +153,8 @@ class Chip:
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
         self.cal = 92                    #taps a clock
+        #a tap and a dtc inverter, scaled for a corner
+        self.tap_ps, self.inv_ps = TAP_PS, INV_PS
         self.tdc_hits = {}               #clock -> [(channel, rise, stamp, code)]
         self.tdc_snap0 = [None] * 3
         self.tdc_last = [(0, 0, 0)] * 3  #(stamp, rise, code) as the host reads them
@@ -345,7 +347,7 @@ class Chip:
         #with the clock's end
         if (self.out ^ was) >> DTC_PIN & 1:
             self.dsel = code
-            self.dtc_edges.append(((self.n + 1) * PERIOD_PS + dtc_ps(code),
+            self.dtc_edges.append(((self.n + 1) * PERIOD_PS + dtc_ps(code, self.inv_ps),
                                    (self.out >> DTC_PIN) & 1, code))
         for addr, w in self.hw:
             if addr != 0x8010:
@@ -412,30 +414,30 @@ class Chip:
 
     def _src(self, pin, now_ps):
         #a channel's input once an edge is through the first tap: its level
-        #and when it last changed, edges with ps + TAP_PS <= now_ps
+        #and when it last changed, edges with ps + tap_ps <= now_ps
         if pin in (SRC_DTC, SRC_PULSE):
             lst, init = (self.dtc_edges, self.dtc_init) if pin == SRC_DTC else (self.pulse_edges, 0)
-            i = bisect.bisect_right(lst, (now_ps - TAP_PS, 2, 0))
+            i = bisect.bisect_right(lst, (now_ps - self.tap_ps, 2, 0))
             return (lst[i - 1][1], lst[i - 1][0]) if i else (init, None)
         if pin == SRC_RING:
             #the divider's last flop toggles every 16 ring periods, the
             #output high from reset, falling first. the ring starts once
             if self.ring_ps is None:
                 return 1, None
-            m = (now_ps - TAP_PS - self.ring_ps) // (32 * RING_HALF_PS)
+            m = (now_ps - self.tap_ps - self.ring_ps) // (32 * RING_HALF_PS)
             if m < 1:
                 return 1, None
             return 1 - m % 2, self.ring_ps + 32 * RING_HALF_PS * m
-        #edges with int(t * PERIOD_PS) + TAP_PS <= now_ps
+        #edges with int(t * PERIOD_PS) + tap_ps <= now_ps
         lst = self.wave.tr.get(pin, [])
-        i = bisect.bisect_left(lst, ((now_ps - TAP_PS + 1) / PERIOD_PS, -1))
+        i = bisect.bisect_left(lst, ((now_ps - self.tap_ps + 1) / PERIOD_PS, -1))
         if not i:
             return (self.wave.init >> pin) & 1, None
         return lst[i - 1][1], int(lst[i - 1][0] * PERIOD_PS)
 
     def _tdc(self, n):
         #the delay lines as the sims run them: an edge at whole picoseconds,
-        #each tap TAP_PS on. an edge shows once it is through the first tap,
+        #each tap tap_ps on. an edge shows once it is through the first tap,
         #its code is the taps it got through by the sample, and the stamp
         #comes out TDC_LAT clocks later. a tap that changes on the clock edge
         #itself counts as through, which is the order icarus takes
@@ -453,7 +455,7 @@ class Chip:
             #the ring on channel 1 has the whole line, the rest stop a tap
             #or two past a clock
             top = TAPS if k == 1 and pin == SRC_RING else self.cal + 2
-            code = min((now_ps - edge_ps) // TAP_PS, top)
+            code = min((now_ps - edge_ps) // self.tap_ps, top)
             p = code * recip
             frac = 255 if p >> 16 else p >> 8
             val = ((((n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32

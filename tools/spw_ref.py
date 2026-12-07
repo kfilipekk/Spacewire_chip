@@ -3,7 +3,11 @@
 #the host side: its own ds codec, null hunt, parity, escape and credit
 #rules, the six states and their timers, nulls and fcts. it runs a clock at
 #a time as an iss device, reading the chip's d and s off the pads and
-#driving its own onto the chip's inputs
+#driving its own onto the chip's inputs. a receiver's front end in ps with
+#a setup and hold window, for the margin schmoo, is Window
+
+import bisect
+import random
 
 RESET_CLK = 384      #6.4 us at 60 mhz
 WAIT_CLK = 768       #12.8 us
@@ -264,3 +268,35 @@ class SpwRef:
         self.tx.send("esc")
         self.tx.send("fct")
         self.nulls += 1
+
+
+class Window:
+    #a ds receiver's front end in ps, for margin tests. its clock is d xor s,
+    #clk_ps late inside, and a flop takes d on each clock edge, d having to
+    #be steady from setup_ps before it to hold_ps after. d moving inside that
+    #is taken as an error, as the flop could go either way. every edge
+    #arrives with jitter_ps rms on it
+    def __init__(self, setup_ps, hold_ps, clk_ps, jitter_ps=0.0, seed=1):
+        self.setup, self.hold, self.clk = setup_ps, hold_ps, clk_ps
+        self.jitter = jitter_ps
+        self.rng = random.Random(seed)
+
+    def bits(self, d, s):
+        #d and s as [(ps, level)], both low before: a bit for each clock
+        #edge, None where d moved inside the window
+        g = lambda e: [(t + self.rng.gauss(0, self.jitter), lvl) for t, lvl in e]
+        d, s = g(d), g(s)
+        dt = [t for t, _ in d]
+        out, x, lv = [], 0, [0, 0]
+        for t, k, lvl in sorted([(t, 0, lvl) for t, lvl in d] + [(t, 1, lvl) for t, lvl in s]):
+            lv[k] = lvl
+            if lv[0] ^ lv[1] == x:
+                continue
+            x ^= 1
+            clk = t + self.clk
+            i = bisect.bisect_right(dt, clk + self.hold)
+            if i > bisect.bisect_left(dt, clk - self.setup):
+                out.append(None)
+            else:
+                out.append(d[i - 1][1] if i else 0)
+        return out
