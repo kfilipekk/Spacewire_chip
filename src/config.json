@@ -50,12 +50,19 @@
       "+OpenROAD.DetailedRouting": "Pemu.PostRouteSizeup"
     }
   },
-  "PEMU_SIZEUP_ROUNDS": 2,
+  "PEMU_SIZEUP_ROUNDS": 0,
   "PEMU_SIZEUP_MARGINS": [1.0, 2.0],
   "PEMU_SIZEUP_CORNERS": ["nom_slow_1p08V_125C"],
 
   "//": "setup signs off at typ and fast for 60 MHz; at 1.08 V, 125 C it runs about 56 MHz",
   "SETUP_VIOLATION_CORNERS": ["nom_typ_1p20V_25C", "nom_fast_1p32V_m40C"],
+
+  "//": "a single detailed routing pass fits github's six hours, so slack for the detours it makes is",
+  "//": "bought before it: the resizers aim past zero and repair slew and cap with more margin",
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 1.5,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 2.5,
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 35,
+  "DESIGN_REPAIR_MAX_CAP_PCT": 35,
 
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
@@ -87,8 +94,8 @@
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
   "RUN_POST_GRT_RESIZER_TIMING": 1,
   "PNR_CORNERS": ["nom_fast_1p32V_m40C", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
-  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 20,
-  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 20,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 35,
+  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 35,
 
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,

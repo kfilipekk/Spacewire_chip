@@ -13,7 +13,7 @@ Three PIO-style engines that run protocols as small programs, made
 measurement grade:
 
 - every pin edge time stamped to the clock, and three TDC channels (one on
-  the GPS PPS pin) to about 180 ps, calibrated on chip by a ring oscillator
+  the GPS PPS pin) to about 140 ps, calibrated on chip by a ring oscillator
 - a line code unit per engine: CRC of any width, NRZI and bit stuffing, so
   CAN and USB framing are a few instructions
 - an NCO per engine that can lock to the data with a phase and rate loop,

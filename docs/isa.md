@@ -16,10 +16,11 @@ wraps after 0.28 s.
 Three TDC channels give the fraction. Channel 0 is wired to the PPS pin
 (ui[3], which engines also see as input pin 18), channels 1 and 2 each take
 any pin the host picks. Each is a 192 tap delay line, two buffers a tap,
-about 180 ps at the typical corner and still a clock long at the fast
-corner: an edge is caught the clock after it arrives, a majority vote over
-neighbouring taps irons out bubbles, and the length of the run of taps at
-the new level, scaled by the taps in a clock, is how far before the sample
+about 140 ps typical, 92 ps fast, so still more than a clock long
+at the fast corner: an edge is caught the clock after it arrives, a
+majority vote over neighbouring taps irons out bubbles, and the length
+of the run of taps at the new level, scaled by the taps in a clock,
+is how far before the sample
 the edge came. The stamp reaches the engines four clocks after the edge.
 Every other pin is stamped to the whole clock.
 
@@ -32,10 +33,10 @@ number itself.
 Taps are uneven, so the host can also calibrate per tap (`host/tdc_cal.py`):
 ring codes fall in each code as often as its tap is wide, the running share
 is the code's time, and a stamp's fraction gives its code back exactly. On
-the one buffer a tap eng10 layout `tools/tdc_taps.py` finds taps of about
-57, 87 and 140 ps (fast, typ, slow), 56 to 233 ps at typ, and an INL of 2.5
-to 3.5 taps, 250 ps at worst; per tap that comes down to 15 ps in
-simulation.
+the two buffer layout `tools/tdc_taps.py` finds taps of about 92 ps
+fast, about 140 ps typical (STA mean 150, SDF 139) and 221 ps slow,
+DNL -0.2 to +1.3 LSB and INL within 3.2 LSB, all taps in order at
+every corner; per tap that comes down to 15 ps in simulation.
 
 The stamp unit an engine reads is picked with `SET STSEL`: pins at whole
 clock resolution, or one of the TDC channels as 32, 33 and 34. `SET EDGE` picks rising,

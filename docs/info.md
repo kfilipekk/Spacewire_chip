@@ -13,7 +13,7 @@ programs are cycle exact.
 On top of that the chip measures time:
 
 - every edge on a pin can be time stamped, to the clock or, through one of
-  three delay line TDC channels, to about 180 ps. Channel 0 is the PPS pin,
+  three delay line TDC channels, to about 140 ps. Channel 0 is the PPS pin,
   1 and 2 take any pin. A ring oscillator calibrates the delay lines
 - a 48 bit timebase and a deadline per engine, so an output can change on
   an exact clock, or on an exact UTC second once the PPS is stamped
@@ -22,9 +22,9 @@ On top of that the chip measures time:
 - a line code unit per engine: CRC of any width, NRZI and bit stuffing,
   for CAN, USB and HDLC style framing
 
-It closes timing at 60 MHz at the typical corner. The longest path, an
-instruction fetched, decoded and through the 32 bit adder to a pin in one
-clock, limits the slow corner (1.08 V, 125 C) to about 38 MHz.
+It runs at 60 MHz at the typical and fast corners. At the slow
+corner (1.08 V, 125 C) the longest paths (an engine instruction to its
+pins, the host read mux, the fetch) limit it to about 56 MHz.
 
 The host loads programs and talks to the engines over an SPI target on
 ui[2:0] and uo[0]. State is lost when the design is deselected, so the host

@@ -90,9 +90,10 @@ and 8 bits of fraction, and wrap after 0.28 s.
 
 **Delay line.** Each channel has a 192 tap delay line (`src/tdc_line.v`)
 sampled into 192 flops every clock. A tap is two `buf_1` cells, about
-180 ps at the typical corner. One buffer is under 90 ps lightly loaded, and
-192 of those fall short of a clock at the fast corner, so an edge could run
-off the end. The cells carry `keep`, the resizer is told not to touch them,
+140 ps placed at the typical corner (92 ps fast, 221 ps slow). One
+buffer is under 90 ps lightly loaded, and 192 of those fall short of
+a clock at the fast corner, so an edge could run off the end. The
+cells carry `keep`, the resizer is told not to touch them,
 and the SDC makes them a false path, so the cells simulated are the cells
 placed.
 
@@ -184,7 +185,7 @@ Timing at 60 MHz (16.67 ns), from the hardens, approximate:
 | Corner | Setup slack |
 | --- | --- |
 | typical, 1.2 V, 25 C | about +8 ns |
-| slow, 1.08 V, 125 C | about +3.9 ns, was -9.4 ns (about 38 MHz) before the adders and fetch change |
+| slow, 1.08 V, 125 C | -1.05 ns after two post-route sizeup rounds, about 56 MHz |
 | fast, 1.32 V, -40 C | met |
 
 Hold was met at every corner in the last complete harden, and no corner is
@@ -244,7 +245,7 @@ Several existing parts cover part of this ground, as the table shows.
 | NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
 | TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
 | ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
-| This chip | three timed protocol engines | ~180 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | none on this tapeout |
+| This chip | three timed protocol engines | ~140 ps capture today | yes (32-word banks, pairable) | capture yes, launch on the clock grid | on-chip ring oscillator code-density calibration | none on this tapeout |
 
 The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
 and capture with background calibration. Those are fixed-function timers
@@ -279,7 +280,7 @@ which leaves room for a voted mode in a later version.
 - The FIFOs are 2 deep. At 10 Mbit/s a SpaceWire link's NULLs need two words
   taken every 0.8 us, and a word the host has no room for is dropped.
 - Outputs move on clock edges only, 16.7 ns apart, while inputs are stamped
-  to about 180 ps.
+  to about 140 ps.
 - SpaceWire transmit reaches the 10 Mbit/s a link starts at (6 clocks a bit)
   because the host encodes the characters and parity, and the engine only
   shifts out data and strobe.

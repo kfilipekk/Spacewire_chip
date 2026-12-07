@@ -51,7 +51,9 @@ Outside signals are one waveform of transitions at fractional clock times
 that drives both.
 
 The time unit is modelled down to the picosecond: the model knows the
-simulated delay line has 180 ps taps, works out how many taps an edge got
+simulated delay line has 180 ps taps (the routed layout's taps are
+about 140 ps; see `tools/tdc_taps.py` and `scripts/sta_tdc_audit.sh`),
+works out how many taps an edge got
 through before each clock, and applies the same calibration arithmetic, so
 TDC stamps are compared exactly too, down to an edge a whole number of taps
 before a clock, where the model takes the tap as passed, as the simulator

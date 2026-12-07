@@ -2,8 +2,11 @@
 ; pushes the bits from sof to the end of the crc in 32 bit words, then the
 ; crc remainder (0 when good), and acks a good one. one nco tick a bit, the loop
 ; follows falling edges on the bus. the dlc takes 11 clocks to work out and
-; the ack lands a few clocks late, so a bit wants 20 clocks (1 mbit/s is 60)
+; the ack lands a few clocks late, so a bit wants 20 clocks (1 mbit/s is 60).
+; HDR is the bits from sof to the dlc less one: 18 for an 11 bit identifier,
+; 38 for a 29 bit one, a host setting
 .define BUS 10
+.define HDR 18
 .program can_rx
 .side_set 1 opt
     set stsel, BUS
@@ -12,10 +15,11 @@
 top:
     set x, 0
     lc load reset
+    wait 1 pin 0            ; a later ack can hold the bus past ours
     wait 0 pin 0            ; start of frame
     sync half               ; ticks mid bit from here
     set y, 2
-    set x, 18               ; sof to dlc
+    set x, HDR              ; sof to dlc
 bit:
     wait tick
     in pins, 1

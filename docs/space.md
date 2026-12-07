@@ -2,7 +2,7 @@
 
 The chip is two things a spacecraft or a ground station needs, built from
 the same three engines, the line code unit and three TDC channels that time
-an edge to about 180 ps:
+an edge to about 140 ps:
 
 1. a radio ground station with no ADC: everything comes from the edges of a
    comparator. Doppler to a fraction of a hertz, which side of the sky a
@@ -68,8 +68,9 @@ stamps the last. The frequency is N over the time between the two stamps.
 Nothing needs an ADC: a comparator turns the receiver's IF into a square
 wave, and only the edges matter.
 
-The resolution is one tap over the gate. A tap is about 180 ps, so a 1000
-cycle gate on a 1 MHz IF (1 ms) resolves 0.18 ppm, 0.18 Hz.
+The resolution is one tap over the gate. The model uses 180 ps
+taps, so a 1000 cycle gate on a 1 MHz IF (1 ms) resolves 0.18 ppm,
+0.18 Hz. The routed taps are about 140 ps, which only improves it.
 
 A low earth orbit pass makes a Doppler S curve. For a 145.825 MHz beacon on
 an ISS like orbit, 420 km up with a 60 degree pass, the shift runs from
@@ -224,7 +225,8 @@ which eats into the bit the receiver has to tell them apart. `programs/ds_skew.p
 puts the two lines on TDC channels 1 and 2 and times each data edge to the
 strobe edge after it. Each is a whole number of bits plus the skew, so a
 straight line through a run gives both the bit period and the skew, and
-the model finds a strobe 1.3 ns late to within a tap, 180 ps.
+the model finds a strobe 1.3 ns late to within a tap (180 ps in
+the model).
 
 #### The link layer
 
