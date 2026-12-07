@@ -491,7 +491,8 @@ current is logged.
 Some parts stay outside the vote. The voter, the shared pin register,
 clock, reset and the host port are single points. The engine fences
 make a double upset from one strike less likely, but that is not
-proven.
+proven. `docs/rha_fmeca.md` lists which of its assumptions each
+measurement here would replace.
 
 The path is RADNEXT, the EU-funded transnational access programme
 for radiation facilities. Its next standard proposal deadline was

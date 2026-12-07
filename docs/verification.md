@@ -177,6 +177,8 @@ cells sampled uniformly, not by area; one workload; faults left latent at
 the end of a run are not counted, and a flip in a flop never yet written
 counts as masked. `docs/seu_gl.csv` has every run, and
 `python3 tools/seu_campaign.py report` rebuilds the tables.
+`tools/avf.py` splits them by region and element, and `docs/rha_fmeca.md`
+takes them into a single points list, a rate budget and an FMECA.
 
 ## Flow
 
