@@ -60,7 +60,8 @@ def cells(path):
     return out
 
 
-def prep(netlist):
+def rewrite(netlist):
+    #the netlist with names cocotb can find, which the labels read too
     os.makedirs(BUILD, exist_ok=True)
     text = open(netlist).read()
     text = re.sub(r"\\(\S+) ", lambda m: plain(m.group(1)) + " ", text)
@@ -69,7 +70,11 @@ def prep(netlist):
     text = re.sub(r"sg13cmos5l_nand2_1 (u_time_u_ring_u_en) ", r"seu_ring_nand \1 ", text)
     nl = os.path.join(BUILD, "nl.v")
     open(nl, "w").write(text)
-    cs = cells(nl)
+    return nl
+
+
+def prep(netlist):
+    cs = cells(rewrite(netlist))
     assert len(set(cs)) == len(cs)
     faults = []
     for inst, (typ, conn) in sorted(cs.items()):
