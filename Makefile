@@ -2,14 +2,16 @@
 #make test      rtl tests and the bus model self checks
 #make gl        gate level on a local harden, the nl netlist like ci (TAG=x)
 #make formal    every proof in formal/
+#make seu       single events on a post cts netlist, N more runs (NL=netlist)
 #make area      quick yosys area estimate
 #make harden    full local harden, same as ci (TAG=x)
 #make setup     one time toolchain install
 SHELL := /bin/bash
 ENV   := . scripts/env.sh >/dev/null &&
 TAG   ?= x
+N     ?= 1000
 
-.PHONY: sdf model test gl formal area harden setup clean
+.PHONY: sdf model test gl seu formal area harden setup clean
 model:
 	$(ENV) python3 -m pytest -q tools
 
@@ -29,6 +31,11 @@ sdf:
 	$(ENV) $(MAKE) -C test -B GATES=yes COCOTB_TEST_MODULES=test COCOTB_TEST_FILTER=tdc_code \
 		SDF=$(CURDIR)/test/cells.sdf \
 		PDK_ROOT=$$(ls -d $$PDK_ROOT/ciel/ihp-sg13/versions/*/ | head -1)
+
+seu:
+	$(ENV) python3 tools/seu_campaign.py prep $(NL)
+	$(ENV) python3 tools/seu_campaign.py run -n $(N) --seed $$RANDOM
+	$(ENV) python3 tools/seu_campaign.py report
 
 formal:
 	$(ENV) $(MAKE) -C formal

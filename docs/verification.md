@@ -139,6 +139,45 @@ runs, and compares the fault and count every clock:
   words, with the word a frame fetches ahead at its end not popped, and a
   held address read and written several times
 
+## Faults in the gate netlist
+
+Injecting into flops of the RTL only finds what the vote was built to
+catch. `tools/seu_campaign.py` injects into the eng20 netlist after clock
+tree synthesis and the resizer (52,251 cells: 3,279 flops, 1,974 latches,
+129 clock gates, the clock tree and every buffer the flow added), with
+behavioural models of the cells checked against the PDK's on every input.
+One fault a run, on a cell picked uniformly at random, at a random time in
+the first 680 clocks of `uart_tx` sending four bytes, two of them pushed
+over SPI while it runs: a bit flip in a flop or latch (seu), a 300 ps
+pulse on a cell's output at any time (set) or across a rising clock edge
+(set_edge). Each run is compared with an undisturbed one on every output
+for 760 clocks. In TMR mode all three engines run and uo[1] going high is
+the flag; plain mode is engine 0 alone with TMR off. 7216 runs, 72 of them
+controls with nothing injected, all clean. Rates with 95% intervals:
+
+| mode | fault | runs | pins wrong | unflagged wrong | hang |
+| --- | --- | --- | --- | --- | --- |
+| TMR | seu | 1467 | 0.55% (0.28-1.07) | 0.41% (0.19-0.89) | 0.14% |
+| plain | seu | 959 | 5.32% (4.07-6.92) | 2.61% (1.77-3.82) | 2.71% |
+| TMR | set | 1188 | 0.08% (0.01-0.48) | 0 | 0 |
+| plain | set | 785 | 0.13% (0.02-0.72) | 0 | 0.13% |
+| TMR | set_edge | 1771 | 0.79% (0.47-1.32) | 0.45% (0.23-0.89) | 0.34% |
+| plain | set_edge | 974 | 1.54% (0.94-2.53) | 0.92% (0.49-1.75) | 0.62% |
+
+Upsets in the engines themselves never reached the pins in TMR mode, 0 of
+2596 across the three engines, where 40 of 246 in engine 0 did in plain
+mode. Every TMR failure was in logic the engines share, the single points
+the vote cannot cover: the pin and direction registers (six upsets, each a
+wrong level and no flag), the host port (its address, strobes and read
+path, mostly hangs), the reset tree, and three gates of the voter itself
+on an edge. A flip of the TMR mode bit, found by hand, turns the vote off.
+
+What it leaves out: no delays, so no electrical masking of pulses;
+cells sampled uniformly, not by area; one workload; faults left latent at
+the end of a run are not counted, and a flip in a flop never yet written
+counts as masked. `docs/seu_gl.csv` has every run, and
+`python3 tools/seu_campaign.py report` rebuilds the tables.
+
 ## Flow
 
 The generated Verilog is rebuilt from the VHDL in CI and must match the
