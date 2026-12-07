@@ -128,6 +128,15 @@ picks it. The three codes of the same edge give the skew between the
 channels; `skew` in `host/dtc_cal.py` takes it from the raw codes, which
 reach past where the stamps saturate near a whole clock.
 
+**Health and dose.** The die's delays move together with total dose, heat
+and ageing, so they make a dose monitor with no new hardware.
+`host/health.py` snapshots the ring's taps a clock and period, the mean tap
+of each of the three lines, the DTC's weights and full code delay, and the
+upsets and fault bits. Against a baseline it gives each change, their mean
+as one drift and their spread, since one line alone moving is a fault.
+Dose is drift over k, drift per krad, which each chip must measure in a
+beam or Co-60 run: there is no default, and `docs/space.md` has the plan.
+
 ### Edges out: the DTC
 
 Pin 4 leaves on uo[2] through a digital to time converter, `src/dtc.v`:
