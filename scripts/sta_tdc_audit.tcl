@@ -68,3 +68,19 @@ for {set l 0} {$l < 3} {incr l} {
     }
     puts [format "line %d: worst snap to encoder slack %s ns (t_res, settling left after setup)" $l $worst]
 }
+#the dtc, if there is one: each stage's delay is its chain, the arrival at
+#its mux's delayed input less the bypass input, for a rise and a fall
+if {[llength [get_pins -quiet "u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
+    create_clock -name td -period 1000 [get_pins "u_time.u_dtc.lead\[0\].u_dinv/A"]
+    set fh [open "$env(OUT)_dtc.csv" w]
+    puts $fh "stage,units,rise_ns,fall_ns,unit_rise_ps,unit_fall_ps"
+    for {set k 0} {$k < 7} {incr k} {
+        lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A0"] r0 f0
+        lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A1"] r1 f1
+        foreach v {f0 f1} { if {[set $v] > 250.0} { set $v [expr {[set $v] - 500.0}] } }
+        set dr [expr {$r1 - $r0}]; set df [expr {$f1 - $f0}]; set u [expr {1 << $k}]
+        puts $fh [format "%d,%d,%.4f,%.4f,%.1f,%.1f" $k $u $dr $df [expr {$dr * 1000 / $u}] [expr {$df * 1000 / $u}]]
+        puts [format "dtc stage %d: %3d units, rise %.3f ns fall %.3f ns, %.1f/%.1f ps a unit" $k $u $dr $df [expr {$dr * 1000 / $u}] [expr {$df * 1000 / $u}]]
+    }
+    close $fh
+}
