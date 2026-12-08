@@ -31,7 +31,8 @@ PERIOD_PS = 16666    #the clock the sims run
 #and DTC_UNIT a unit, muxes of no delay
 INV_PS = 45
 DTC_LEAD = 4
-DTC_UNIT = 6
+DTC_UNIT = 4
+DTC_BITS = 8
 DTC_PIN = 4
 #the ring's half period, its nand and 30 inverters
 RING_HALF_PS = 14150 + 30 * INV_PS
@@ -52,6 +53,14 @@ def maj(a, b, c):
 def dtc_ps(code, inv=INV_PS):
     #uo[2] behind pin 4 for a code, in the sims
     return (DTC_LEAD + DTC_UNIT * code) * inv
+
+
+def dtc_frac(f, cal):
+    #the code engine 0's fraction of t makes with auto on, as the rtl: the
+    #fraction of a clock in units, rounded, and a whole t a whole clock
+    if f == 0:
+        return cal
+    return (f * cal + 128) >> 8
 
 
 class Waveform:
@@ -159,9 +168,13 @@ class Chip:
         self.tdc_snap0 = [None] * 3
         self.tdc_last = [(0, 0, 0)] * 3  #(stamp, rise, code) as the host reads them
         self.tdc_count = [0] * 3
-        #uo[2]'s dtc: the host's code, channel 0's input, the code the last
-        #edge took and the edges as they leave
+        #uo[2]'s dtc: the host's code, auto and the units a clock, engine
+        #0's code a clock late, channel 0's input, the code the last edge
+        #took and the edges as they leave
         self.dtc = 0
+        self.dtc_auto = False
+        self.dtc_cal = 93
+        self.dfq = 0
         self.ch0 = 0
         self.dsel = 0
         self.dtc_init = None
@@ -258,8 +271,10 @@ class Chip:
             self.cal = w & 0xFF
         elif addr == 0x802D:
             self.tdc_pin[1:] = [w & 31, (w >> 8) & 31]
+        elif addr == 0x802E:
+            self.dtc_cal = w & 0xFF
         elif addr == 0x802F:
-            self.dtc, self.ch0 = w & 127, (w >> 8) & 3
+            self.dtc, self.ch0, self.dtc_auto = w & 0xFF, (w >> 8) & 3, bool(w >> 10 & 1)
 
     def host_read(self, addr):
         #pin out and the time unit's registers as the host reads them
@@ -272,7 +287,7 @@ class Chip:
             return [val & 0xFFFF, val >> 16, (rise << 8) | code, self.tdc_count[k] & 0xFFFF][r]
         return {12: self.cal, 13: self.tdc_pin[1] | (self.tdc_pin[2] << 8),
                 14: min(2047, (1 << 16) // self.cal),
-                15: self.dtc | (self.ch0 << 8) | (self.pulse << 15)}[a]
+                15: self.dtc | (self.ch0 << 8) | (self.dtc_auto << 10) | (self.pulse << 15)}[a]
 
     def tb24(self):
         return (((self.n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
@@ -304,6 +319,7 @@ class Chip:
         self.pc0 = [e.pc for e in self.eng]
         req, self.req = self.req, None
         snap = [(list(e.tx), list(e.rx)) for e in self.eng] if req else None
+        dfq = dtc_frac(self.eng[0].t & 0xFF, self.dtc_cal)  #t as the dtc sees it
         if self.dtc_init is None:
             self.dtc_init = (self.out >> DTC_PIN) & 1
             #the lines ran before the model did: what they caught in the
@@ -338,8 +354,11 @@ class Chip:
         for e in self.eng:
             e.live = e.enabled
         was = self.out
+        #engine 0 moving pin 4 through its output register
+        fw = any(not d and m >> DTC_PIN & 1 for m, v, d in writes[0])
         self._pins(writes, req)
-        code = self.dtc
+        code = self.dfq if self.dtc_auto and fw else self.dtc
+        self.dfq = dfq
         for addr, w in self.hw:
             if addr == 0x8010:
                 self._host_land(addr, w)
