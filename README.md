@@ -7,13 +7,42 @@ An entry for the Jane Street / Tiny Tapeout
 a small processor that runs serial protocols as software, so the chip can be
 reprogrammed for protocols nobody planned for.
 
+## Claims and evidence
+
+No silicon exists yet. Each claim says how it is checked:
+PROVEN (formal, `formal/`), LOCKSTEP (the RTL against the cycle exact
+model every clock, `test/`), GL-SEU (faults injected into the gate
+netlist), SPEF-STA (static timing on the routed layout's parasitics), SDF
+(gate level simulation with the flow's delays), REAL-DATA (recorded
+satellite passes through the model) or MODEL (the cycle exact model,
+`tools/iss.py`, only). Commands run from the repo root after
+`. scripts/env.sh`.
+
+| Claim | Verification | Command to reproduce | Honest limit |
+| --- | --- | --- | --- |
+| Every protocol program behaves the same on the RTL as on the model, clock for clock, with random programs on top | LOCKSTEP | `make test` (`test/test_lockstep.py`, `test/test_random.py`, 32 seeds a push in CI) | RTL simulation in Icarus of the GHDL output; the CI gate level test is functional, no delays |
+| The engine matches a second statement of the ISA from any state; FIFOs, shift counts, delays and stopped engines keep their invariants | PROVEN | `make formal` (`formal/engine.sby`, `formal/engine_eq.sby`) | one clock equivalence by k-induction, with the timeout invariant assumed; covers the engine, not the time unit |
+| TMR: any two agreeing engines win the vote, the odd one is named; latches only take writes with the lock open and every engine stopped; open drain only pulls low; deselect drops a frame | PROVEN | `make formal` (`formal/top.sby`, `formal/host.sby`) | the logic only; the shared pin register and voter are single copies |
+| In TMR mode no engine fault reached the pins, 0 of 2596; upsets gave wrong outputs in 0.55% of TMR runs against 5.32% plain, over 7216 runs | GL-SEU | `make seu NL=<post-CTS netlist>`; tables from `docs/seu_gl.csv` with `python3 tools/seu_campaign.py prep <netlist>` then `report`, and `python3 tools/avf.py` | zero delay cells, cells sampled uniformly, one workload (`uart_tx`, 760 clocks), the eng20 netlist; no beam data |
+| TDC taps about 140 ps at the typical corner, 92 ps fast and 221 ps slow, in the routed layout | SPEF-STA, SDF | `scripts/sta_tdc_audit.sh <build>`; `python3 tools/tdc_taps.py <sdf>...`; `make sdf TAG=<build>` | v1 routed lines; the RTL tests model 180 ps taps; per tap calibration to 15 ps is simulation; v2 lines pending signoff |
+| 60 MHz at the typical and fast corners. Slow corner (1.08 V, 125 C) about 54 MHz in the stock CI build (single routing pass, -1.72 ns) and about 56 MHz after two local post-route sizeup rounds (-1.05 ns) | SPEF-STA | `make harden TAG=x`, then `python3 scripts/signoff.py ~/Code/tt/ihp/build-x` | v1 figures. Setup signs off at typ and fast only. v2 is TBD: eng20d (no fences, single route) was -4.25 ns slow |
+| Host SPI at 15 MHz writing and 7.5 MHz reading | LOCKSTEP, MODEL | `make test` (`test/test_fault.py` streams FIFOs with sck at clk / 8) | rates worked out from the synchroniser with margin (`docs/architecture.md`); no pad delays simulated |
+| MIL-STD-1553B remote terminal answers on chip: status 5.26 to 5.46 us after the command's parity, inside the 4 to 12 us window | MODEL, LOCKSTEP | `python3 -m pytest -q tools/test_m1553_rt.py`; `COCOTB_TEST_FILTER=m1553_rt_answers make test` | transceiver delays not included; mode codes taken as subaddresses; no RT to RT |
+| SpaceWire link layer (ECSS-E-ST-50-12C clause 8) reaches Run against an independent link end and sees a disconnect 783 to 933 ns after the last edge | MODEL | `python3 -m pytest -q tools/test_spw_link.py` | 10 Mbit/s only; credit counted by the host; no NULL hunt; time codes received, not sent. `spw_rx` and `spw_tx` alone are LOCKSTEP |
+| RMAP (ECSS-E-ST-50-52C) matches annex A exactly: the CRC table and the commands and replies byte for byte, and runs over the link | MODEL | `python3 -m pytest -q tools/test_rmap.py` | RMAP is host software (`host/rmap.py`), not on chip; one logical address, no router |
+| Real SatNOGS audio through a comparator and the model: ISS APRS 7 of 7 bursts decode with a good FCS; CUTE-1 Doppler residual stays within 3.6 Hz | REAL-DATA | `python3 tools/real_pass.py`; `python3 tools/real_pass.py --carrier`; offline: `python3 -m pytest -q tools/test_realistic.py` | the model, not the chip; audio already FM demodulated by SatNOGS; CUTE-1 is the residual after the TLE's Doppler; needs network, ffmpeg and sgp4 |
+| A pulse per second placed through the DTC on a second chip: 52, 96 and 98 ps rms against the master at fast, typical and slow | MODEL | `python3 -m pytest -q tools/test_pps.py` | taps and DTC unit scaled to the routed means; pads taken as alike; DTC code steps alone are LOCKSTEP (`dtc_codes_climb_into_ch1`) |
+| SpaceWire skew schmoo finds a receiver's setup and hold window to within 58 ps | MODEL | `python3 -m pytest -q tools/test_schmoo.py` | the receiver is a model (`tools/spw_ref.py`); board and pad skew not seen |
+
+Comparisons with other parts are in `docs/benchmarks.md`.
+
 ## What it is
 
 Three PIO-style engines that run protocols as small programs, made
 measurement grade:
 
 - every pin edge time stamped to the clock, and three TDC channels (one on
-  the GPS PPS pin) to about 180 ps, calibrated on chip by a ring oscillator
+  the GPS PPS pin) to about 140 ps, calibrated on chip by a ring oscillator
 - a line code unit per engine: CRC of any width, NRZI and bit stuffing, so
   CAN and USB framing are a few instructions
 - an NCO per engine that can lock to the data with a phase and rate loop,
