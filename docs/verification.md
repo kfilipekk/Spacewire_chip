@@ -8,7 +8,7 @@ that model can never quietly disagree, and that the model itself is right.
 
 ## The model against the outside world
 
-`tools/test_*.py` (pytest, under a second each) run the protocol programs in
+`tools/test_*.py` (pytest, most under a second, the ones over a whole link a few seconds) run the protocol programs in
 `programs/` on the model against device models: a UART receiver and a 2%
 fast sender, SPI in both directions, an I2C register device that ACKs,
 NACKs and clocks out reads, a 1-Wire device with presence pulses, WS2812
