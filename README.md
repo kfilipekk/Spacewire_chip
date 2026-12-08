@@ -148,9 +148,8 @@ What someone would reuse, and what is there to check it.
 | `host/` | the Python driver (`pemu.py`), TDC and DTC calibration, GPS discipline, time transfer, the RMAP, CSP, SpaceWire link and AX.25 layers, the supervisor that scrubs and resyncs, and `bringup.py`, one command board bring-up |
 | `ip/` | `pemu_wb.vhdl`, a Wishbone B4 slave for the host register bus; the chip's top does not expose that bus yet, so it is not wired in |
 | `librelane_plugin_pemu/` | the flow plugin: engine fences around global placement and post-route sizeup rounds |
+| `sdk/` | the C99 driver for a flight computer: `pemu.h`, `pemu.c` and `pemu_regs.h` generated from the VHDL maps by `tools/gen_sdk.py`; static, no malloc, no floats, about 3.6 kB on a Cortex-M7, and checked byte for byte against `host/pemu.py` (`sdk/README.md`) |
 | `fpga/` | an FPGA build with fewer engines |
-
-There is no C driver in the repo yet.
 
 **Verification harnesses**
 
