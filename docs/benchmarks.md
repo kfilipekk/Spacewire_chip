@@ -40,6 +40,20 @@ DTC unit is an estimate from the tap delays, not a routed figure. The
 other parts are qualified products, and nothing here has been to a beam
 (`docs/rha_fmeca.md`).
 
+## This chip, v1 and v2
+
+v2 has not signed off. Its area, power and post-route figures are
+placeholders until it does, and will replace the TBDs below.
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Standard cell area | about 655k um2, about 47k cells, about 54% of the core, from a v1 harden (`docs/architecture.md`) | TBD |
+| Power | not reported | TBD |
+| Setup at 60 MHz, typical and fast | met | TBD |
+| Setup at 60 MHz, slow (1.08 V, 125 C) | -1.72 ns in CI, single routing pass, about 54 MHz; -1.05 ns after two local post-route sizeup rounds, about 56 MHz | TBD; an intermediate harden without fences and with a single route (eng20d) was -4.25 ns |
+| TDC tap, fast / typical / slow | 92 / about 140 / 221 ps, the routed lines' means (`docs/space.md`) | TBD |
+| Gate netlist SEU campaign | none | 7216 runs on the eng20 netlist after clock tree synthesis, 52,251 cells (`docs/verification.md`) |
+
 ## Sources
 
 1. Raspberry Pi Ltd, *RP2350 Datasheet*, RP-008373-DS, chapter 11 (PIO),
