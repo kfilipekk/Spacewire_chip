@@ -121,6 +121,7 @@ the SpaceWire credit and AX.25 frames (`host/rmap.py`, `host/csp.py`,
 
 ```sh
 make setup     #once: tt-support-tools and librelane 3.1.0.dev4 in ~/Code/tt/ihp
+make model     #model, assembler and program tests
 make test      #rtl tests and the bus model self checks
 make area      #yosys area estimate in seconds
 make harden    #full local harden, same steps as ci, TAG=name for the build dir
@@ -132,18 +133,34 @@ Simulation and formal use oss-cad-suite through `scripts/env.sh`
 (`OSS_CAD` to point elsewhere). Hardening needs docker; the PDK lands in
 `~/Code/tt/ihp/pdk` on the first run (`TT_HOME` to move it).
 
-## Layout
+## What is what
+
+What someone would reuse, and what is there to check it.
+
+**Deliverables**
 
 | Path | What |
 | --- | --- |
-| `src/vhdl/` | the RTL, VHDL-2008 |
-| `src/generated/pemu.v` | all of it through one GHDL run, what is simulated and hardened |
-| `src/*.v` | the hand placed cells: delay lines, ring oscillator, latches |
-| `isa/`, `tools/` | the ISA tables, assembler (`pasm.py`) and the cycle exact model (`iss.py`) |
-| `programs/` | protocols as programs |
-| `host/` | the host library, and the pc end of the fpga bridge |
-| `test/` | cocotb: lockstep against the model, random programs, device models |
-| `formal/` | SymbiYosys proofs, a task with no assertions fails |
-| `fpga/` | an fpga build with fewer engines |
-| `scripts/` | setup, env, vhdl, harden and area |
-| `docs/` | ISA, verification, and the datasheet Tiny Tapeout builds |
+| `src/vhdl/` | the design, VHDL-2008 |
+| `src/*.v` | the hand placed cells: delay lines, DTC, ring oscillator, latches |
+| `src/generated/pemu.v` | the VHDL through one GHDL run, what is simulated and hardened; generated, not edited |
+| `programs/`, `tools/pasm.py`, `isa/` | the protocol programs, the assembler and the ISA tables it shares with the model |
+| `host/` | the Python driver (`pemu.py`), TDC and DTC calibration, GPS discipline, time transfer, the RMAP, CSP, SpaceWire link and AX.25 layers, the supervisor that scrubs and resyncs, and `bringup.py`, one command board bring-up |
+| `ip/` | `pemu_wb.vhdl`, a Wishbone B4 slave for the host register bus; the chip's top does not expose that bus yet, so it is not wired in |
+| `librelane_plugin_pemu/` | the flow plugin: engine fences around global placement and post-route sizeup rounds |
+| `fpga/` | an FPGA build with fewer engines |
+
+There is no C driver in the repo yet.
+
+**Verification harnesses**
+
+| Path | What |
+| --- | --- |
+| `tools/iss.py` | the cycle exact model everything is checked against |
+| `tools/test_*.py` | pytest: programs against device models and independent link ends (`spw_ref.py`, `can_ref.py`), standards' test vectors, TMR, the pass and the radio (`make model`) |
+| `tools/seu_campaign.py`, `tools/avf.py` | gate netlist fault injection and its analysis |
+| `tools/real_pass.py`, `tools/realistic_rf.py`, `tools/tdc_taps.py`, `tools/plot_*.py` | recorded passes, the front end model, tap delays from SDFs, the plots in `docs/` |
+| `test/` | cocotb: lockstep against the model, random programs, faults and the write lock, gate level SEU (`make test`) |
+| `formal/` | SymbiYosys proofs and an independent engine spec; a task with no assertions fails (`make formal`) |
+| `scripts/` | setup, env, VHDL to Verilog, harden, signoff check, TDC timing audit, post-route sizeup |
+| `docs/` | ISA, architecture, verification, space, RHA and FMECA, benchmarks, and the datasheet Tiny Tapeout builds |
