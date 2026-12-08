@@ -1,0 +1,35 @@
+name: sdk
+on: [push, workflow_dispatch]
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Pytest
+        run: python3 -m pip install pytest
+
+      #the library alone, as a flight build would take it
+      - name: Strict c99
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -Wconversion -Wshadow -c sdk/pemu.c -o /tmp/pemu.o
+          gcc -std=c99 -Wall -Wextra -Werror -pedantic -Isdk sdk/pemu.c sdk/test/sdk_test.c -o /tmp/sdk_test
+
+      #and for a cortex-m7, as on an stm32h7
+      - name: Cortex-m7
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-arm-none-eabi
+          arm-none-eabi-gcc -mcpu=cortex-m7 -mthumb -std=c99 -Wall -Wextra -Werror -pedantic -Wconversion -Os -c sdk/pemu.c -o /tmp/pemu_m7.o
+          arm-none-eabi-size /tmp/pemu_m7.o
+
+      - name: Header matches its sources
+        run: python3 tools/gen_sdk.py --check
+
+      - name: Frames against host/pemu.py
+        run: python3 -m pytest -q tools/test_sdk.py
