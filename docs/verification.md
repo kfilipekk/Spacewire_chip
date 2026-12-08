@@ -186,6 +186,18 @@ counts as masked. `docs/seu_gl.csv` has every run, and
 `tools/avf.py` splits them by region and element, and `docs/rha_fmeca.md`
 takes them into a single points list, a rate budget and an FMECA.
 
+## Bring-up
+
+`host/bringup.py` runs one board bring-up in software: id and scratch,
+spi rate, ring cal and recip, per channel tdc tables, dtc weights and
+monotonicity, skew from the shared pulse, uart and tmr loopbacks, and a
+health baseline saved into the report with `to_json` and `to_markdown`.
+`tools/test_bringup.py` runs it on the model and checks every step passes.
+On the model two steps are stand-ins: the scratch register is emulated by
+the script, and the uart and tmr loopback drives the model's engines
+directly, so on a board that step reports skipped until it is rewritten
+over the host registers.
+
 ## Flow
 
 The generated Verilog is rebuilt from the VHDL in CI and must match the
