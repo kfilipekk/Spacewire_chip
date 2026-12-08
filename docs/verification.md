@@ -27,6 +27,12 @@ jittered, the transmit program's output at 6 and 5 clocks a bit decodes
 with every bit a clock exact length, NULLs of its own filling a pause in
 the host's words, and loops back into the receiver, and the skew meter
 finds a 1.3 ns strobe delay to a tap.
+Above the links, RMAP is checked against the CRC table and the commands and
+replies printed in its standard, CSP against libcsp v2.0's field layouts
+and the CRC-32C check value, and both run over the chip's programs against
+link ends of their own: `tools/spw_ref.py` for SpaceWire and
+`tools/can_ref.py`, a CAN node with its own bit timing, for CAN
+(`docs/space.md`).
 The line code unit is checked against the published check values of
 CRC-16/USB, CRC-5/USB and CRC-15/CAN, and against a reference NRZI and bit
 stuffing encoder. The NCO loop has to recover 256 bits of NRZ data from a

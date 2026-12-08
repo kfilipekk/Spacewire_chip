@@ -8,8 +8,8 @@ an edge to about 180 ps:
    comparator. Doppler to a fraction of a hertz, which side of the sky a
    satellite is on from two antennas, GPS time, and CubeSat packets.
 2. spacecraft buses: SpaceWire at the 10 Mbit/s a link starts at with its
-   data to strobe skew measured, MIL-STD-1553B, and two way time transfer
-   to well under a nanosecond.
+   data to strobe skew measured and RMAP over it, MIL-STD-1553B, CSP over
+   CAN, and two way time transfer to well under a nanosecond.
 
 Every number here comes from the cycle exact model (`tools/iss.py`), which
 the RTL matches clock for clock, and each piece has a lockstep test on the
@@ -340,6 +340,48 @@ Where it falls short of the standard:
   over SPI the host is the limit on throughput either way.
 - time codes are received, not sent.
 
+#### RMAP
+
+The Remote Memory Access Protocol, ECSS-E-ST-50-52C (5 February 2010), is
+how most SpaceWire nodes are read and written. `host/rmap.py` builds and
+parses its commands and replies: write (verified or not, with a reply or
+not, incrementing or to one address), read, and read-modify-write, with the
+target and reply SpaceWire address fields, key, transaction identifier, 40
+bit address, 24 bit length, and the header and data CRCs. The CRC is the
+standard's x^8 + x^2 + x + 1 from 0, each byte least significant bit first
+as SpaceWire sends it. There is a target over a memory, with one logical
+address and one key, and an initiator that numbers its transactions and
+matches the replies.
+
+`tools/test_rmap.py` checks the CRC against the standard's look up table
+(annex A.3) and the four commands and four replies of annex A.4 byte for
+byte, with and without SpaceWire addresses, and the target's status codes
+one by one. Then over the link on the model, with the initiator on the
+chip's host (`spw_link` and `spw_ltx`) and the target behind
+`tools/spw_ref.py`, at 10 Mbit/s:
+
+| | |
+| --- | --- |
+| 32 byte verified write, command to reply | 82 us |
+| 32 byte read, command to reply | 71 us |
+| read-modify-write | the old bytes back, the masked bits changed |
+| a bit flipped in the header CRC | dropped, no reply, recorded by the target |
+| the wrong key | status 3, invalid key, nothing written |
+
+The link stays in Run throughout. What it does not do:
+
+- the target takes a packet once it has arrived whole, as a host would. A
+  hardware target streams an unverified write into memory as it comes.
+- the error information is a list in the target, not registers that RMAP
+  can read.
+- a failed read or read-modify-write gets a reply with no data; the
+  standard allows data, an error code or both.
+- one logical address and one key a target, and no SpaceWire router: the
+  test takes the target SpaceWire address off, and the reply SpaceWire
+  address goes on the front of the reply.
+- the initiator does not time a transaction out; an unanswered one stays
+  pending.
+
 ### MIL-STD-1553B
 
 MIL-STD-1553B is the command and response bus of most military and many
@@ -388,6 +430,73 @@ Mode codes are taken as subaddresses, so a mode command gets the wrong
 number of data words; a terminal receiving from another terminal (RT to
 RT) does not answer; the address is in the program rather than on strap
 pins, and the status word is the host's to fill in.
+
+### CubeSat Space Protocol over CAN
+
+CSP is the network layer most CubeSats run, from libcsp, over CAN, I2C or a
+serial link. `host/csp.py` follows libcsp v2.0 (the v2.0 tag: `csp_id.c`,
+`csp_crc32.c`, `csp_if_can.c`):
+
+- both headers: CSP 1 in 32 bits (priority, 5 bit source and destination,
+  6 bit ports, 8 flag bits) and CSP 2 in 48 (14 bit addresses, 6 flag bits)
+- the CRC32 option: CRC-32C over the data, appended big endian
+- CSP over CAN in both its forms on 29 bit identifiers. CFP 1: source,
+  destination, begin or more, frames remaining and a 10 bit packet id in
+  the identifier, then the CSP header and a 16 bit length in the first
+  frame. CFP 2: priority, destination, sender, a 2 bit sender count, a 3 bit
+  fragment count and begin and end bits, the rest of the CSP 2 header in
+  the first 4 bytes. Fragments carry 8 bytes, and a lost one drops the
+  packet as libcsp does.
+- a node that answers ping on port 1 with the same data and options
+
+On the chip, `can_rx` takes a define, `HDR`, the bits from start of frame
+to the DLC: 18 for 11 bit identifiers, 38 for 29 bit ones. `host/can.py`
+turns frames into `can_tx`'s words and `can_rx`'s words back into frames.
+`tools/can_ref.py` is a CAN node of its own for the far end, sharing no
+code with either: its own bit timing on its own clock with a hard sync at
+start of frame and a resync on every recessive to dominant edge, stuffing,
+CRC-15, ACK, and a frame sent again when nobody acks it.
+
+`tools/test_csp.py` checks the headers against the offsets in `csp_id.c`
+worked by hand, CRC-32C against its check value and libcsp's table, and both
+framings. On the model at 1 Mbit/s, `can_tx` on engine 0 and `can_rx` on
+engine 1 with engine 2's bank, against the node on the same open drain pin:
+
+| | |
+| --- | --- |
+| CSP 2 ping, one frame each way | 276 us there and back |
+| 40 bytes and a CRC32, 6 frames each way, far node 0.4% slow | 1643 us, whole and the CRC good |
+| CSP 1 over CFP 1, 20 bytes, 4 frames each way, far node 0.4% fast | whole |
+
+The slow far node found a fault in `can_rx`: its ACK ends a little after
+the chip's own, and the program took the bus still low for a start of
+frame. It now waits for the bus to go recessive first, one more word, and
+the CAN lockstep test on the RTL still passes.
+
+What it does not do:
+
+- `can_tx` neither arbitrates nor checks its bits against the bus, so the
+  host has to keep the bus to itself, here a request and then its answer.
+  Two nodes starting at once would collide.
+- `can_rx` is assembled for one identifier length. Remote, error and
+  overload frames are not handled, and the chip acks its own frames.
+- no routing table, RDP, HMAC or XTEA, and no CSP over I2C or a serial
+  link. CSP 2.1 moves the CRC32 over the header too; libcsp v2.0 accepts
+  either, this checks the data only. The CFP 2 sender field is masked to 5
+  of its 6 bits, as v2.0 does.
+
+#### A gateway
+
+The two meet in `tools/test_gateway.py`. One chip runs `can_rx` on engine 0
+with engine 1's bank and `m1553_tx` on engine 2. A CSP packet to its bridge
+port, the data a remote terminal, a subaddress and 8 words with a CRC32,
+arrives in 4 CAN frames from the node; the host sends it on as a bus
+controller to remote terminal message, a receive command and the 8 words.
+A second chip running `m1553_rt` takes the command and every word and
+answers with its status on its own, decoded off its pins 185 us after the
+last CAN frame, 180 of it the message at 1 Mbit/s. An RMAP write over
+SpaceWire would be the other bus, but the link takes all three engines, so
+not on the same chip as CAN.
 
 ### Time transfer
 

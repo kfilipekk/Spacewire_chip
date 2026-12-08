@@ -27,7 +27,9 @@ clause 8 state machine with its timers (`spw_link`, `spw_ltx`), 1-Wire, WS2812,
 NEC IR, an I2C setup time meter, a SpaceWire data to strobe skew meter, two way
 time transfer and a cable meter (`tt_ping`, `tt_echo`), and APRS from a squared
 tone, an AFSK demodulator on zero crossings and an AX.25 receiver
-(`afsk_demod`, `ax25_rx`). The ISA is in `docs/isa.md`, how it is checked in
+(`afsk_demod`, `ax25_rx`). On the host above them, RMAP over the SpaceWire
+link and CSP over CAN (`host/rmap.py`, `host/csp.py`). The ISA is in
+`docs/isa.md`, how it is checked in
 `docs/verification.md`, and a satellite pass and its packets without an ADC in
 `docs/space.md`.
 How the chip is built, with a block diagram, is in `docs/architecture.md`.
