@@ -49,19 +49,58 @@ measurement grade:
   the GPSDO loop applied to bits
 - deadlines on a 48 bit timebase, so a frame can start on an exact clock
 
-Programs in `programs/`: UART, SPI controller and target, I2C, CAN transmit and
-receive, MIL-STD-1553B transmit, receive and a remote terminal, SpaceWire
-transmit and receive at the 10 Mbit/s a link starts at and its link layer, the
-clause 8 state machine with its timers (`spw_link`, `spw_ltx`), 1-Wire, WS2812,
-NEC IR, an I2C setup time meter, a SpaceWire data to strobe skew meter, two way
-time transfer and a cable meter (`tt_ping`, `tt_echo`), and APRS from a squared
-tone, an AFSK demodulator on zero crossings and an AX.25 receiver
-(`afsk_demod`, `ax25_rx`). On the host above them, RMAP over the SpaceWire
-link and CSP over CAN (`host/rmap.py`, `host/csp.py`). The ISA is in
-`docs/isa.md`, how it is checked in
-`docs/verification.md`, and a satellite pass and its packets without an ADC in
-`docs/space.md`.
-How the chip is built, with a block diagram, is in `docs/architecture.md`.
+The ISA is in `docs/isa.md`, how the chip is built in
+`docs/architecture.md`, how it is checked in `docs/verification.md`, the
+space buses and the radio without an ADC in `docs/space.md`, and the
+radiation analysis in `docs/rha_fmeca.md`.
+
+## Programs
+
+Every protocol is a program in `programs/`. An engine holds 32 words; a
+program over 32 runs paired, borrowing the next engine's bank, which then
+stays stopped. Words are as `python3 tools/pasm.py programs/<name>.pasm`
+counts them. Rates are the ones the docs or the program's header state, at
+60 MHz; a dash means none is stated.
+
+**Tier 1, core serial and timing**
+
+| Program(s) | What it does | Words | Engines | Max rate stated |
+| --- | --- | --- | --- | --- |
+| `uart_tx`, `uart_rx` | UART 8N1, receive resyncs on each start bit | 9, 10 | 1 each | - |
+| `spi_ctrl`, `spi_target` | SPI mode 0 controller and target | 8, 15 | 1 each | target: sck 6 clocks low, 5 MHz |
+| `i2c` | I2C controller on open drain pins, ACK and reads | 18 | 1 | - |
+| `i2c_setup` | I2C data setup time by the TDC | 11 | 1, TDC 1 and 2 | SCL 6 clocks after SDA, 100 ns |
+| `onewire` | 1-Wire reset, presence, write and read slots | 29 | 1 | - |
+| `ws2812` | WS2812 LED data | 10 | 1 | 1.25 us a bit, as the part wants |
+| `nec_rx` | NEC IR frames from edge stamps | 21 | 1 | - |
+| `usb_ls_tx`, `usb_ls_rx` | low speed USB packets: NRZI, stuffing, CRC-16 | 44 (paired), 21 | 1 + a bank, 1 | 1.5 Mbit/s |
+
+**Tier 2, flight avionics**
+
+| Program(s) | What it does | Words | Engines | Max rate stated |
+| --- | --- | --- | --- | --- |
+| `can_tx`, `can_rx` | CAN frames, stuffing and CRC-15 in the line code unit; CSP over CAN on the host | 30, 42 (paired) | 1, 1 + a bank | 1 Mbit/s tested; `can_rx` needs 20 clocks a bit |
+| `m1553_tx`, `m1553_rx` | MIL-STD-1553B words, Manchester II, both syncs, parity | 29, 26 | 1 each | 1 Mbit/s |
+| `m1553_rt` | 1553B remote terminal answering with no host in the loop | 60 (paired) | 1 + a bank | 1 Mbit/s |
+| `spw_tx`, `spw_rx` | SpaceWire data and strobe, characters and parity | 15, 27 | 1 each | tx 12 Mbit/s (5 clocks a bit), rx 15 Mbit/s (4 clocks) |
+| `spw_link`, `spw_ltx` | SpaceWire link layer, the clause 8 state machine and timers | 64 (paired), 28 | all three | 10 Mbit/s |
+| `spw_tx_at` | `spw_tx` started on a deadline, for the skew schmoo | 19 | 1 (2 for a schmoo) | 10 Mbit/s |
+| `ds_skew` | SpaceWire data to strobe skew by the TDC | 10 | 1, TDC 1 and 2 | to a tap |
+
+**Tier 3, time and the zero-ADC radio**
+
+| Program(s) | What it does | Words | Engines | Max rate stated |
+| --- | --- | --- | --- | --- |
+| `pps_stamp` | stamps a GPS PPS on TDC channel 0 for discipline | 5 | 1, TDC 0 | one pulse a second |
+| `pps_out` | a pulse out of uo[2] on a deadline through the DTC, timed back | 10 | 1, DTC, TDC 2 | - |
+| `tt_ping`, `tt_echo` | two way time transfer and a cable meter | 14, 15 | 1 each, TDC 1 | - |
+| `freq_count`, `freq_count_hold` | reciprocal frequency counter, Doppler from a squared IF; `_hold` rides out comparator chatter | 15, 15 | 1, TDC 1 | input under 10 MHz |
+| `aoa_phase` | interferometer phase between two antennas | 12 | 1, TDC 1 and 2 | IF 250 kHz to 10 MHz |
+| `afsk_demod`, `ax25_rx` | Bell 202 AFSK from zero crossings, then AX.25 with NRZI, destuffing and CRC-16 | 16, 20 | 2 | 1200 baud as used; the shape to 1.5 Mbaud |
+
+On the host above them: RMAP over the SpaceWire link, CSP 1 and 2 over CAN,
+the SpaceWire credit and AX.25 frames (`host/rmap.py`, `host/csp.py`,
+`host/spw_link.py`, `host/ax25.py`).
 
 ## The brief
 
