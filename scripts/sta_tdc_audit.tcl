@@ -74,7 +74,7 @@ if {[llength [get_pins -quiet "u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
     create_clock -name td -period 1000 [get_pins "u_time.u_dtc.lead\[0\].u_dinv/A"]
     set fh [open "$env(OUT)_dtc.csv" w]
     puts $fh "stage,units,rise_ns,fall_ns,unit_rise_ps,unit_fall_ps"
-    for {set k 0} {$k < 7} {incr k} {
+    for {set k 0} {$k < 8} {incr k} {
         lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A0"] r0 f0
         lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A1"] r1 f1
         foreach v {f0 f1} { if {[set $v] > 250.0} { set $v [expr {[set $v] - 500.0}] } }

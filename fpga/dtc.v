@@ -3,11 +3,11 @@
 `default_nettype none
 
 module dtc #(
-    parameter UNIT = 6,
+    parameter UNIT = 4,
     parameter LEAD = 4
 ) (
     input  wire       din,
-    input  wire [6:0] sel,
+    input  wire [7:0] sel,
     output wire       dout
 );
     assign dout = din;

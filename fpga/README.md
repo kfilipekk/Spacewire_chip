@@ -13,7 +13,7 @@ synthesise on an fpga as is:
   synthesis keeps the buffers, sampled every clock.
 * `src/ring.v`: ring oscillator (nand plus inverters) with a ripple
   divider, free running against the clock for tdc calibration.
-* `src/dtc.v`: delay for `uo[2]`, a lead plus seven binary weighted
+* `src/dtc.v`: delay for `uo[2]`, a lead plus eight binary weighted
   stages of `inv_1` units behind `mux2_1` cells.
 * `src/latch_mem.v`: program memory in latches with a clock gate
   (`lgcp` plus `dlhrq`), comes up cleared.

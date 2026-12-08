@@ -29,7 +29,7 @@ module sg13cmos5l_nand2_1 (input wire A, input wire B, output wire Y);
     assign #(`NAND_NS) Y = ~(A & B);
 endmodule
 
-//the dtc's stage muxes, no delay of their own: every path has all seven
+//the dtc's stage muxes, no delay of their own: every path has all eight
 module sg13cmos5l_mux2_1 (input wire A0, input wire A1, input wire S, output wire X);
     assign X = S ? A1 : A0;
 endmodule
