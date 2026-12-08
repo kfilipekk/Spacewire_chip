@@ -137,6 +137,12 @@ as one drift and their spread, since one line alone moving is a fault.
 Dose is drift over k, drift per krad, which each chip must measure in a
 beam or Co-60 run: there is no default, and `docs/space.md` has the plan.
 
+**Supervision.** `host/supervisor.py` runs one `tick` at a time: on a fault
+it scrubs the named bank under the write lock and resyncs, repeats mark a
+hard fault and fall back to plain mode, latch scrub rewrites silent upsets,
+calibration keeps the last good TDC and DTC tables and splits common drift
+from one channel alone, and `telemetry` reports mode, faults and drift.
+
 ### Edges out: the DTC
 
 Pin 4 leaves on uo[2] through a digital to time converter, `src/dtc.v`:
