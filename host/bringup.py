@@ -209,7 +209,7 @@ def _step_tdc(read, write, hz, n):
     try:
         for ch in (0, 1, 2):
             if ch == 0:
-                write(_DTC, [(d0 & 0x7f) | (1 << 8)])
+                write(_DTC, [(d0 & 0xff) | (1 << 8)])
             elif ch == 1:
                 write(_SEL, [(s0 & 0x1f00) | _RING])
                 write(_DTC, [d0 & 0x7fff])
@@ -265,7 +265,7 @@ def _step_dtc(read, write, hz, n):
                 inc = False
         mono = True
         prev = -1.0
-        for c in range(128):
+        for c in range(256):
             d = float(cal.delay(c))
             if not d > prev:
                 mono = False

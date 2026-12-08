@@ -1,4 +1,4 @@
-#uo[2]'s dtc from the host: its seven stage weights through the loop back
+#uo[2]'s dtc from the host: its eight stage weights through the loop back
 #into tdc channel 1, the code nearest a wanted delay, and the skew between
 #the three tdc channels from the shared test pulse. runs under cpython and
 #micropython.
@@ -18,9 +18,16 @@
 #taps of a clock over cal otherwise. a burst writes pins 0-15 and the dtc
 #register, so channel 0 is back on the pps after; skew leaves channels 1
 #and 2 on the pulse.
+#
+#units() is the units a clock from the weights, what the chip scales t's
+#fraction by when auto is on: auto() writes them and turns auto on, so an
+#engine 0 edge on pin 4 after wait time lands at its deadline's fraction.
 
 TIME_BASE = 0x8020
 DTC = TIME_BASE + 15
+DTC_CAL = TIME_BASE + 14        #write only, reads are 2^16 over cal
+BITS = 8
+AUTO = 1 << 10
 LOOP, PULSE, RING = 29, 30, 31  #what channels 1 and 2 can pick past the pins
 PIN = 4                         #uo[2]
 
@@ -44,7 +51,7 @@ def burst(read, write, code, n=8, ps=None, clock_hz=60_000_000):
     #n edges with a code, as ps after the clock they left on, modulo a clock
     period = 1e12 / clock_hz
     ps = ps or linear(read, clock_hz)
-    write(DTC, [code & 127])
+    write(DTC, [code & 255])
     lvl = (read(0x8010, 1)[0] >> PIN) & 1
     got = []
     for _ in range(n):
@@ -71,16 +78,26 @@ class DtcCal:
 
     def best(self, want):
         #the code nearest want ps over code 0
-        return min(range(128), key=lambda c: abs(self.delay(c) - want))
+        return min(range(1 << BITS), key=lambda c: abs(self.delay(c) - want))
+
+    def units(self):
+        #units a clock, every code's mean unit
+        return max(1, min(255, round(self.period_ps * ((1 << BITS) - 1) / sum(self.w))))
+
+
+def auto(write, units, ch0=0):
+    #engine 0's edges on pin 4 at t's fraction from now on, units a clock
+    write(DTC_CAL, [units & 255])
+    write(DTC, [AUTO | (ch0 << 8)])
 
 
 def measure(read, write, n=8, ps=None, pin2=0, clock_hz=60_000_000):
-    #the eight bursts, code 0 and each bit, with channel 1 on the loop back
+    #the nine bursts, code 0 and each bit, with channel 1 on the loop back
     period = 1e12 / clock_hz
     write(TIME_BASE + 13, [LOOP | (pin2 << 8)])
     base = circ_mean(burst(read, write, 0, n, ps, clock_hz), period)
     w = []
-    for k in range(7):
+    for k in range(BITS):
         d = (circ_mean(burst(read, write, 1 << k, n, ps, clock_hz), period) - base) % period
         if w:
             #whole clocks the delay wrapped, nearest twice the bit below

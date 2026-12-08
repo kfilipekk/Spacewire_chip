@@ -27,8 +27,8 @@ def test_bringup_passes():
         assert steps["tdc"]["ch%d_dnl" % ch] < 2.5, steps["tdc"]
     #weights grow and codes climb
     w = steps["dtc"]["weights_ps"]
-    assert len(w) == 7, w
-    for i in range(6):
+    assert len(w) == 8, w
+    for i in range(7):
         assert w[i + 1] > w[i], w
     assert steps["dtc"]["monotonic"]
     #skew small, under a few taps

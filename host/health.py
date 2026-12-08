@@ -143,12 +143,12 @@ class Health:
         return m * self.period_ps, tc
 
     def snapshot(self, temp_c=None):
-        #everything once: cal, ring period, three tap means, seven dtc
-        #weights and code 127's delay, seu and fault. the pin picks go back
+        #everything once: cal, ring period, three tap means, eight dtc
+        #weights and code 255's delay, seu and fault. the pin picks go back
         t = self._now()
         sel13 = self.read(SEL, 1)[0]
         cfg15 = self.read(DTC, 1)[0]
-        dtc_code = cfg15 & 0x7F
+        dtc_code = cfg15 & 0xFF
         #channel 1 on the ring, its top is the taps a clock
         self.write(SEL, [(sel13 & 0x1F00) | RING])
         codes1 = self._ring_codes(1, self.ncodes)
@@ -176,14 +176,14 @@ class Health:
             taps.append(m)
         #the dtc through the loop back on channel 1
         ps1 = lambda code, rise: tc1.ps(code)
-        cal7 = dtc_measure(self.read, self.write, self.nburst, ps1,
+        cald = dtc_measure(self.read, self.write, self.nburst, ps1,
                            clock_hz=self.clock_hz)
-        #code 127 in one burst: the stages' sum, one tap of error not one
+        #code 255 in one burst: the stages' sum, one tap of error not one
         #a stage, so the dtc drift is as clean as a line's
-        d = circ_mean(burst(self.read, self.write, 127, self.nburst, ps1,
+        d = circ_mean(burst(self.read, self.write, 255, self.nburst, ps1,
                             self.clock_hz), self.period_ps)
-        dtc_full = (d - cal7.base) % self.period_ps
-        n = round((sum(cal7.w) - dtc_full) / self.period_ps)
+        dtc_full = (d - cald.base) % self.period_ps
+        n = round((sum(cald.w) - dtc_full) / self.period_ps)
         dtc_full += n * self.period_ps
         if self._is_model:
             seu, fault = self.chip.seu, self.chip.fault
@@ -194,7 +194,7 @@ class Health:
         self.write(SEL, [sel13])
         self.write(DTC, [cfg15 & 0x7FFF])
         snap = {"time": t, "cal": cal, "ring_ps": ring_ps, "tap_ps": taps,
-                "dtc_w": list(cal7.w), "dtc_base": cal7.base,
+                "dtc_w": list(cald.w), "dtc_base": cald.base,
                 "dtc_full": dtc_full, "seu": seu, "fault": fault,
                 "temp_c": temp_c}
         self.last = snap
