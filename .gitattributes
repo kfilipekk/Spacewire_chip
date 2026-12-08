@@ -1,0 +1,4 @@
+#the design is the vhdl in src/vhdl; this is ghdl's output for the flow
+src/generated/** linguist-generated=true
+#cell models for simulation, not design
+test/*.v linguist-vendored=true
