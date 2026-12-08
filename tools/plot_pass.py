@@ -5,7 +5,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host"))
 import interferometer as ifm
-from test_pass import MAX_EL, TCA, rms, result
+from orbit import doppler, leo, rms
+from test_pass import MAX_EL, TCA, result
 #both passes through the model, after and before discipline
 east, west = result(1), result(-1)
 before = result(1, True)
@@ -22,8 +23,8 @@ print("utc rms %.1f ns worst %.1f ns" % (rms(utc) * 1e9, max(map(abs, utc)) * 1e
 T0, T1 = 0.0, 600.0
 DN = 241
 dts = [T0 + (T1 - T0) * i / (DN - 1) for i in range(DN)]
-dop = [ifm.leo(t, TCA, MAX_EL)[0] for t in dts]
-track = {s: [ifm.az_el(ifm.leo(t, TCA, MAX_EL, s)[1]) for t in dts] for s in (1, -1)}
+dop = [doppler(t, TCA, MAX_EL) for t in dts]
+track = {s: [ifm.az_el(leo(t, TCA, MAX_EL, s)[1]) for t in dts] for s in (1, -1)}
 #svg layout: doppler on the left, the sky on the right
 W, H = 880, 500
 ML, MR, MT, MB = 70, 470, 40, 400

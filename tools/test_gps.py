@@ -25,7 +25,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 from discipline import Discipline, wrap24  # noqa: E402
 from iss import Chip, Waveform  # noqa: E402
-from test_programs import leo_doppler, program  # noqa: E402
+import orbit  # noqa: E402
+from test_programs import program  # noqa: E402
 
 PPS, IF_PIN = 18, 0
 F0 = 60e6
@@ -63,37 +64,16 @@ def receiver(seed=3):
     return out
 
 
-PROGS = {}
-
-
-def snap(wave, tb0, engines):
-    chip = Chip(wave)
-    chip.tb0 = tb0
-    chip.tdc_pin[1] = IF_PIN
-    for e, name, cfg in engines:
-        p = PROGS.setdefault(name, program(name))
-        chip.load(e, p.words)
-        c = p.config()
-        c.update(cfg)
-        chip.config(e, **c)
-        chip.start(e)
-    return chip
-
-
 def pps_run(edge):
     #one pulse on a short run, its stamp
     n = count(edge)
     tb0 = int(n) - LEAD
     w = Waveform()
     w.edge(PPS, n - tb0, 1)
-    chip = snap(w, tb0, [(0, "pps_stamp", {})])
+    chip = orbit.snap(w, tb0, [(0, "pps_stamp", {})], pins=IF_PIN)
     for _ in range(LEAD + 20):
         chip.step()
     return chip.pop_rx(0)
-
-
-def doppler(u):
-    return leo_doppler(u - TCA)
 
 
 def gate_run(edge):
@@ -105,8 +85,8 @@ def gate_run(edge):
     tb0 = int(n) - LEAD
     w = Waveform()
     w.edge(PPS, n - tb0, 1)
-    d0 = doppler(edge)
-    dd = (doppler(edge + 0.5) - doppler(edge - 0.5))
+    d0 = orbit.doppler(edge, TCA)
+    dd = (orbit.doppler(edge + 0.5, TCA) - orbit.doppler(edge - 0.5, TCA))
     f = F_IF + d0
     xs = []
     for j in range(CYCLES + 40):
@@ -118,7 +98,7 @@ def gate_run(edge):
             w.edge(IF_PIN, count(edge + x) - tb0, 1 if half == 0 else 0)
             if half == 0:
                 xs.append(x)
-    chip = snap(w, tb0, [(0, "pps_stamp", {}), (1, "freq_count", dict(in_base=IF_PIN))])
+    chip = orbit.snap(w, tb0, [(0, "pps_stamp", {}), (1, "freq_count", dict(in_base=IF_PIN))], pins=IF_PIN)
     chip.push_tx(1, CYCLES - 1)
     while len(chip.eng[1].rx) < 2:
         chip.step()
@@ -174,28 +154,6 @@ class Nominal:
         return cycles * F0 / (((t1 - t0) & 0xFFFFFFFF) / 256)
 
 
-def zero(ts, ds):
-    #where the curve crosses zero going down, a quintic through the three
-    #points each side
-    k = next(i for i in range(len(ds) - 1) if ds[i] > 0 >= ds[i + 1])
-    px, py = ts[k - 2:k + 4], ds[k - 2:k + 4]
-
-    def p(t):
-        s = 0.0
-        for i in range(6):
-            v = py[i]
-            for m in range(6):
-                if m != i:
-                    v *= (t - px[m]) / (px[i] - px[m])
-            s += v
-        return s
-    a, b = ts[k], ts[k + 1]
-    for _ in range(60):
-        m = (a + b) / 2
-        a, b = (m, b) if p(m) > 0 else (a, m)
-    return (a + b) / 2
-
-
 def measure(host):
     #each gate's time, doppler, error and the first edge's utc error
     _, _, gates = pass_run()
@@ -224,12 +182,8 @@ def test_clock_estimate_tracks_offset_and_drift():
         d = disciplined(qerr)
         pulses, stamps, _ = pass_run()
         e = [d.stamp_utc(s, k) - edge for (k, q, edge), s in zip(pulses, stamps)]
-        print(f"qerr {qerr}: pulse to utc rms {rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
-        assert rms(e) < 1.1 * JITTER, rms(e)
-
-
-def rms(v):
-    return math.sqrt(sum(x * x for x in v) / len(v))
+        print(f"qerr {qerr}: pulse to utc rms {orbit.rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
+        assert orbit.rms(e) < 1.1 * JITTER, orbit.rms(e)
 
 
 def test_doppler_pass_before_and_after():
@@ -241,14 +195,14 @@ def test_doppler_pass_before_and_after():
     for name, host in (("before", Nominal()), ("after", disciplined())):
         m = measure(host)
         worst = max(abs(e) for _, _, e, _ in m)
-        tca = zero([u for u, *_ in m], [dp for _, dp, _, _ in m])
+        tca = orbit.zero([u for u, *_ in m], [dp for _, dp, _, _ in m])
         res[name] = (worst, tca - TCA)
         print(f"{name}: doppler worst {worst:.3f} hz, tca {tca - TCA:+.4f} s")
     assert 24 < res["before"][0] < 30 and abs(res["before"][1]) > 0.4, res
     assert res["after"][0] < 0.3 and abs(res["after"][1]) < 0.01, res
     #the truth through the same fit is 1.5 ms out, gates 15 s apart
     tt = [k + 0.0005 for k in GATES]
-    assert abs(zero(tt, [doppler(t) for t in tt]) - TCA) < 0.002
+    assert abs(orbit.zero(tt, [orbit.doppler(t, TCA) for t in tt]) - TCA) < 0.002
 
 
 def test_stamps_to_utc():
@@ -257,14 +211,14 @@ def test_stamps_to_utc():
     #before: the 25 ppm and the warming pile up to milliseconds
     for name, host in (("before", Nominal()), ("after", disciplined())):
         e = [err for *_, err in measure(host)]
-        print(f"{name}: stamp to utc rms {rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
+        print(f"{name}: stamp to utc rms {orbit.rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
         if name == "before":
             assert max(map(abs, e)) > 10e-3
         else:
-            assert rms(e) < 6e-9 and max(map(abs, e)) < 15e-9, e
+            assert orbit.rms(e) < 6e-9 and max(map(abs, e)) < 15e-9, e
     #without qerr the sawtooth, slow here, is left in, and adds to the error
     e = [err for *_, err in measure(disciplined(qerr=False))]
-    print(f"no qerr: stamp to utc rms {rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
+    print(f"no qerr: stamp to utc rms {orbit.rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
     assert max(map(abs, e)) < 25e-9
 
 

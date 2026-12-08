@@ -2,7 +2,8 @@ import os
 import sys
 #add tools to the path so test helpers import
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_programs import leo_doppler, count_freq
+from orbit import leo_doppler
+from test_programs import count_freq
 #chip and pass constants
 CLOCK = 60e6
 F_IF = 1e6

@@ -37,11 +37,12 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 import interferometer as ifm  # noqa: E402
 from discipline import Discipline, wrap24  # noqa: E402
-from iss import Chip, Waveform  # noqa: E402
+from iss import Waveform  # noqa: E402
 from isa import PINS  # noqa: E402
 from test_gps import F0, LEAD, PPS, count, receiver  # noqa: E402
-from test_programs import program  # noqa: E402
 from test_timing import CAL, FIX  # noqa: E402
+import orbit  # noqa: E402
+from orbit import D_LAMBDA, EW  # noqa: E402
 
 A, B = 0, 1               #east and west antennas' if, comparator outputs
 F_IF, CYCLES = 1e6, 1000
@@ -49,7 +50,6 @@ TCA, MAX_EL = 300.637, 60.0
 GATES = [15 * k for k in range(41)]
 JITTER = 150e-12          #an if edge, rms
 READ = 300                #clocks between the host's aoa reads
-EW, D_LAMBDA = (1.0, 0.0, 0.0), 0.5
 M32 = 0xFFFFFFFF
 ENGINES = [(0, "pps_stamp", {}), (1, "freq_count", dict(in_base=A)), (2, "aoa_phase", {})]
 
@@ -65,40 +65,12 @@ class Wave(Waveform):
         return v
 
 
-def doppler(u):
-    return ifm.leo(u, TCA, MAX_EL)[0]
-
-
-def phase(u, side):
-    #rf phase west behind east at utc u
-    d, v = ifm.leo(u, TCA, MAX_EL, side)
-    return 2 * math.pi * D_LAMBDA * sum(a * b for a, b in zip(v, EW))
-
-
-PROGS = {}
-
-
-def snap(wave, tb0, engines):
-    chip = Chip(wave)
-    chip.tb0 = tb0
-    chip.tdc_pin[1:] = [A, B]
-    chip.cal = CAL
-    for e, name, cfg in engines:
-        p = PROGS.setdefault(name, program(name))
-        chip.load(e, p.words)
-        c = p.config()
-        c.update(cfg)
-        chip.config(e, **c)
-        chip.start(e)
-    return chip
-
-
 def pps_run(edge):
     n = count(edge)
     tb0 = int(n) - LEAD
     w = Wave()
     w.edge(PPS, n - tb0, 1)
-    chip = snap(w, tb0, ENGINES[:1])
+    chip = orbit.snap(w, tb0, ENGINES[:1], pins=[A, B], cal=CAL)
     for _ in range(LEAD + 20):
         chip.step()
     return chip.pop_rx(0)
@@ -119,10 +91,10 @@ def gate_run(edge, side, seed):
     tb0 = int(n) - LEAD
     w = Wave()
     w.edge(PPS, n - tb0, 1)
-    d0 = doppler(edge)
-    dd = doppler(edge + 0.5) - doppler(edge - 0.5)
-    p0 = phase(edge, side)
-    dp = phase(edge + 0.5, side) - phase(edge - 0.5, side)
+    d0 = orbit.doppler(edge, TCA, MAX_EL)
+    dd = orbit.doppler(edge + 0.5, TCA, MAX_EL) - orbit.doppler(edge - 0.5, TCA, MAX_EL)
+    p0 = orbit.phase(edge, TCA, MAX_EL, side)
+    dp = orbit.phase(edge + 0.5, TCA, MAX_EL, side) - orbit.phase(edge - 0.5, TCA, MAX_EL, side)
     f = F_IF + d0
     ra, rb = random.Random(seed), random.Random(seed + 7919)
     xs, ea = [], []
@@ -140,7 +112,7 @@ def gate_run(edge, side, seed):
             if lvl:
                 xs.append(x)
                 ea.append(xa)
-    chip = snap(w, tb0, ENGINES)
+    chip = orbit.snap(w, tb0, ENGINES, pins=[A, B], cal=CAL)
     chip.push_tx(1, CYCLES - 1)
     words = []
     while len(chip.eng[1].rx) < 2:
@@ -155,7 +127,7 @@ def gate_run(edge, side, seed):
     j = min(range(len(ea)), key=lambda i: abs(count(edge + ea[i]) - tb0 - first))
     mid = edge + (xs[j] + xs[j + CYCLES]) / 2
     truth = dict(dop=d0 + dd * (xs[j] + xs[j + CYCLES]) / 2, first=edge + ea[j],
-                 mid=mid, phi=phase(mid, side), u=ifm.leo(mid, TCA, MAX_EL, side)[1])
+                 mid=mid, phi=orbit.phase(mid, TCA, MAX_EL, side), u=orbit.leo(mid, TCA, MAX_EL, side)[1])
     return dict(pps=chip.pop_rx(0), t0=t0, t1=t1, words=words, truth=truth)
 
 
@@ -220,14 +192,6 @@ def result(side, before=False):
     return measure(Nominal() if before else disciplined(), side)
 
 
-def rms(v):
-    return math.sqrt(sum(x * x for x in v) / len(v))
-
-
-def angle(a, b):
-    return abs((a - b + 180) % 360 - 180)
-
-
 def test_three_engines_share_the_chip():
     #every gate ran all three programs: channel 0's stamp of the pulse is
     #what pps_stamp alone gives, freq_count and aoa_phase both took channel
@@ -252,15 +216,15 @@ def test_doppler_on_the_gps_clock():
     for before in (True, False):
         r = result(1, before)
         errs = [m["dop"] - m["truth"]["dop"] for m in r["gates"]]
-        fit = [ifm.leo(m["truth"]["mid"], r["tca"], r["max_el"])[0] - m["truth"]["dop"] for m in r["gates"]]
+        fit = [orbit.leo(m["truth"]["mid"], r["tca"], r["max_el"])[0] - m["truth"]["dop"] for m in r["gates"]]
         worst, dt = max(map(abs, errs)), r["tca"] - TCA
-        print(f"{'before' if before else 'after'}: doppler worst {worst:.3f} hz, rms {rms(errs):.3f},"
+        print(f"{'before' if before else 'after'}: doppler worst {worst:.3f} hz, rms {orbit.rms(errs):.3f},"
               f" fitted curve worst {max(map(abs, fit)):.3f}, tca {dt * 1e3:+.2f} ms,"
               f" max el {r['max_el'] - MAX_EL:+.4f} deg")
         if before:
             assert 24 < worst < 30 and abs(dt) > 0.4
         else:
-            assert rms(errs) < 0.25 and worst < 0.6 and max(map(abs, fit)) < 0.1
+            assert orbit.rms(errs) < 0.25 and worst < 0.6 and max(map(abs, fit)) < 0.1
             assert abs(dt) < 0.002 and abs(r["max_el"] - MAX_EL) < 0.01
     #the mirror's doppler is the same, reading for reading
     e, w = result(1), result(-1)
@@ -278,7 +242,7 @@ def test_side_and_bearing():
         for before in (False, True):
             r = result(side, before)
             g = r["gates"]
-            az = max(angle(m["az"], m["taz"]) for m in g)
+            az = max(orbit.angle(m["az"], m["taz"]) for m in g)
             el = max(abs(m["el"] - m["tel"]) for m in g)
             ph = max(abs(math.degrees(ifm.wrap(m["phi"] - m["truth"]["phi"], 2 * math.pi))) for m in g)
             name = ("east" if side == 1 else "west") + (" before" if before else "")
@@ -296,7 +260,7 @@ def test_stamps_to_utc():
     #corrected, dated in utc against when it came
     for side in (1, -1):
         e = [m["first"] - m["truth"]["first"] for m in result(side)["gates"]]
-        print(f"side {side:+d}: if stamp to utc rms {rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
-        assert rms(e) < 6e-9 and max(map(abs, e)) < 15e-9
+        print(f"side {side:+d}: if stamp to utc rms {orbit.rms(e) * 1e9:.1f} ns, worst {max(map(abs, e)) * 1e9:.1f} ns")
+        assert orbit.rms(e) < 6e-9 and max(map(abs, e)) < 15e-9
     e = [m["first"] - m["truth"]["first"] for m in result(1, True)["gates"]]
     assert max(map(abs, e)) > 10e-3

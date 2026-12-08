@@ -15,8 +15,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
 import interferometer as ifm  # noqa: E402
 from iss import PERIOD_PS, Chip, Waveform  # noqa: E402
-from test_programs import leo_doppler, load  # noqa: E402
+from test_programs import load  # noqa: E402
 from test_timing import CAL, FIX  # noqa: E402
+import orbit  # noqa: E402
+from orbit import D_LAMBDA, EW  # noqa: E402
 
 CLOCK, F_IF = 60e6, 1e6
 A, B = 0, 1
@@ -25,8 +27,7 @@ READ = 300           #clocks between the host's reads, 5 us of spi
 JITTER = 150         #ps rms an edge
 TCA = 4.7            #s, off the snapshot grid
 TIMES = [-300 + 60 * k for k in range(11)]
-EW, NS = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
-D_LAMBDA = 0.5       #1.03 m at 145.825 mhz
+NS = (0.0, 1.0, 0.0)
 
 
 def antennas(f, lag, cycles, jitter, seed, t0=40.3):
@@ -67,18 +68,13 @@ def snapshot(dop, phi, gate=GATE, jitter=JITTER, seed=1):
     return f_meas * CLOCK - F_IF, offs, 1 / f_meas
 
 
-def truth(t, s, base=EW):
-    d, u = ifm.leo(t, TCA, 60.0, s)
-    return d, 2 * math.pi * D_LAMBDA * sum(a * b for a, b in zip(u, base)), u
-
-
 @functools.lru_cache(None)
 def run_pass(s, base=EW, times=tuple(TIMES)):
     #per snapshot: true doppler, phase and direction, then the chip's
     #doppler and phase, the period from its own doppler
     out = []
     for k, t in enumerate(times):
-        d, phi, u = truth(t, s, base)
+        d, phi, u = orbit.truth(t, s, base, TCA)
         dop, offs, period = snapshot(d, phi, seed=k)
         out.append((t, d, phi, u, dop, ifm.phase(offs, period), offs, period))
     return out
@@ -87,7 +83,7 @@ def run_pass(s, base=EW, times=tuple(TIMES)):
 def test_pass_is_the_doppler_tests():
     for t in (-300, -61.5, 0, 17, 300):
         for s in (1, -1):
-            assert abs(ifm.leo(t, 0.0, 60.0, s)[0] - leo_doppler(t)) < 1e-6
+            assert abs(orbit.leo(t, 0.0, 60.0, s)[0] - orbit.leo_doppler(t)) < 1e-6
 
 
 def test_wrap_and_phasor_mean():

@@ -5,7 +5,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host"))
 import interferometer as ifm
-from test_aoa import D_LAMBDA, EW, TCA, run_pass
+from orbit import D_LAMBDA, EW, doppler, phase
+from test_aoa import TCA, run_pass
 #the two mirrored passes through the model
 east, west = run_pass(1), run_pass(-1)
 times = [r[0] for r in east]
@@ -26,8 +27,8 @@ print("doppler %.2f hz, phase %.4f, angle %.4f, az %.4f deg" % (maxdop, worst_ph
 #dense true curves
 DN = 241
 dts = [T0 + (T1 - T0) * i / (DN - 1) for i in range(DN)]
-dop = [ifm.leo(t, TCA)[0] for t in dts]
-ph_e = [math.degrees(2 * math.pi * D_LAMBDA * ifm.leo(t, TCA, 60.0, 1)[1][0]) for t in dts]
+dop = [doppler(t, TCA) for t in dts]
+ph_e = [math.degrees(phase(t, TCA, 60.0, 1)) for t in dts]
 ph_w = [-p for p in ph_e]
 #svg layout, two panels sharing x
 W, H = 800, 600
