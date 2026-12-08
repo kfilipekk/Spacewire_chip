@@ -482,20 +482,12 @@ uses for low speed USB.
 
 ## Related work
 
-Several existing parts cover part of this ground, as the table shows.
-
-| Design | What it is | I/O timing | Programmable protocols | Sub-clock capture / launch | Self-calibration | Redundancy |
-| --- | --- | --- | --- | --- | --- | --- |
-| Raspberry Pi RP2350 PIO | programmable I/O state machines in an MCU | one clock, 6.67 ns at 150 MHz | yes (32-instruction programs) | no | n/a | no |
-| TI PRU-ICSS (AM335x) | real-time 32-bit RISC coprocessors | 5 ns at 200 MHz | yes | no | n/a | no (parity on memories) |
-| XMOS xCORE | hardware-threaded event-driven MCU | port timing 2.5 to 10 ns | yes | no | n/a | no |
-| NXP FlexIO | configurable shifters and timers | one clock | no (fixed state machines) | no | n/a | no |
-| TI C2000 HRPWM / HRCAP | high-resolution PWM and capture peripherals on a DSP | 150 ps steps | no (fixed-function timers) | yes, both | yes (SFO software calibration) | no |
-| ETH Zurich HMR / Trikarenos | RISC-V compute cores with on-demand split-lock dual/triple lockstep | one clock, no sub-clock I/O | general-purpose compute, not I/O | no | n/a | yes |
-| This chip | three timed protocol engines | ~150 ps capture | yes (32-word banks, pairable) | capture yes, launch on uo[2] through a DTC | on-chip ring oscillator and DTC loop back calibration | v2: TMR mode, the three engines voted on the pins |
+`docs/benchmarks.md` compares this chip with RP2350 PIO, TI PRU-ICSS, XMOS
+xcore, NXP FlexIO, TI C2000 HRPWM and HRCAP, the ETH Zurich lockstep cores
+and fixed SpaceWire and 1553 parts, with a source for every figure.
 
 The nearest commercial design is TI HRPWM/HRCAP, which offers 150 ps launch
-and capture with background calibration. Those are fixed-function timers
+and 300 ps capture with background calibration. Those are fixed-function timers
 attached to a DSP, not an instruction set that runs arbitrary line codes.
 ETH lockstep work protects compute cores, not timed I/O. What this chip adds
 is sub-clock time as something a protocol program reads directly, on the
