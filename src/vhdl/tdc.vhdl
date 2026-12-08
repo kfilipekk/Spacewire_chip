@@ -102,16 +102,19 @@ end architecture;
 --edges land anywhere in a clock, so the longest count they make in a window
 --is the taps a clock, which the host runs now and then to calibrate. a
 --divider keeps 2^16 over that for the channels.
---and the way out: uo[2] goes through a delay of 0 to 127 units, the dtc,
---the host's code, loaded on the clock the pin changes.
+--and the way out: uo[2] goes through a delay of 0 to 255 units, the dtc,
+--its code loaded on the clock the pin changes. the code is the host's, or
+--with auto set and engine 0 moving the pin, engine 0's fraction of t times
+--the units a clock, so an edge after wait time lands at t's fraction.
 --host registers, 16 bit words from 0x8020:
 --  +4k ch k: +0 stamp lo (holds hi), +1 stamp hi, +2 code 7:0 rise 8, +3 hits
 --  +12 taps a clock, the ring overwrites it every window while it runs
 --  +13 ch1 pin 4:0, ch2 pin 12:8. 29 the dtc's output, 30 the test pulse,
 --      31 the ring (only on ch1 does it calibrate)
---  +14 2^16 over the taps a clock
---  +15 dtc code 6:0. ch0 input 9:8: 0 pps, 1 ring, 2 test pulse. writing
---      15 set flips the test pulse, read back on 15
+--  +14 2^16 over the taps a clock. writing it sets the dtc's units a
+--      clock 7:0, for auto
+--  +15 dtc code 7:0. ch0 input 9:8: 0 pps, 1 ring, 2 test pulse. writing
+--      15 set flips the test pulse, read back on 15. auto 10
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -123,8 +126,10 @@ entity time_unit is
         pad   : in  u32;                    --the pins as they are, pps on 18
         tb24  : in  u32;
         p4    : in  std_logic;              --pin 4 as registered, into the dtc
-        dsel  : in  unsigned(6 downto 0);   --the dtc code, held from the last edge
-        dnext : out unsigned(6 downto 0);   --the code the next edge takes
+        dsel  : in  unsigned(7 downto 0);   --the dtc code, held from the last edge
+        fw    : in  std_logic;              --engine 0 moves pin 4 this clock
+        tf    : in  unsigned(7 downto 0);   --engine 0's fraction of t
+        dnext : out unsigned(7 downto 0);   --the code the next edge takes
         dout  : out std_logic;              --uo[2]
         a     : in  unsigned(3 downto 0);
         we, re : in std_logic;
@@ -152,7 +157,7 @@ architecture rtl of time_unit is
     component dtc is
         port (
             din  : in  std_logic;
-            sel  : in  std_logic_vector(6 downto 0);
+            sel  : in  std_logic_vector(7 downto 0);
             dout : out std_logic
         );
     end component;
@@ -173,7 +178,10 @@ architecture rtl of time_unit is
     signal src      : u32;                  --what ch1 and ch2 pick from
     signal dq       : std_logic;
     signal pulse    : std_logic;
-    signal dval     : unsigned(6 downto 0); --the host's code
+    signal dval     : unsigned(7 downto 0); --the host's code
+    signal dauto    : std_logic;
+    signal dcal     : unsigned(7 downto 0); --the dtc's units a clock
+    signal dfq      : unsigned(7 downto 0); --engine 0's code, a clock late
     signal c0       : unsigned(1 downto 0);
     signal cal      : unsigned(7 downto 0);
     signal recip    : unsigned(10 downto 0);
@@ -203,7 +211,7 @@ begin
     u_dtc : dtc port map (din => p4, sel => std_logic_vector(dsel), dout => dq);
     dout <= dq;
 
-    dnext <= dval;
+    dnext <= dfq when dauto = '1' and fw = '1' else dval;
 
     u_line0 : tdc_line generic map (N => TAPS) port map (clk => clk, din => din(0), snap => snap(0));
     u_line1 : tdc_line generic map (N => TAPS) port map (clk => clk, din => din(1), snap => snap(1));
@@ -232,6 +240,7 @@ begin
         variable q  : unsigned(16 downto 0);
         variable qb : std_logic;
         variable k  : natural range 0 to 3;
+        variable dp : unsigned(15 downto 0);
     begin
         if rst_n = '0' then
             sel     <= (others => (others => '0'));
@@ -246,6 +255,9 @@ begin
             hold    <= (others => '0');
             rdat    <= (others => '0');
             dval    <= (others => '0');
+            dauto   <= '0';
+            dcal    <= to_unsigned(93, 8);  --180 ps units, as the taps
+            dfq     <= (others => '0');
             c0      <= (others => '0');
             pulse   <= '0';
         elsif rising_edge(clk) then
@@ -254,6 +266,17 @@ begin
                     hits(c) <= hits(c) + 1;
                 end if;
             end loop;
+
+            --the code engine 0's t would give, taken alongside its pin
+            --writes. t's fraction is a fraction of a clock in dtc units,
+            --rounded, and a whole t a whole clock: its wait passes a clock
+            --sooner than one with a fraction
+            dp := tf * dcal + 128;
+            if tf = 0 then
+                dfq <= dcal;
+            else
+                dfq <= dp(15 downto 8);
+            end if;
 
             --calibration: the longest ring count in each window
             win <= win + 1;
@@ -303,8 +326,10 @@ begin
                     when 13 =>
                         sel(1) <= unsigned(wdat(4 downto 0));
                         sel(2) <= unsigned(wdat(12 downto 8));
+                    when 14 => dcal <= unsigned(wdat(7 downto 0));
                     when 15 =>
-                        dval  <= unsigned(wdat(6 downto 0));
+                        dval  <= unsigned(wdat(7 downto 0));
+                        dauto <= wdat(10);
                         c0    <= unsigned(wdat(9 downto 8));
                         --the test pulse, one edge a write, a flop's delay
                         --after the clock on every line it is picked on
@@ -331,7 +356,7 @@ begin
                         when 13 => rdat <= "000" & std_logic_vector(sel(2)) & "000"
                                            & std_logic_vector(sel(1));
                         when 14 => rdat <= "00000" & std_logic_vector(recip);
-                        when 15 => rdat <= pulse & "00000" & std_logic_vector(c0) & '0'
+                        when 15 => rdat <= pulse & "0000" & dauto & std_logic_vector(c0)
                                            & std_logic_vector(dval);
                         when others => null;
                     end case;

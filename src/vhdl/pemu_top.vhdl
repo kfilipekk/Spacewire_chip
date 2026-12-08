@@ -117,9 +117,11 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal t_stamp       : u32_arr(0 to NCH - 1);
     signal t_dat         : std_logic_vector(15 downto 0);
     signal t_sel, t_rd   : std_logic;
-    --uo[2]'s dtc: the host's code, loaded into dsel only on the clock the
-    --pin changes, never mid edge
-    signal dsel, dnext   : unsigned(6 downto 0);
+    --uo[2]'s dtc: the host's code or engine 0's fraction of t, loaded into
+    --dsel only on the clock the pin changes, never mid edge
+    signal dsel, dnext   : unsigned(7 downto 0);
+    type frac_arr is array (natural range <>) of unsigned(7 downto 0);
+    signal t_lo          : frac_arr(0 to ENGINES - 1);
     signal dtc_q         : std_logic;
 
     --tmr: the engines a host write reaches, what each engine alone would
@@ -232,7 +234,7 @@ begin
                 irq_set => iset(e), irq_clr => iclr(e),
                 tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
                 rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
-                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
+                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp, t_frac => t_lo(e),
                 pc_dbg => pc_dbg(e), f_dbg => f_dbg(e), st_dbg => open, ir_dbg => open
             );
     end generate;
@@ -291,7 +293,7 @@ begin
     u_time : entity work.time_unit
         port map (
             clk => clk, rst_n => rst, pad => pad, tb24 => tb24,
-            p4 => pin_out(4), dsel => dsel, dnext => dnext,
+            p4 => pin_out(4), dsel => dsel, fw => omq(0)(4), tf => t_lo(0), dnext => dnext,
             dout => dtc_q, a => addr(3 downto 0),
             we => we and t_sel, re => re and t_sel, wdat => wdat, rdat => t_dat,
             hit => t_hit, rise => t_rise, stamp => t_stamp
