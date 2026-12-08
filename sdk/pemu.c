@@ -521,13 +521,13 @@ int pemu_dtc_burst(pemu_t *p, unsigned code, size_t n, pemu_ps_fn ps, void *user
     return PEMU_OK;
 }
 
-void pemu_dtc_weights(pemu_dtc_t *cal, int32_t base, const int32_t means[7])
+void pemu_dtc_weights(pemu_dtc_t *cal, int32_t base, const int32_t means[PEMU_DTC_BITS])
 {
     //each stage less code 0, unwrapped to the clock nearest twice the one
     //below; cal->period set beforehand
     unsigned k;
     cal->base = base;
-    for (k = 0; k < 7; k++) {
+    for (k = 0; k < PEMU_DTC_BITS; k++) {
         int64_t d = pmod((int64_t)means[k] - base, cal->period);
         if (k)
             d += rdiv(2 * (int64_t)cal->w[k - 1] - d, cal->period) * cal->period;
@@ -538,8 +538,8 @@ void pemu_dtc_weights(pemu_dtc_t *cal, int32_t base, const int32_t means[7])
 int pemu_dtc_measure(pemu_t *p, size_t n, pemu_ps_fn ps, void *user, unsigned pin2,
                      pemu_dtc_t *cal)
 {
-    //the eight bursts, code 0 and each bit, with channel 1 on the loop back
-    int32_t got[64], base, means[7];
+    //the nine bursts, code 0 and each bit, with channel 1 on the loop back
+    int32_t got[64], base, means[PEMU_DTC_BITS];
     unsigned k;
     int err;
     if (!n || n > 64)
@@ -549,7 +549,7 @@ int pemu_dtc_measure(pemu_t *p, size_t n, pemu_ps_fn ps, void *user, unsigned pi
         (err = pemu_dtc_burst(p, 0, n, ps, user, got)))
         return err;
     base = pemu_circ_mean(got, n, cal->period);
-    for (k = 0; k < 7; k++) {
+    for (k = 0; k < PEMU_DTC_BITS; k++) {
         if ((err = pemu_dtc_burst(p, 1u << k, n, ps, user, got)))
             return err;
         means[k] = pemu_circ_mean(got, n, cal->period);
@@ -563,10 +563,29 @@ int32_t pemu_dtc_delay(const pemu_dtc_t *cal, unsigned code)
     //fs over code 0
     int32_t s = 0;
     unsigned k;
-    for (k = 0; k < 7; k++)
+    for (k = 0; k < PEMU_DTC_BITS; k++)
         if ((code >> k) & 1u)
             s += cal->w[k];
     return s;
+}
+
+unsigned pemu_dtc_units(const pemu_dtc_t *cal)
+{
+    //every code's mean unit into a clock, 1 to 255
+    int64_t sum = pemu_dtc_delay(cal, PEMU_TU_DTC_CODE_MASK), u;
+    if (sum <= 0)
+        return 255;
+    u = rdiv((int64_t)cal->period * PEMU_TU_DTC_CODE_MASK, sum);
+    return u < 1 ? 1u : u > 255 ? 255u : (unsigned)u;
+}
+
+int pemu_dtc_auto(pemu_t *p, unsigned units, unsigned ch0)
+{
+    int err;
+    if ((err = pemu_write1(p, TU(PEMU_TU_DTC_CAL), (uint16_t)(units & PEMU_TU_DTC_CAL_MASK))))
+        return err;
+    return pemu_write1(p, TU(PEMU_TU_DTC), (uint16_t)((1u << PEMU_TU_DTC_AUTO_BIT) |
+                                                       ((ch0 & 3u) << PEMU_TU_CH0_SHIFT)));
 }
 
 unsigned pemu_dtc_best(const pemu_dtc_t *cal, int32_t want)

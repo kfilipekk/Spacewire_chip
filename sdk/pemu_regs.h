@@ -180,13 +180,17 @@
 #define PEMU_TU_SRC_PULSE                 30
 #define PEMU_TU_SRC_RING                  31
 #define PEMU_TU_RECIP                     14
+#define PEMU_TU_DTC_CAL                   14  //write only
+#define PEMU_TU_DTC_CAL_MASK              0x00ff
 #define PEMU_TU_DTC                       15
-#define PEMU_TU_DTC_CODE_MASK             0x007f
+#define PEMU_TU_DTC_CODE_MASK             0x00ff
 #define PEMU_TU_CH0_SHIFT                 8
 #define PEMU_TU_CH0_PPS                   0
 #define PEMU_TU_CH0_RING                  1
 #define PEMU_TU_CH0_PULSE                 2
 #define PEMU_TU_PULSE_BIT                 15
+#define PEMU_TU_DTC_AUTO_BIT              10
+#define PEMU_DTC_BITS                     8
 #define PEMU_DTC_PIN                      4
 #define PEMU_PPS_PIN                      18
 

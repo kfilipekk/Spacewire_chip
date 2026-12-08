@@ -217,8 +217,9 @@ def seq(p, words):
     r["stamp"] = [[round(s * 256), rise, hits]]
     rise, fall = p.ring_codes(6, 2, 3)
     r["rise"], r["fall"] = [rise], [fall]
-    p.write(dtc_cal.DTC, [77 & 127])
-    p.write(dtc_cal.DTC, [200 & 127])
+    p.write(dtc_cal.DTC, [77 & 255])
+    p.write(dtc_cal.DTC, [200 & 255])
+    dtc_cal.auto(p.write, 123, 1)
     return r
 
 
@@ -249,6 +250,7 @@ def test_dtc_on_the_model(build):
     assert abs(got["base"][0][0] - cal.base * FS) <= 2
     for c, w in zip(got["w"][0], cal.w):
         assert abs(c - w * FS) <= 2, (c, w)
+    assert got["units"][0][0] == cal.units()
     for c, s in zip(got["skew"][0], sk):
         assert abs(c - s * FS) <= 2
     #and right: each stage within a tap of the model's
@@ -265,21 +267,22 @@ def test_dtc_math(build, clock, monkeypatch):
     base = rng.randrange(period)
     unit = 225 * FS
     bursts = {}
-    for code in [0] + [1 << k for k in range(7)]:
+    for code in [0] + [1 << k for k in range(8)]:
         d = base + code * unit + rng.randrange(-30 * FS, 30 * FS)
         bursts[code] = [(d + rng.randrange(-90 * FS, 90 * FS)) % period for _ in range(8)]
     monkeypatch.setattr(dtc_cal, "burst", lambda read, write, code, n, ps, clock_hz:
                         [x / FS for x in bursts[code]])
     cal = dtc_cal.measure(None, lambda a, w: None, clock_hz=clock)
-    wants = [rng.randrange(0, 127 * unit) for _ in range(40)] + [0, 1000 * FS, 16666 * FS]
+    wants = [rng.randrange(0, 255 * unit) for _ in range(40)] + [0, 1000 * FS, 16666 * FS]
     text = "%d\n" % clock + "".join("8 " + " ".join(map(str, bursts[c])) + "\n"
-                                     for c in [0] + [1 << k for k in range(7)])
+                                     for c in [0] + [1 << k for k in range(8)])
     text += " ".join(map(str, wants)) + "\n"
     _, got = run_c(build[64], ["math"], stdin=text)
     assert abs(got["base"][0][0] - cal.base * FS) <= 2
     for c, w in zip(got["w"][0], cal.w):
         assert abs(c - w * FS) <= 2, (c, w)
     assert got["best"][0] == [cal.best(w / FS) for w in wants]
+    assert got["units"][0][0] == cal.units()
     #a stage past a clock comes back unwrapped
     if 64 * unit > period:
         assert got["w"][0][6] > period

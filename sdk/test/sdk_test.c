@@ -105,6 +105,7 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     printf("\n");
     CHECK(pemu_dtc_write(p, 77));
     CHECK(pemu_dtc_write(p, 200));
+    CHECK(pemu_dtc_auto(p, 123, 1));
     return 0;
 }
 
@@ -116,9 +117,9 @@ static int dtc(pemu_t *p)
     unsigned k;
     CHECK(pemu_dtc_measure(p, 8, 0, 0, 0, &cal));
     printf("r base %ld\nr w", (long)cal.base);
-    for (k = 0; k < 7; k++)
+    for (k = 0; k < PEMU_DTC_BITS; k++)
         printf(" %ld", (long)cal.w[k]);
-    printf("\n");
+    printf("\nr units %u\n", pemu_dtc_units(&cal));
     CHECK(pemu_dtc_skew(p, 4, 0, 0, sk));
     printf("r skew %ld %ld %ld\n", (long)sk[0], (long)sk[1], (long)sk[2]);
     return 0;
@@ -129,14 +130,14 @@ static int dtc(pemu_t *p)
 static int math(void)
 {
     pemu_dtc_t cal;
-    int32_t xs[64], base = 0, means[7];
+    int32_t xs[64], base = 0, means[PEMU_DTC_BITS];
     unsigned long clock;
     long want;
     int b, n, i;
     if (scanf("%lu", &clock) != 1)
         return 1;
     cal.period = pemu_period_fs((uint32_t)clock);
-    for (b = 0; b < 8; b++) {
+    for (b = 0; b <= PEMU_DTC_BITS; b++) {
         long x;
         if (scanf("%d", &n) != 1 || n < 1 || n > 64)
             return 1;
@@ -152,9 +153,9 @@ static int math(void)
     }
     pemu_dtc_weights(&cal, base, means);
     printf("r base %ld\nr w", (long)cal.base);
-    for (b = 0; b < 7; b++)
+    for (b = 0; b < PEMU_DTC_BITS; b++)
         printf(" %ld", (long)cal.w[b]);
-    printf("\nr best");
+    printf("\nr units %u\nr best", pemu_dtc_units(&cal));
     while (scanf("%ld", &want) == 1)
         printf(" %u", pemu_dtc_best(&cal, (int32_t)want));
     printf("\n");

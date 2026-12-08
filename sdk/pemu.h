@@ -133,7 +133,7 @@ typedef int32_t (*pemu_ps_fn)(void *user, unsigned ch, unsigned code, unsigned r
 typedef struct {
     int32_t period;      //a clock
     int32_t base;        //code 0's delay after the clock, modulo a clock
-    int32_t w[7];        //each stage's weight
+    int32_t w[PEMU_DTC_BITS];  //each stage's weight
 } pemu_dtc_t;
 
 int pemu_dtc_write(pemu_t *p, unsigned code);
@@ -142,13 +142,17 @@ int32_t pemu_linear_fs(uint32_t clock_hz, uint16_t cal, unsigned code);
 int32_t pemu_circ_mean(const int32_t *xs, size_t n, int32_t period);
 //n edges with a code, fs after the clock they left on; out holds n
 int pemu_dtc_burst(pemu_t *p, unsigned code, size_t n, pemu_ps_fn ps, void *user, int32_t *out);
-//the eight bursts of n edges (n <= 64) through the loop back on channel 1
+//the nine bursts of n edges (n <= 64) through the loop back on channel 1
 int pemu_dtc_measure(pemu_t *p, size_t n, pemu_ps_fn ps, void *user, unsigned pin2,
                      pemu_dtc_t *cal);
 //the weights from code 0's and each bit's mean, the unwrapping alone
-void pemu_dtc_weights(pemu_dtc_t *cal, int32_t base, const int32_t means[7]);
+void pemu_dtc_weights(pemu_dtc_t *cal, int32_t base, const int32_t means[PEMU_DTC_BITS]);
 int32_t pemu_dtc_delay(const pemu_dtc_t *cal, unsigned code);
 unsigned pemu_dtc_best(const pemu_dtc_t *cal, int32_t want);
+//units a clock from the weights, and engine 0's pin 4 edges at its
+//deadline's fraction with them from then on
+unsigned pemu_dtc_units(const pemu_dtc_t *cal);
+int pemu_dtc_auto(pemu_t *p, unsigned units, unsigned ch0);
 //the test pulse into all three channels, n edges: each channel's mean fs
 //after channel 0
 int pemu_dtc_skew(pemu_t *p, size_t n, pemu_ps_fn ps, void *user, int32_t skew[3]);
