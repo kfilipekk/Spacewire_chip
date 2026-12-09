@@ -113,3 +113,53 @@ def test_seu_count_saturates_and_names_once():
     chip.eng[0].osr ^= 1
     chip.run(10 * BIT)
     assert chip.fault == 1 and chip.seu == 0xFFFF
+
+
+def copy_run(tmr, k=1, reg="out", bit=TX, at=3 * BIT + 5):
+    #a bit of one copy of the pin registers flipped part way through a byte
+    chip = chip_for("uart_tx", tmr, **UART)
+    chip.dirs = 1 << TX
+    for ch in b"Ok":
+        chip.push_tx(0, ch)
+    chip.run(at)
+    chip.upset_pin(k, reg, bit)
+    chip.run(26 * BIT - at)
+    return chip
+
+
+def test_pin_copy_upset_is_outvoted_named_and_counted():
+    ref = upset_run(False, at=0)
+    for k in range(NENG):
+        chip = copy_run(True, k)
+        assert chip.trace == ref.trace
+        assert chip.fault == 1 << k and chip.seu == 1
+
+
+def test_pin_copy_upset_in_plain_mode_is_outvoted_unflagged():
+    #all three copies are written alike, so the vote masks one in plain
+    #mode too. nothing is named, and the protocol's next write heals it
+    ref = upset_run(False, at=0)
+    chip = copy_run(False)
+    assert chip.trace == ref.trace
+    assert (chip.fault, chip.seu) == (0, 0)
+    assert len(set(chip.out_c)) == 1
+
+
+def test_idle_pin_copy_stays_off_until_a_resync():
+    #pin 9 is never written by uart_tx, so a flipped copy of it holds. the
+    #pads do not see it, the fault does, and a resync rewrites the copies
+    ref = upset_run(False, at=0)
+    chip = copy_run(True, 2, "out", 9)
+    assert chip.trace == ref.trace
+    assert chip.out_c[2] != chip.out_c[0] and (chip.fault, chip.seu) == (4, 1)
+    chip.resync(0)
+    chip.run(BIT)
+    assert len(set(chip.out_c)) == 1 and (chip.fault, chip.seu) == (0, 1)
+
+
+def test_dir_and_od_copies_are_voted():
+    for reg in ("dir", "od"):
+        chip = copy_run(True, 0, reg, 12)
+        assert uart_decode(chip.trace, TX, BIT) == b"Ok"
+        assert (chip.fault, chip.seu) == (1, 1)
+        assert (chip.dirs, chip.od) == (1 << TX, 0)
