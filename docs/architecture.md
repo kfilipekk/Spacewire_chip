@@ -146,55 +146,93 @@ from one channel alone, and `telemetry` reports mode, faults and drift.
 ### Edges out: the DTC
 
 Pin 4 leaves on uo[2] through a digital to time converter, `src/dtc.v`:
-four inverters of lead, then seven stages, stage k being 2^k units of six
+four inverters of lead, then eight stages, stage k being 2^k units of four
 `inv_1`, each passed through or bypassed by a `mux2_1`. Every stage is an
 even number of inverters, so rising and falling edges go through the same
 cells and see the same delay, which the buffer taps of the TDC lines do
-not. Every path goes through all seven muxes, so they only add a fixed
+not. Every path goes through all eight muxes, so they only add a fixed
 delay. As with the delay lines, the cells carry `keep`, the resizer leaves
 them alone and the SDC makes every path through the muxes a false path. The
 one exception is the first lead inverter: pin 4's net reaches all three
 engines, and the resizer has to be free to buffer it in front of the
 DTC.
 
-| Corner | Inverter | Unit | 127 units |
-| --- | --- | --- | --- |
-| fast | about 25 ps | 150 ps | 19 ns |
-| typical | about 38 ps | 225 ps | 29 ns |
-| slow | about 60 ps | 360 ps | 46 ns |
+| Corner | Inverter | Unit | 255 units | Units a clock |
+| --- | --- | --- | --- | --- |
+| fast | about 23 ps | 92 ps | 23.5 ns | 181 |
+| typical | about 34 ps | 136 ps | 35 ns | 123 |
+| slow | about 52 ps | 208 ps | 53 ns | 80 |
 
-The inverter figures are half a buffer of the tap figures (100, 150 and
-240 ps for two buffers placed). Six is the least even unit whose 127 units
-cover a clock (16.7 ns, with margin 17 ns) at the fast corner: four would
-be 12.7 ns. So any delay within a clock can be set at every corner.
+The inverter figures are from the routed v2 DTC (a six inverter unit
+measured 129 to 157 ps fast, 185 to 237 typical, 289 to 383 slow), so the
+unit spreads about 15% either way of the table. Four inverters is the
+least even unit; eight stages of it cover a clock (16.7 ns) at the fast
+corner with 40% to spare, 30% at the fastest unit measured, with a step a
+third finer than the six inverter, seven stage DTC before it. So any
+delay within a clock can be set at every corner, and a whole clock fits in
+the 8 bit code.
 
-The 7 bit code is the host's, written to 0x802f bits 6:0. It is a shadow:
-a second register (`dsel` in `pemu_top.vhdl`) takes it only on the clock
-pin 4 changes, so a write never moves the code while an edge is in the
-line, as long as edges are further apart than their delay. The lead lets
-the select settle before the edge reaches the first mux.
+The 8 bit code is written to 0x802f bits 7:0. It is a shadow: a second
+register (`dsel` in `pemu_top.vhdl`) takes it only on the clock pin 4
+changes, so a write never moves the code while an edge is in the line, as
+long as edges are further apart than their delay. The lead lets the select
+settle before the edge reaches the first mux.
+
+**Edges at a deadline's fraction.** With auto (0x802f bit 10) set, an edge
+engine 0 makes on pin 4 takes its code from engine 0's deadline instead:
+`(T[7:0] * dtc_cal + 128) >> 8`, with `dtc_cal` the DTC's units a clock
+that the host writes to 0x802e (`host/dtc_cal.py` measures it). The
+product is taken every clock from T as the instruction writing the pin
+sees it, into a flop next to the engine's output register, so it is ready
+the clock that register reaches the shared pin and the multiply has a
+clock of its own. `wait time` passes on the first clock at or past T, a
+clock later for a T with a fraction than for a whole one, so a fraction of
+0 takes `dtc_cal` units, a whole clock, and every edge lands the same time
+after its T: 4 clocks and the lead after it for a pin write right after
+`wait time` (`programs/frac_clock.pasm`). Edges other engines or the host
+make keep the host's code, as do all edges with auto off. In TMR mode the
+three engines move the pin together and engine 0's T sets the code.
+
+The error is the code's rounding, half a unit, and `dtc_cal`'s rounding to
+whole units, up to half a unit more at a fraction near a whole clock: in
+the sims, a fractional N clock with a half period of 7.3 clocks has 59 ps
+rms jitter about its mean and 190 ps worst (a 180 ps unit, `dtc_cal` from
+the weights), against 4.8 ns rms, a clock over root 12, with auto off.
+With an exact `dtc_cal` every fraction of 256 lands within a unit, in the
+model and in lockstep on the RTL. Engine 0's pin 4 edges need to be at
+least two clocks apart with auto, since a code near a clock leaves the
+edge in the last stage when the next one takes its code.
 
 Channels 1 and 2 can take the DTC's output as pin 29, so it loops back
-inside the chip. `host/dtc_cal.py` measures it through channel 1: eight
-bursts of edges from the host, code 0 and each single bit, give the seven
+inside the chip. `host/dtc_cal.py` measures it through channel 1: nine
+bursts of edges from the host, code 0 and each single bit, give the eight
 stage weights (each difference to code 0, unwrapped to the clock nearest
 twice the weight below). From those it picks the code nearest a wanted
-delay. The edges leave at a fixed phase to the clock, so each weight is
-good to about a tap.
+delay, and `units()` is a clock over code 255's mean unit, the units a
+clock for auto. The edges leave at a fixed phase to the clock, so each
+weight is good to about a tap.
 
-It costs about 6k um2: 766 inverters and 7 muxes in the DTC (4.3k), the
-host's code, its shadow, channel 0's input and the pulse (0.9k) and a few
-muxes. An earlier version could also take the code from the fraction of
-the deadline of the engine moving the pin, which cost a pick and a
-multiply (2.6k um2 from yosys) and went to save area.
+It costs 5.5k um2 more than the six inverter, host only DTC, from `make
+area` (yosys, typical library, 563.2k to 568.7k um2 for the chip): 1024
+inverters and 8 muxes in the place of 766 and 7, and the auto path, about
+4.4k um2 synthesised alone, of which the 8 by 8 multiply and its rounding
+are 3.2k and `dtc_cal`, the auto bit, the code's flop and the pick the
+rest. An earlier version took the code from the fraction of the deadline
+of whichever engine moved the pin, with a multiply that dropped partial
+products under 2^5 (2.6k um2 with the pick); it went to save area and came
+back for engine 0 alone.
 
 In the simulations (`test/cells.v`) an inverter is 45 ps and a mux has no
-delay, so a unit is 270 ps and code 0 is 180 ps of lead, and
-`tools/iss.py` puts each uo[2] edge that far after its clock. The lockstep
-tests move the code on from the host while an engine toggles pin 4 and
-check each code's delay over code 0's on channel 1 (every code on the
-model, ten on the RTL, to within a tap), fire the test pulse into all
-three channels, and run the ring on channels 0 and 2.
+delay, so a unit is 180 ps, the same as a TDC tap, code 0 is 180 ps of
+lead, and the units a clock are 93. `tools/iss.py` puts each uo[2] edge
+that far after its clock and models the auto code clock for clock; the
+lockstep runs compare `dsel` with it every clock. The lockstep tests send
+every code 0 to 255 into channel 1, 0, 85 and 170 from the host and the
+rest from auto at 255 units a clock, and check each code's delay over code
+0's to within a tap; run `frac_clock` with auto through all 256 fractions,
+uo[2]'s edges in the RTL within 2 ps of the model's and each within a unit
+of its deadline; fire the test pulse into all three channels; and run the
+ring on channels 0 and 2.
 
 ## Pins and host
 
@@ -268,7 +306,7 @@ is what holds the far end back to what the host can take.
 | 0x8016 | engine enables, one bit each, so engines start on one clock |
 | 0x8017 | the two pins xored into pin 19 |
 | 0x8018-0x801b | TMR mode and fault, resync, upset count, write lock (below) |
-| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal, the DTC and channel 0's input |
+| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal (writes set the DTC's units a clock), the DTC code, auto and channel 0's input |
 | 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
 
 The full map is in the header of `src/vhdl/pemu_top.vhdl`.
