@@ -76,7 +76,7 @@ def find_lef(def_path):
                 return p
     except (OSError, ValueError):
         pass
-    root = os.environ.get("PDK_ROOT", os.path.expanduser("~/Code/tt/ihp/pdk"))
+    root = os.environ.get("PDK_ROOT", os.path.expanduser("~/.cache/tt-ihp/pdk"))
     hits = sorted(glob.glob(os.path.join(root, "ciel/ihp-sg13/versions/*/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/lef/sg13cmos5l_stdcell.lef")))
     if not hits:
         sys.exit("no stdcell lef found, pass --lef")

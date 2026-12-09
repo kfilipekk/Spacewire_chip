@@ -50,17 +50,17 @@ How the chip is built, with a block diagram, is in `docs/architecture.md`.
 ## Getting started
 
 ```sh
-make setup     #once: tt-support-tools and librelane 3.1.0.dev4 in ~/Code/tt/ihp
-make test      #rtl tests and the bus model self checks
-make area      #yosys area estimate in seconds
-make harden    #full local harden, same steps as ci, TAG=name for the build dir
-make gl        #gate level test on that harden
-make formal    #every proof in formal/
+make setup     # once: tt-support-tools and librelane 3.1.0.dev4 in ~/.cache/tt-ihp
+make test      # rtl tests and the bus model self checks
+make area      # yosys area estimate in seconds
+make harden    # full local harden, same steps as ci, TAG=name for the build dir
+make gl        # gate level test on that harden
+make formal    # every proof in formal/
 ```
 
 Simulation and formal use oss-cad-suite through `scripts/env.sh`
 (`OSS_CAD` to point elsewhere). Hardening needs docker; the PDK lands in
-`~/Code/tt/ihp/pdk` on the first run (`TT_HOME` to move it).
+`~/.cache/tt-ihp/pdk` on the first run (`TT_HOME` to move it).
 
 ## Layout
 
