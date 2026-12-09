@@ -14,7 +14,7 @@ from cocotb.triggers import ClockCycles, Edge, First, RisingEdge, Timer, Event
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
-from iss import NENG, Chip, Waveform  # noqa: E402,F401
+from iss import NENG, VOTE_D, VOTE_O, Chip, Waveform  # noqa: E402,F401
 from pasm import assemble  # noqa: E402
 from pemu import ENG_BASE, cfg_regs  # noqa: E402,F401
 from host import FLIP  # noqa: E402
@@ -90,6 +90,19 @@ class Lockstep:
         reg.value = int(reg.value) ^ (1 << (low + bit))
         m = self.chip.eng[e]
         setattr(m, name, getattr(m, name) ^ (1 << bit))
+
+    def upset_pin(self, k, reg, bit):
+        #one bit of copy k of the out, dir or od pin register flipped in the
+        #rtl and the model alike. the voted bits are kept flops, 30 a copy
+        lo, first = {"out": (0, 4), "dir": (14, 10), "od": (22, 10)}[reg]
+        q = self.top.u_pins.b[30 * k + lo + bit - first].u_f.Q
+        q.value = int(q.value) ^ 1
+        self.chip.upset_pin(k, reg, bit)
+
+    def copies(self, reg):
+        #the rtl's three copies, element 0 in the top bits
+        v = int(self.top[f"{reg}_c"].value)
+        return [(v >> (32 * (NENG - 1 - k))) & 0xFFFFFFFF for k in range(NENG)]
 
     async def tmr(self, on=True):
         self.chip.tmr = on
@@ -305,6 +318,10 @@ class Lockstep:
                 assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
                 dsel = int(self.top.dsel.value)
                 assert dsel == chip.dsel, f"clock {n}: dtc code rtl {dsel} model {chip.dsel}"
+                for reg, m in (("out", VOTE_O), ("dir", VOTE_D), ("od", VOTE_D)):
+                    rtl = [c & m for c in self.copies(reg)]
+                    mod = [c & m for c in getattr(chip, reg + "_c")]
+                    assert rtl == mod, f"clock {n}: {reg} copies rtl {rtl} model {mod}"
             irq = int(self.top.irq.value)
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
             fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)
