@@ -115,7 +115,7 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x8014, 0x8015 | open drain |
 | 0x8016 | engine enables, one bit each |
 | 0x8017 | pin 19 is pin 4:0 xor pin 12:8 |
-| 0x8018 | TMR. Write: 0 TMR mode. Read: 0 TMR mode, 6:4 engines named off the vote since the last resync, 8 write lock open |
+| 0x8018 | TMR. Write: 0 TMR mode. Read: 0 TMR mode, 6:4 engines named off the vote since the last resync, by their pins or their copy of the pin registers, 8 write lock open |
 | 0x8019 | resync, write only: all three engines restart on one clock at PC 13:8 with empty FIFOs and the fault cleared; bit 0 runs them, 0 leaves them stopped |
 | 0x801a | upset count, read only: clocks on which an engine was newly named off the vote, 16 bits, stops at 0xffff, cleared by reset |
 | 0x801b | write lock, write only: 0xa5 then 0x5a on two consecutive bus writes opens it; it shuts when any engine is enabled |

@@ -90,8 +90,11 @@ and SymbiYosys proves them with the GHDL plugin by k-induction:
 | host SPI | letting go of CS drops a frame part way, nothing is written after |
 | top | an open drain pin only ever pulls low |
 | top | no pin is driven that the host left as an input |
-| top | TMR: when two engines' registered pin writes agree, the pins that reach a pad take their value whatever the third does (one property for each pair) |
+| top | TMR: when two engines' registered pin writes and their pin register copies agree, the pins that reach a pad take their value whatever the third does (one property for each pair) |
 | top | TMR: when the engines disagree on a voted pin, the fault is set, and the engine that differs from both others is named (one for any, one per engine) |
+| top | any two pin register copies that agree on the voted bits are what the pads and the loop back get, whatever the third holds, in either mode (one property for each pair) |
+| top | TMR: a pin register copy off the vote names its engine (one per copy) |
+| top | with TMR off, three pin register copies that are equal stay equal |
 | top | no program or configuration latch write enable rises with the lock shut or an engine running |
 
 `formal/engine_eq.sby` checks the engine against a second statement of the

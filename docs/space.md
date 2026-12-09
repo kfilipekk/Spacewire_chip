@@ -598,8 +598,9 @@ two-key write lock at 0x801b. A board-level current-limiting load
 switch, for example TI's TPS7H2201-SP, catches latch-up, and supply
 current is logged.
 
-Some parts stay outside the vote. The voter, the shared pin register,
-clock, reset and the host port are single points. The engine fences
+Some parts stay outside the vote. The voter, clock, reset and the host
+port are single points; the pin registers are kept three times and voted
+at the pads. The engine fences
 make a double upset from one strike less likely, but that is not
 proven. `docs/rha_fmeca.md` lists which of its assumptions each
 measurement here would replace.
