@@ -27,6 +27,8 @@ BLOCKS = [
     ("line2", "TDC delay line 2", "#c4302f"),
     ("ring", "Ring oscillator", "#c4302f"),
     ("tdc", "TDC channels and control", "#4a3aa7"),
+    ("dtc", "Output DTC", "#00868b"),
+    ("vote", "TMR voter", "#8c510a"),
     ("host", "Host SPI", "#008300"),
     ("glue", "Top glue", "#8c8a84"),
     ("clock", "Clock tree", "#2b2b2b"),
@@ -164,8 +166,8 @@ def main():
     #report
     print("%s: %d components, %d cells, core %.0f um2, utilisation %.1f%%" % (build, len(comps), len(logic), core, util * 100))
     hw = Counter(how[c] for c in logic)
-    print("attributed by name %d, by named net %d, by propagation %d in %d rounds, left %d (%.2f%%), %d port named nets reassigned" % (
-        hw["name"], hw["net"], hw["hop"], len(hops), hw["none"], 100.0 * hw["none"] / len(logic), nshared))
+    print("attributed by name %d, by named net %d, by block seed %d, by propagation %d in %d rounds, left %d (%.2f%%), %d port named nets reassigned" % (
+        hw["name"], hw["net"], hw["seed"], hw["hop"], len(hops), hw["none"], 100.0 * hw["none"] / len(logic), nshared))
     for k, n, _ in BLOCKS:
         print("  %-28s %6d cells %10.0f um2 %5.1f%% of die" % (n, count[k], area[k], 100 * area[k] / (dw * dh)))
     #layout, die in um scaled to px
@@ -176,14 +178,15 @@ def main():
     def px(x, y):
         return DX + (x - x0) * S, DY + (y1 - y) * S
     leg_y = MT + dh * S + 110
-    H = int(leg_y + 7 * 22 + 50)
+    ROWS = -(-len(BLOCKS) // 3)
+    H = int(leg_y + ROWS * 24 + 40)
     p = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#222">' % (W, H, W, H)]
     p.append('<rect width="%d" height="%d" fill="#fff"/>' % (W, H))
     p.append(svg_text(ML, 34, "tt_um_kfilipekk_pemu, placed and routed (%s)" % build, 20, weight="bold"))
     p.append(svg_text(ML, 58, "IHP sg13cmos5l, 8x4 Tiny Tapeout tiles, %.0f x %.0f um. %d standard cells, %.0f um2, %.1f%% of the core; the rest is fill and decap." % (
         dw, dh, len(logic), logic_area, util * 100), 13, fill="#52514e"))
-    p.append(svg_text(ML, 78, "Cells coloured by block: %.0f%% by their own name or the named net they drive, %.0f%% by the cells they feed, %d left over." % (
-        100.0 * (hw["name"] + hw["net"]) / len(logic), 100.0 * hw["hop"] / len(logic), hw["none"]), 13, fill="#52514e"))
+    p.append(svg_text(ML, 78, "Cells coloured by block: %.0f%% by their own name or the named net they drive, %.1f%% by a seed of the dtc or the vote, %.0f%% by the cells they feed, %d left over." % (
+        100.0 * (hw["name"] + hw["net"]) / len(logic), 100.0 * hw["seed"] / len(logic), 100.0 * hw["hop"] / len(logic), hw["none"]), 13, fill="#52514e"))
     #die and core, the core tint stands for fill and decap
     p.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#fafaf8" stroke="#52514e" stroke-width="1"/>' % (DX, DY, dw * S, dh * S))
     if rows:
@@ -243,6 +246,40 @@ def main():
         callouts.append((xy[0], NAME[k] + " (%s thread)" % dash[k][1],
                          "%d buffers from the input (dot), %.1f mm of hops" % (len(pts), hop / 1000),
                          "over %.0f x %.0f um" % (max(xs) - min(xs), max(ys) - min(ys))))
+    #the output dtc threaded the same way: the lead, then each stage's
+    #inverters in delay order, so the line follows uo[2] from the input on
+    pts, nmux = [], 0
+    for c, (cell, x, y, _) in comps.items():
+        if re.match(r"u_time\.u_dtc\.g\[\d+\]\.u_dmux$", c):
+            nmux += 1
+            continue
+        m = re.match(r"u_time\.u_dtc\.lead\[(\d+)\]\.u_dinv$", c)
+        if m:
+            key = (0, int(m.group(1)), 0)
+        else:
+            m = re.match(r"u_time\.u_dtc\.g\[(\d+)\]\.d\[(\d+)\]\.u_dinv$", c)
+            if not m:
+                continue
+            key = (1, int(m.group(1)), int(m.group(2)))
+        if cell in size:
+            pts.append((key, x + size[cell][0] / 2, y + size[cell][1] / 2))
+    if pts:
+        pts.sort()
+        xy = [px(x, y) for _, x, y in pts]
+        p.append('<polyline points="%s" fill="none" stroke="#3d0a0a" stroke-width="0.8" stroke-linejoin="round" opacity="0.8"/>' % (
+            " ".join("%.1f,%.1f" % q for q in xy)))
+        for q in (xy[0], xy[-1]):
+            p.append('<circle cx="%.1f" cy="%.1f" r="3" fill="#3d0a0a" stroke="#fff" stroke-width="1"/>' % q)
+        hop = sum(((pts[i + 1][1] - pts[i][1]) ** 2 + (pts[i + 1][2] - pts[i][2]) ** 2) ** 0.5 for i in range(len(pts) - 1))
+        callouts.append((xy[0], NAME["dtc"] + " (thread)",
+                         "%d inverters, %d muxes, %.0f um2" % (len(pts), nmux, area["dtc"]),
+                         "%.1f mm of hops, with its 7 dsel select flops" % (hop / 1000)))
+    if count["vote"]:
+        vx = [comps[c][1] for c in comps if label[c] == "vote"]
+        vy = [comps[c][2] for c in comps if label[c] == "vote"]
+        callouts.append((px(pct(vx, 0.5), pct(vy, 0.5)), NAME["vote"],
+                         "%d cells, %.0f um2" % (count["vote"], area["vote"]),
+                         "the 2 of 3 vote on the 18 pins, and their merge"))
     #latch memory and ring outlined
     for k, sel in (("prog", r"u_prog\.u_mem\."), ("ring", r"u_time\.u_ring\.")):
         xs = [comps[c][1] for c in comps if re.match(sel, c)]
@@ -272,7 +309,7 @@ def main():
         key = (int(comps[c][1] // G), int(comps[c][2] // G))
         bins[label[c]][key] += 1
         tot[key] += 1
-    for k in ("eng0", "eng1", "eng2", "prog", "cfg", "tdc", "host", "glue"):
+    for k in ("eng0", "eng1", "eng2", "prog", "cfg", "tdc", "dtc", "vote", "host", "glue"):
         if not bins[k]:
             continue
         def score(key):
@@ -310,15 +347,15 @@ def main():
     p.append(svg_text(ML, leg_y - 26, "Block", 12, weight="bold"))
     cols = [ML, ML + (W - 2 * ML) / 3, ML + 2 * (W - 2 * ML) / 3]
     for i, (k, n, col) in enumerate(BLOCKS):
-        x = cols[i // 5]
-        y = leg_y + (i % 5) * 24
+        x = cols[i // ROWS]
+        y = leg_y + (i % ROWS) * 24
         p.append('<rect x="%.1f" y="%.1f" width="14" height="14" fill="%s" stroke="#888" stroke-width="0.5"/>' % (x, y - 11, col))
         p.append(svg_text(x + 22, y, n, 12))
         p.append(svg_text(x + 240, y, "%d" % count[k], 12, "end", fill="#52514e"))
         p.append(svg_text(x + 330, y, "%.0f um2" % area[k], 12, "end", fill="#52514e"))
         share = 100 * area[k] / (dw * dh)
         p.append(svg_text(x + 390, y, "%.1f%%" % share if share >= 0.1 or not area[k] else "&lt;0.1%", 12, "end", fill="#52514e"))
-    p.append(svg_text(ML, leg_y + 5 * 24 + 14, "Columns: cells, cell area from the LEF, share of the die. Clock tree includes %d buffers on the gated latch write clocks." % (
+    p.append(svg_text(ML, leg_y + ROWS * 24 + 14, "Columns: cells, cell area from the LEF, share of the die. Clock tree includes %d buffers on the gated latch write clocks." % (
         sum(1 for c in comps if label[c] == "clock" and re.search(r"u_(prog|cfg)", c))), 11, fill="#52514e"))
     p.append("</svg>")
     with open(out, "w") as f:
