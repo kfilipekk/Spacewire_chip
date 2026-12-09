@@ -9,10 +9,15 @@
     mov y, osr
     mov t, tb
 .wrap_target
+loop:
     add t, y
     wait time
     set pins, 1
+fall:
     add t, y
     wait time
     set pins, 0
 .wrap
+.expect_cycles loop fall 3
+.expect_cycles fall loop 3
+.max_loop loop 6

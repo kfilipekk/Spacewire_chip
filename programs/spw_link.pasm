@@ -106,3 +106,8 @@ tail:
     jmp pin, hdr            ; 62 a first bit missed: it was a 0 parity
 run_null:
     jmp fbw                 ; 63
+.max_loop data 6
+.max_loop er 2
+.expect_cycles hdr data 8
+.expect_cycles fbw fbu 2
+.expect_cycles reset er 3

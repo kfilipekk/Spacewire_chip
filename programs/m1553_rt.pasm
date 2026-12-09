@@ -37,6 +37,7 @@ bit:
     wait tick
     in pins, 1              ; the first half is the bit, 16 and parity
     jmp x--, bit
+done:
     lc read
     mov osr, isr
     push noblock
@@ -59,6 +60,7 @@ respond:
 gap:
     wait tick
     jmp x--, gap
+sync:
     out pins, 1             ; 1.5 bits high for a status sync, low for data
     wait tick
     wait tick
@@ -91,3 +93,10 @@ more:
     pull block
     out x, 14
     jmp gap
+.max_loop top 3
+.max_loop bit 4
+.max_loop txbit 5
+.expect_cycles done respond 8 16
+.expect_cycles respond gap 3
+.expect_cycles sync txbit 8
+.expect_cycles more gap 3

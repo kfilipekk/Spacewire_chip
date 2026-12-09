@@ -26,6 +26,7 @@
     out null, KI_SHIFT
     add x, osr              ; first deadline one nominal period ahead
 .wrap_target
+loop:
     mov t, x
     wait time
     set pins, 1 [3]         ; uo[2] rise with dtc auto from t[7:0], 4 clocks high
@@ -51,3 +52,6 @@ neg:
     out null, KP_SHIFT      ; osr = |e| >> KP_SHIFT
     sub x, osr
     jmp step_p
+.expect_cycles loop loop 19 23
+.expect_cycles neg step_p 6
+.max_loop loop 23

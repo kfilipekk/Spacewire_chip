@@ -30,3 +30,7 @@ odd:
     mov pins, sub y         ; d and s both y
     jmp !x, word
 .wrap
+.expect_cycles pair odd 5
+.expect_cycles odd pair 3 5
+.expect_cycles pair pair 8 10
+.max_loop pair 8

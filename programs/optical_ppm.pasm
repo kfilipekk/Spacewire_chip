@@ -22,13 +22,18 @@
     set pins, 0
     add x, y                ; first data frame
 .wrap_target
+sym:
     pull ifempty block      ; next word of packed symbols
     out isr, BITS           ; symbol 0..(2^BITS-1)
     in null, SHIFT          ; isr = symbol * slot_dt in 24.8 clocks
     mov t, x
     add t, isr              ; pulse deadline
     wait time
+pulse:
     set pins, 1 [PW]        ; rise at t's fraction via dtc_auto
+fall:
     set pins, 0             ; fall at same fraction, constant width
     add x, y                ; next frame start
 .wrap
+.expect_cycles pulse fall 3
+.max_loop sym 11
