@@ -12,7 +12,11 @@
 #
 #in tmr mode the three engines run one program, and the pins that reach a
 #pad are their 2 of 3 vote. an engine off the vote is named in fault and
-#counted once in seu, until a resync restarts all three together
+#counted once in seu, until a resync restarts all three together.
+#
+#the pin registers are kept three times, voted at the pads. in tmr mode
+#copy k takes engine k's pins alone, so an upset in a copy is outvoted and
+#names engine k like one in the engine
 
 import bisect
 import os
@@ -148,9 +152,9 @@ class Chip:
         self.mem = [[0] * DEPTH for _ in range(NENG)]
         self.eng = [Engine(i) for i in range(NENG)]
         self.n = 0
-        self.out = 0
-        self.dirs = 0
-        self.od = 0
+        self.out_c = [0] * NENG
+        self.dir_c = [0] * NENG
+        self.od_c = [0] * NENG
         self.xor_pins = (0, 0)  #pin 19 is these two xored
         self.irq = 0
         self.pend = [[] for _ in range(NENG)]  #each engine's pin writes, a clock on the way
@@ -234,7 +238,41 @@ class Chip:
             e.enabled = run
         self.restart((1 << NENG) - 1, pc, True)
 
-    #pins
+    #pins: out, dirs and od are what the pads see, the vote of the copies.
+    #setting one sets all three copies
+    @staticmethod
+    def _vote(c, m):
+        return (maj(*c) & m) | (c[0] & ~m)
+
+    @property
+    def out(self):
+        return self._vote(self.out_c, VOTE_O)
+
+    @out.setter
+    def out(self, v):
+        self.out_c = [v] * NENG
+
+    @property
+    def dirs(self):
+        return self._vote(self.dir_c, VOTE_D)
+
+    @dirs.setter
+    def dirs(self, v):
+        self.dir_c = [v] * NENG
+
+    @property
+    def od(self):
+        return self._vote(self.od_c, VOTE_D)
+
+    @od.setter
+    def od(self, v):
+        self.od_c = [v] * NENG
+
+    def upset_pin(self, k, reg, bit):
+        #one bit of copy k of the out, dir or od register flipped
+        c = getattr(self, reg + "_c")
+        c[k] ^= 1 << bit
+
     def pad(self, ext, out=None, dirs=None):
         #what is on each wire: an output wins over the outside unless the
         #pin is open drain, where a low beats everything
@@ -266,7 +304,7 @@ class Chip:
 
     def _host_land(self, addr, w):
         if addr == 0x8010:
-            self.out = (self.out & ~0xFFFF) | w
+            self.out_c = [(o & ~0xFFFF) | w for o in self.out_c]
         elif addr == 0x802C:
             self.cal = w & 0xFF
         elif addr == 0x802D:
@@ -381,9 +419,9 @@ class Chip:
         self.n += 1
 
     def _pins(self, writes, req):
-        #each engine's writes as one mask and value, then merged in order,
-        #the highest engine winning. in tmr mode the pins that reach a pad
-        #take the 2 of 3 vote of what each engine alone would make of them
+        #each engine's writes as one mask and value, then merged into each
+        #copy in order, the highest engine winning. in tmr mode copy k takes
+        #on the pins that reach a pad what engine k alone makes of it
         agg = []
         for ws in writes:
             om = ov = dm = dv = 0
@@ -395,24 +433,37 @@ class Chip:
                     om |= mask
                     ov = (ov & ~mask) | (val & mask)
             agg.append((om, ov, dm, dv))
-        o, d = self.out, self.dirs
-        no = [(o & ~om) | (ov & om) for om, ov, _, _ in agg]
-        nd = [(d & ~dm) | (dv & dm) for _, _, dm, dv in agg]
-        for om, ov, dm, dv in agg:
-            o = (o & ~om) | (ov & om)
-            d = (d & ~dm) | (dv & dm)
+        no = [(o & ~a[0]) | (a[1] & a[0]) for o, a in zip(self.out_c, agg)]
+        nd = [(d & ~a[2]) | (a[3] & a[2]) for d, a in zip(self.dir_c, agg)]
+        oc, dc = [], []
+        for k in range(NENG):
+            o, d = self.out_c[k], self.dir_c[k]
+            for om, ov, dm, dv in agg:
+                o = (o & ~om) | (ov & om)
+                d = (d & ~dm) | (dv & dm)
+            if self.tmr:
+                o = (o & ~VOTE_O) | (no[k] & VOTE_O)
+                d = (d & ~VOTE_D) | (nd[k] & VOTE_D)
+            oc.append(o)
+            dc.append(d)
+        odc = list(self.od_c)
+        #a restart puts the copies back together on the vote
+        if req:
+            mo, md, mod = maj(*oc), maj(*dc), maj(*odc)
+            oc = [(o & ~VOTE_O) | (mo & VOTE_O) for o in oc]
+            dc = [(d & ~VOTE_D) | (md & VOTE_D) for d in dc]
+            odc = [(x & ~VOTE_D) | (mod & VOTE_D) for x in odc]
+        #an engine off the vote on a voted pin, or its copy. a restart
+        #clears the fault, and the clock after it the pins compared are the
+        #ones set before it, so neither counts
         vo, vd = maj(*no), maj(*nd)
-        if self.tmr:
-            o = (o & ~VOTE_O) | (vo & VOTE_O)
-            d = (d & ~VOTE_D) | (vd & VOTE_D)
-        self.out, self.dirs = o, d
-        #an engine off the vote on a voted pin. a restart clears the fault,
-        #and the clock after it the pins compared are the ones set before
-        #it, so neither counts
+        po, pd, pod = self.out, self.dirs, self.od
         odd = 0
         for k in range(NENG):
-            if (no[k] ^ vo) & VOTE_O or (nd[k] ^ vd) & VOTE_D:
+            if (no[k] ^ vo) & VOTE_O or (nd[k] ^ vd) & VOTE_D or (self.out_c[k] ^ po) & VOTE_O \
+               or (self.dir_c[k] ^ pd) & VOTE_D or (self.od_c[k] ^ pod) & VOTE_D:
                 odd |= 1 << k
+        self.out_c, self.dir_c, self.od_c = oc, dc, odc
         if req:
             self.fault = 0
         elif self.tmr and not self.quiet:
