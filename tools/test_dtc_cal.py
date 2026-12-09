@@ -1,17 +1,19 @@
 #uo[2]'s dtc on the model: the host's stage weights through the loop back,
-#the skew pulse, and every code timed on channel 1
+#the skew pulse, every code timed on channel 1, and engine 0's edges at its
+#deadline's fraction with auto on
 
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "host"))
-from dtc_cal import measure, skew  # noqa: E402
-from iss import DTC_UNIT, INV_PS, M32, PERIOD_PS, SRC_DTC, TAP_PS, Chip, dtc_ps  # noqa: E402
+from dtc_cal import auto, measure, skew  # noqa: E402
+from iss import DTC_UNIT, INV_PS, M32, PERIOD_PS, SRC_DTC, TAP_PS, Chip, dtc_frac, dtc_ps  # noqa: E402
+from pasm import assemble  # noqa: E402
 from test_iss import load  # noqa: E402
 
 UNIT_PS = DTC_UNIT * INV_PS
-UNITS = round(PERIOD_PS / UNIT_PS)  #units a clock in the sims, 62
+UNITS = round(PERIOD_PS / UNIT_PS)  #units a clock in the sims, 93
 GAP = 32  #clocks between host accesses, roughly what spi takes
 
 #pin 4 at a deadline that steps on by y each edge, both edges stamped on
@@ -67,9 +69,10 @@ def test_weights_and_codes():
     for k, w in enumerate(cal.w):
         assert abs(w - UNIT_PS * (1 << k)) < TAP_PS, (k, w)
     #the code for a delay is within half a unit and the weights' error
-    for want in (1000, 5000, 16666, 30000):
+    for want in (1000, 5000, 16666, 30000, 45000):
         got = UNIT_PS * cal.best(want)
         assert abs(got - want) < UNIT_PS / 2 + TAP_PS, (want, got)
+    assert abs(cal.units() - PERIOD_PS / UNIT_PS) < 1, cal.units()
 
 
 def test_skew_from_the_pulse():
@@ -127,7 +130,80 @@ def climb(got):
 
 
 def test_every_code_climbs():
-    codes = list(range(128))
+    codes = list(range(256))
     got = landings(sweep(codes))[:len(codes)]
     assert sorted(c for c, _ in got) == codes
     print("worst %.0f ps off code x unit" % climb(got))
+
+
+def test_frac_codes():
+    #a whole t is a whole clock, a fraction its share rounded
+    assert dtc_frac(0, 93) == 93
+    assert dtc_frac(128, 93) == 47
+    assert dtc_frac(255, 255) == 254
+    assert all(dtc_frac(f, 255) <= 255 for f in range(256))
+    assert [dtc_frac(f, 0) for f in (0, 1, 255)] == [0, 0, 0]
+
+
+FRAC = open(os.path.join(os.path.dirname(__file__), "..", "programs", "frac_clock.pasm")).read()
+LAT = 4  #clocks from t to its edge, as wait time, set and the pin registers take
+
+
+def frac_clock(half, clocks, on=True, cal=None):
+    #programs/frac_clock with a half period of half 24.8 clocks: each edge
+    #against its deadline, ps late after LAT clocks and the lead. the units
+    #a clock measured, or cal
+    chip = Chip()
+    h = Host(chip)
+    if on:
+        auto(h.write, cal or measure(h.read, h.write).units())
+    start = chip.n
+    load(chip, 0, FRAC, set_base=4)
+    chip.push_tx(0, half)
+    ts, k = [], len(chip.dtc_edges)
+    for _ in range(clocks):
+        t = chip.eng[0].t
+        chip.step()
+        if chip.eng[0].t != t:
+            ts.append(chip.eng[0].t)
+    #the first t is tb itself, every one after it a deadline
+    late = []
+    for (ps, lvl, code), t in zip(chip.dtc_edges[k:], ts[1:]):
+        late.append(ps - ((t / 256 - chip.tb0 + LAT) * PERIOD_PS + dtc_ps(0)))
+    assert len(late) > clocks * 256 // half // 2, (len(late), start)
+    return late
+
+
+def rms(xs):
+    return (sum(x * x for x in xs) / len(xs)) ** 0.5
+
+
+def jitter(xs):
+    #rms about the mean, the edges' spread
+    m = sum(xs) / len(xs)
+    return rms([x - m for x in xs])
+
+
+def test_frac_clock_lands_at_t():
+    #7.3 clocks a half period, the units a clock from the weights. with
+    #auto each edge is its deadline to half a unit of rounding and the
+    #units a clock's rounding across a clock, without it the clock grid's
+    #error, up to a clock and about a third of one rms
+    half = round(7.3 * 256)
+    on = frac_clock(half, 1500)
+    off = frac_clock(half, 1500, on=False)
+    print("jitter on %.0f ps, off %.0f ps, worst on %.0f ps over %d edges" % (
+        jitter(on), jitter(off), max(map(abs, on)), len(on)))
+    assert max(map(abs, on)) < 1.5 * UNIT_PS, on
+    assert rms(on) < UNIT_PS / 2
+    #off, each edge waits for the next clock: a clock over root 12
+    assert abs(jitter(off) - PERIOD_PS / 12 ** 0.5) < PERIOD_PS / 20
+
+
+def test_frac_clock_every_fraction():
+    #a half period of 4 clocks and 1/256: each fraction once, 0 to 255,
+    #with the nearest units a clock within a unit
+    half = 4 * 256 + 1
+    late = frac_clock(half, 256 * 9 + 40, cal=UNITS)
+    assert len(late) >= 256
+    assert max(map(abs, late)) < UNIT_PS, max(map(abs, late))
