@@ -572,6 +572,45 @@ The two chips' pads are taken as alike, the exchange and the pulse share
 uo[2] and so take turns, and the loop back sees the DTC's output before the
 pad.
 
+#### An on-chip sub-nanosecond PLL
+
+With the DTC's auto code on (0x802f bit 10, `dtc_cal` calibrated once at
+boot by `host/dtc_cal.py`), engine 0 can phase and frequency lock uo[2] to
+a periodic reference on TDC channel 1 with no host SPI traffic in the loop.
+`programs/subns_pll.pasm` (29 words, one bank on engine 0, leaving engines 1
+and 2 free) takes one startup word from the host, the nominal period in
+20.12 fixed point (30 to 1,048,575 clocks, about 57 Hz to 2 MHz at 60 MHz).
+Each cycle it fires a 4 clock pulse at its predicted deadline `X` (24.8),
+stamps the reference rising edge on channel 1, computes the signed 24.8
+phase error `e = stamp - X`, adds `e` directly to the 20.12 period
+integrator `Y` (`K_i = 1/16`, no deadzone, sigma-delta dithering sub-LSB
+fractional periods), and updates `X` by `e / 2` (`K_p = 1/2`, symmetric sign
+check `~e < e`) plus `Y >> 4`. The closed-loop poles sit at 0.848 and 0.590
+(overdamped), and each locked rising edge lands 4 clocks plus the DTC lead
+(and the TDC's ~0.5 tap rounding bias) after the reference edge.
+
+On the model (`tools/test_subns_pll.py`), locking a 500.37 clock reference
+from a +12.63 clock initial phase offset with zero host reads or writes
+during acquisition and tracking, re-calibrated per corner:
+
+| Corner | Tap | DTC unit | `dtc_cal` | Lock | Mean | RMS (about mean) | Worst (about mean) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fast | 92 ps | 92 ps | 181 | 33 cycles | +104 ps | 60.0 ps | 145.6 ps |
+| typical | 139 ps | 136 ps | 124 | 34 cycles | +217 ps | 77.7 ps | 183.8 ps |
+| slow | 221 ps | 208 ps | 80 | 34 cycles | +196 ps | 91.9 ps | 202.6 ps |
+
+At the typical corner with `dtc_auto` turned off, edges snap to the 16.7 ns
+clock grid (4884 ps rms, 16.3 ns worst) against 78.9 ps rms with auto on.
+At the 180 ps sim corner the loop locks +50 ppm and -50 ppm offsets at 1000
+clocks and a 100.37 clock fractional reference in 32 to 35 cycles (64.5 to
+85.2 ps rms about mean), pulls in from +/-150 clocks and +/-500 ppm in 50 to
+51 cycles without cycle slips, holds 102 ps rms under 100 ps rms reference
+jitter, and tracks across the 24.8 timebase wraparound at 0.28 s. What
+limits it: the ~104 to 217 ps mean is the TDC's floor quantization and
+`dtc_cal` rounding (a fixed offset per chip), and the 20.12 period register
+caps the lowest reference frequency at 57 Hz (a 1 Hz PPS needs host
+unwrapping or a divider).
+
 ## Beam test
 
 There is no public heavy-ion or proton beam data for the open
