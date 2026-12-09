@@ -325,20 +325,42 @@ restarts. Reading RX lo pops all three, and the word comes from the engine
 addressed.
 
 **The vote.** Each engine's pin writes already go through a register of
-their own (`omq`, `ovq`, `dmq`, `dvq`) before the shared pin register. For
-each engine the top works out what the pins would become if that engine
-alone wrote them, `(pins and not mask) or (value and mask)`, and the new pin
-is the bitwise 2 of 3 majority of those three. Voting the effective pin and
-not the mask and value apart means an engine that writes a pin to the level
-it already has agrees with one that leaves it alone. The vote takes the
-place of the merge on the pins that reach a pad, outputs on pins 4 to 17
-and directions on pins 10 to 17; the rest keep the merge, since nothing
-outside sees them. The host's own pin writes come after the vote, as they
-come after the merge. The vote is one level of logic between the engine
-registers and the pin register, in one clock.
+their own (`omq`, `ovq`, `dmq`, `dvq`). The pin output, direction and open
+drain registers are kept three times, copies 0, 1 and 2 (`out_c`, `dir_c`,
+`od_c`), and the pads are driven from their bitwise 2 of 3 majority. For
+each engine k the top works out what copy k would become if engine k alone
+wrote it, `(copy and not mask) or (value and mask)`. In TMR mode copy k
+takes that on the pins that reach a pad, outputs on pins 4 to 17 and
+directions on pins 10 to 17, so an engine that goes wrong only puts its own
+copy wrong; the rest keep the merge of all three engines, since nothing
+outside sees them. Voting the effective pin and not the mask and value
+apart means an engine that writes a pin to the level it already has agrees
+with one that leaves it alone. The host's own pin writes reach all three
+copies after the engines, as they come after the merge. With TMR mode off
+each copy takes the same merge of all engines and the same host writes, so
+the three stay equal (proved, below) and the pads are what the one shared
+register gave before: every plain mode test passes unchanged.
+
+The copies of those 30 bits a copy (outputs 4 to 17, directions and open
+drain 10 to 17) are 90 kept flops in a Verilog leaf, `src/pin_copies.v`.
+In plain mode nothing tells the copies apart, and yosys merged the open
+drain copies back into one register when they were plain VHDL flops; kept
+cells cannot be merged. The voter is one level of majority gates on each
+of those 30 bits, between the copies and the pads: uo[7:3], uio_out and
+uio_oe take the voted bits through the same open drain gating as before.
+Everything inside that reads the pins reads the voted value too: the loop
+back of pins 4 to 9 into the input synchroniser, the readback at 0x8010 to
+0x8013, and pin 4 into the DTC and its change detect, where the majority
+gate adds a fixed delay to the DTC's lead. Pin bits that reach no pad
+(outputs 0 to 3, directions 0 to 9) are kept in copy 0 only. A flip in one
+copy is outvoted in plain mode as well, since the other two still hold the
+merge; nothing is named there, and the copy stays wrong until an engine or
+the host writes that pin, or a resync.
 
 **Fault and count.** An engine whose effective pin differs from the vote on
-any voted output or direction bit is named in a sticky 3 bit fault field
+any voted output or direction bit, or whose copy of the pin registers
+differs from the voted value on any voted output, direction or open drain
+bit, is named in a sticky 3 bit fault field
 (0x8018 bits 6:4). A clock on which an engine is newly named adds one to a
 16 bit count at 0x801a, which stops at 0xffff; one upset that keeps an
 engine off the vote for many clocks counts once. With TMR mode on, a named
@@ -349,7 +371,9 @@ data. With TMR mode off uo[1] is as before.
 
 **Resync.** A write to 0x8019 restarts all three engines on the same clock
 at the PC in bits 13:8, empties their FIFOs, clears the fault, and with bit
-0 set runs them. The restart lands a clock after the write strobe, with the
+0 set runs them. On the restart clock the three pin register copies are
+rewritten from their vote, so they are equal again and the pads do not
+move. The restart lands a clock after the write strobe, with the
 start PC that write set (this also fixes the per engine restart, which used
 the PC of the write before). The clock of the restart and the one after
 still compare pins the engines set before it, so neither names or counts
@@ -366,14 +390,15 @@ does not mean an engine is idle: the restart clears the NCO phase, the loop
 and X and Y, so on most protocols an automatic restart would put a glitch
 on the wire. When to resync is the host's call, which knows the protocol.
 
-**What is still single.** The vote masks one engine. What all three share
-is not voted:
+**What is still single.** The vote masks one engine and one pin register
+copy. What all three share is not voted:
 
-- the pin, direction and open drain registers themselves, and the voter,
-  one copy each. A flip in the pin register shows on the pad until an engine
-  writes that pin again. Three pin registers with a vote at the pads would be
-  about 66 more flops (3.2k um2) and wires to every pad, which the routing
-  does not have room for
+- the pad voter itself, one majority gate level a voted bit. A pulse there
+  shows on the pad while it lasts; no copy takes the voted value back except
+  on a restart, so it is not held, but the loop back of pins 4 to 9 and the
+  DTC's change detect can sample it on a clock edge
+- the logic into the copies is per copy, but each engine's pin registers
+  and the host's write data fan out to all three
 - the clock, the reset and its synchroniser, the host SPI port and the host
   registers (enables, TMR bit, fault, count)
 - the input synchroniser, the timebase and the time unit, which all three
@@ -393,8 +418,11 @@ outputs only change with their engines stopped, which is why they are
 false paths, holds in hardware. Loaders unlock first; scrubbing stops the
 engines, unlocks, rewrites, and resyncs. Bit 8 of 0x8018 reads the lock.
 
-**Area.** 6.9k um2 more in the yosys estimate (`make area`). By module,
-5.6k is in the top: 29 flops (1.4k um2 for the count, fault, restarts,
+**Area.** The pin register copies add 60 flops (3279 to 3339) and 8.7k
+um2 in the yosys estimate, 563.2k to 571.9k (1.6%): 2.9k of flops, the
+rest the merge logic of each copy, the restart realign and the fault
+compare. v2's TMR before them was 6.9k um2 more in the yosys estimate
+(`make area`). By module, 5.6k is in the top: 29 flops (1.4k um2 for the count, fault, restarts,
 lock, mode and RX read tracking), the vote and fault on 22 pin bits, the
 broadcast decode and the new reads. 0.6k is the address modes in the SPI
 target. The rest is abc mapping each engine a little differently for a
@@ -471,8 +499,9 @@ length up 31% after detailed placement and the placer's congestion estimate
 1.35 against 1.16 unfenced. Fencing the configuration latches with their
 engines (`PEMU_FENCE_CFG`, on) cost less wire, up 27%. Timing and routing with
 fences are not yet known from a full harden. What it does not cover: the
-vote, the pin registers, the clock tree, reset and the host port are single
-whatever the placement; buffers the resizer adds later on nets into an
+vote, the clock tree, reset and the host port are single whatever the
+placement; the three pin register copies sit with the shared logic,
+unfenced, so one strike could flip the same bit in two of them; buffers the resizer adds later on nets into an
 engine are not fenced, and a few dozen sit within 5 um of another engine's
 cells; the configuration latches are fenced only while `PEMU_FENCE_CFG` is set; the
 three program banks sit side by side, so one strike could flip the same bit
