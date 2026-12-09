@@ -631,28 +631,79 @@ async def one_pass_three_engines(dut):
 
 @cocotb.test(skip=GL)
 async def dtc_codes_climb_into_ch1(dut):
-    #pin 4 every 20 clocks, channel 1 on the dtc's output, and the host
-    #moving the code on after every two edges: each code's delay over code
-    #0's is the code in units. the engine reads every stamp, so the model's
-    #are the rtl's
+    #pin 4 on a deadline 16 clocks and 1/256 on each edge, channel 1 on the
+    #dtc's output. the host's codes 0, 85 and 170 for a few edges each,
+    #then auto at 255 units a clock, so t's fraction, a step an edge, makes
+    #every code 1 to 255: each code's delay over code 0's is the code in
+    #units, and the delay climbs with it. the engine reads every stamp, so
+    #the model's are the rtl's
     from iss import SRC_DTC
-    from test_dtc_cal import SWEEP, Y, climb, landings
-    codes = [0, 1, 2, 4, 8, 16, 32, 64, 127, 85]
+    from test_dtc_cal import SWEEP, climb, landings
     ls = await setup(dut)
     await ls.tdc(SRC_DTC, 0)
     await ls.program(0, SWEEP, set_base=TX)
-    await ls.push(0, Y)
+    await ls.push(0, 16 * 256 + 1)
+
+    async def edges(k):
+        seen = len(ls.chip.dtc_edges)
+        while len(ls.chip.dtc_edges) < seen + k:
+            await RisingEdge(dut.clk)
 
     async def host():
-        for c in codes[1:]:
-            seen = len(ls.chip.dtc_edges)
-            while len(ls.chip.dtc_edges) < seen + 2:
-                await RisingEdge(dut.clk)
+        for c in (85, 170):
+            await edges(2)
             await ls.h.write(0x802F, [c])
-    await ls.run(len(codes) * 480 + 200, host=host)
+        await edges(2)
+        await ls.h.write(0x802E, [255])
+        await ls.h.write(0x802F, [1 << 10])
+    await ls.run(300 * 16 + 2000, host=host)
     got = landings(ls.chip)
-    assert set(c for c, _ in got) == set(codes), got
+    codes = set(c for c, _ in got)
+    assert codes == set(range(256)), sorted(set(range(256)) - codes)
     dut._log.info(f"{len(got)} edges, worst {climb(got):.0f} ps off code x unit")
+
+
+@cocotb.test(skip=GL)
+async def frac_clock_lands_at_t(dut):
+    #programs/frac_clock with auto on, a half period of 4 clocks and 1/256,
+    #so t's fraction takes every value: the code follows it clock for clock
+    #in both, uo[2]'s edges in the rtl are the model's to a picosecond, and
+    #each lands its deadline and 4 clocks on to within a unit
+    from iss import dtc_ps
+    from test_dtc_cal import LAT, UNIT_PS, UNITS, jitter
+    half = 4 * 256 + 1
+    ls = await setup(dut)
+    await ls.dtc(auto=True, cal=UNITS)
+    await ls.program(0, prog("frac_clock"), set_base=TX)
+    await ls.push(0, half)
+    edges = []
+
+    async def watch():
+        while True:
+            await Edge(ls.top.dtc_q)
+            edges.append(cocotb.utils.get_sim_time("ps"))
+    await ClockCycles(dut.clk, 2)
+    w = cocotb.start_soon(watch())
+    #t from reset, then tb, then every deadline
+    ts = [0]
+
+    def t_at(n):
+        t = ls.chip.eng[0].t
+        if ts[-1] != t:
+            ts.append(t)
+    await ls.run(256 * 4 + 120, at={n: (lambda n=n: t_at(n)) for n in range(256 * 4 + 120)})
+    w.cancel()
+    chip = ls.chip
+    end = cocotb.utils.get_sim_time("ps") - ls.t0
+    model = [ps for ps, _, _ in chip.dtc_edges if ps < end]
+    rtl = [e - ls.t0 for e in edges]
+    assert len(model) >= 256 and len(rtl) == len(model), (len(rtl), len(model))
+    assert max(abs(a - b) for a, b in zip(rtl, model)) <= 2, list(zip(rtl, model))[:8]
+    late = [ps - ((t / 256 - chip.tb0 + LAT) * T_PS + dtc_ps(0)) for ps, t in zip(model, ts[2:])]
+    assert max(map(abs, late)) < UNIT_PS, late
+    fr = sorted(set(t & 255 for t in ts[2:len(model) + 2]))
+    assert fr == list(range(256)), len(fr)
+    dut._log.info(f"{len(late)} edges, worst {max(map(abs, late)):.0f} ps from t, jitter {jitter(late):.0f} ps")
 
 
 STAMP2 = """
