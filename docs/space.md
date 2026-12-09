@@ -611,6 +611,45 @@ limits it: the ~104 to 217 ps mean is the TDC's floor quantization and
 caps the lowest reference frequency at 57 Hz (a 1 Hz PPS needs host
 unwrapping or a divider).
 
+### Optical PPM
+
+Deep-space optical links (CCSDS 142.0-B) send one short pulse per symbol in
+one of M time slots, trading peak power for photon efficiency. With `dtc_auto`
+enabled on engine 0, `programs/optical_ppm.pasm` (19 words) places pulses at
+sub-clock slots well under the 16.67 ns clock period with no host SPI writes
+per pulse: the host pushes the frame period in 24.8 clocks and streams 32-bit
+words of packed symbols (8 symbols a word for 16-PPM, 16 for 4-PPM). One shift
+(`out isr, BITS` then `in null, SHIFT`) scales each symbol by `2^SHIFT / 256`
+clocks onto the running frame deadline, and both rising and falling edges take
+the same `T[7:0]` fraction three clocks apart, giving a constant 50 ns pulse
+width that clears the two-clock `dtc_auto` spacing rule.
+
+`programs/optical_ppm_rx.pasm` (26 words) stamps each rising edge on TDC
+channel 1, locks frame phase on the initial slot-0 sync pulse, recovers the
+slot index on chip and runs a 1-unit (65 ps) decision-directed early-late loop
+on the sub-slot remainder. On the model (`tools/test_optical_ppm.py`), at 20
+clocks a frame (3.0 Msym/s) across a 234.6 ns channel between two independent
+chips with `dtc_cal` calibrated:
+
+- 16-PPM with 2.08 ns (1/8 clock) slots runs at 12.0 Mbit/s, lands within 61 ps
+  rms (106 ps worst) of its deadline, decodes 256/256 symbols with 0 errors
+  clean and at 200 ps rms jitter (1/256 at 300 ps, 15/256 at 500 ps), and
+  tracks +/-100 ppm crystal mismatch (8.5 ns drift across the packet) with 0
+  errors. At fast, typical and slow corners (92, 140 and 220 ps DTC units)
+  placement is 28, 40 and 102 ps rms with 0/128 errors at 150 ps jitter.
+- 4-PPM with 4.17 ns (1/4 clock) slots fits all 4 slots inside one 60 MHz
+  clock at 6.0 Mbit/s and decodes 256/256 with 0 errors up to 500 ps rms
+  jitter. 16-PPM with 1.04 ns (1/16 clock) slots fits all 16 slots inside one
+  clock and decodes 128/128 at 100 ps jitter.
+- Turning `dtc_auto` off collapses the sub-clock slots onto the 16.67 ns clock
+  grid (4.5 to 4.8 ns edge spread), taking SER to 73% (4-PPM) and 88%
+  (16-PPM).
+
+What it does not model is the optical front end (laser pulse shaping, APD/SNSPD
+comparator walk) and CCSDS SCPPM coding; the receiver pushes one symbol a word,
+so sustained 3 Msym/s readout would exceed the 7.5 MHz SPI read ceiling unless
+packed or decimated.
+
 ## Beam test
 
 There is no public heavy-ion or proton beam data for the open
