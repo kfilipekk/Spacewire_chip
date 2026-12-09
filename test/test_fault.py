@@ -1,6 +1,6 @@
 #v2 fault tolerance on the rtl: tmr mode in lockstep with the model, an
-#upset engine outvoted, named, counted and healed by a resync, the write lock
-#on the latches, and fifos streamed in one spi frame
+#upset engine or pin register copy outvoted, named, counted and healed by a
+#resync, the write lock on the latches, and fifos streamed in one spi frame
 
 import os
 import sys
@@ -95,6 +95,59 @@ async def seu_outvoted_named_counted_and_healed(dut):
     assert (st >> 4 & 7, seu, st & 1) == (0, 1, 1)
     assert int(dut.uo_out.value) >> 1 & 1 == 0
     dut._log.info(f"heal: restart {seen['heal']} clocks after the resync frame starts, spi at clk / 8")
+
+
+@cocotb.test(skip=GL)
+async def pin_copy_upset_outvoted_named_and_healed(dut):
+    #uart_tx on all three, copy 1 of pin out flipped on the tx pin part way
+    #through the first byte, then copy 2 on pin 9, which nothing writes. the
+    #pads stay right, the fault names engines 1 and 2, the count goes to 2,
+    #and a resync clears the fault and rewrites the copies equal
+    ls = await setup(dut)
+    await tmr_load(ls, "uart_tx", out_base=TX, side_base=TX, nco_inc=(1 << 32) // BIT)
+    await ls.pins(dirs=1 << TX)
+    for ch in b"Ok":
+        await ls.push(0, ch)
+    seen = {}
+
+    def check_and_resync():
+        seen["fault"] = int(ls.top.tmr_fault.value)
+        seen["irq"] = int(dut.uo_out.value) >> 1 & 1
+        seen["pin9"] = [c >> 9 & 1 for c in ls.copies("out")]
+
+        async def host():
+            await ls.h.write(RESYNC, [1])
+            await ls.h.write(ENG_BASE + 8, [ord("h"), 0, ord("i"), 0], FLIP)
+        cocotb.start_soon(host())
+
+    await ls.run(100 * BIT, at={3 * BIT + 5: lambda: ls.upset_pin(1, "out", TX),
+                                10 * BIT: lambda: ls.upset_pin(2, "out", 9),
+                                24 * BIT: check_and_resync})
+    assert seen == {"fault": 0b110, "irq": 1, "pin9": [0, 0, 1]}, seen
+    assert uart_decode(ls.chip.trace, TX, BIT) == b"Okhi"
+    assert (ls.chip.fault, ls.chip.seu) == (0, 2)
+    assert len(set(ls.copies("out"))) == 1
+    st, _, seu = await ls.h.read(TMR, 3)
+    assert (st >> 4 & 7, seu) == (0, 2)
+
+
+@cocotb.test(skip=GL)
+async def pin_copy_upset_plain_mode(dut):
+    #the same flips with tmr off. the copies are written alike, so the vote
+    #masks them here too, but nothing is named or counted, and the idle pin
+    #stays wrong in its copy
+    ls = await setup(dut)
+    await ls.program(0, prog("uart_tx"), out_base=TX, side_base=TX, nco_inc=(1 << 32) // BIT)
+    await ls.pins(dirs=1 << TX)
+    for ch in b"Ok":
+        await ls.push(0, ch)
+    await ls.run(26 * BIT, at={3 * BIT + 5: lambda: ls.upset_pin(1, "out", TX),
+                               10 * BIT: lambda: ls.upset_pin(2, "out", 9)})
+    assert uart_decode(ls.chip.trace, TX, BIT) == b"Ok"
+    assert (ls.chip.fault, ls.chip.seu) == (0, 0)
+    assert [c >> 9 & 1 for c in ls.copies("out")] == [0, 0, 1]
+    st, _, seu = await ls.h.read(TMR, 3)
+    assert (st >> 4 & 7, seu) == (0, 0)
 
 
 async def strobes(dut, sig, n):
