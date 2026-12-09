@@ -89,6 +89,26 @@ except a wait. Bit rates come from the NCO through `WAIT TICK`.
 | 6 | `SET dst, imm` | dst[8:6] imm[5:0]. dst: pins, X, Y, pindirs, TO, STSEL, EDGE, F |
 | 7 | `EXT` | sub[8:6]: 0 `SYNC [half] [clear]`, 1 `STUFF [in]`, 2 `LC [load] [read] [reset]` |
 
+## Assembler directives
+
+`tools/pasm.py` supports `.program`, `.side_set`, `.define`, `.wrap_target` and
+`.wrap` as in PIO, plus optional static cycle-timing checks that emit no words
+and fail assembly if violated:
+
+- `.expect_cycles <start> <end> <min> [max]`: checks exact min and max clocks
+  over all acyclic control-flow paths leaving `<start>` (inclusive) until first
+  reaching `<end>` (exclusive, or wrapping back to `<start>` when both labels
+  match). With one bound, both min and max must equal it. Any inner cycle
+  between the two labels is rejected.
+- `.max_loop <label> <max>` and `.loop_cycles <label> <min> [max]`: check one
+  iteration of the natural loop headed at `<label>` (including `.wrap` to
+  `.wrap_target` edges at 0 extra clocks), rejecting nested unbounded cycles.
+
+Every non-stalling instruction counts `1 + delay` clocks, matching
+`tools/iss.py`. Blocking instructions (`wait`, `push/pull block`) count their
+non-stall minimum of `1 + delay` clocks (`2 + delay` for `irq wait`), and
+`tools/pasm.py --wcet` (or `--timing`) prints each check with its wait count.
+
 ## Engines and memory
 
 - An engine's NCO and stamp unit run only while it is enabled, so starting
