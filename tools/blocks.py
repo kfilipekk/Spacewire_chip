@@ -8,6 +8,11 @@ from collections import Counter, defaultdict
 #pins that carry clocks and resets, never evidence of a block
 CTRL_PINS = {"CLK", "GATE", "RESET_B", "GCLK", "SET_B"}
 FANOUT_MAX = 24
+#cells that only pass a net on, so a seed may look through them
+PASS_GATES = ("sg13cmos5l_buf", "sg13cmos5l_dlygate", "sg13cmos5l_inv")
+SEQ_GATES = ("sg13cmos5l_dfrbpq", "sg13cmos5l_dlhrq", "sg13cmos5l_lgcp")
+MUX_GATE = "sg13cmos5l_mux2"
+POWER_PINS = {"VPWR", "VGND"}
 
 
 def unesc(s):
@@ -29,6 +34,8 @@ def hier(name):
         return "line" + m.group(1)
     if name.startswith("u_time.u_ring"):
         return "ring"
+    if name.startswith("u_time.u_dtc"):
+        return "dtc"
     if name.startswith("u_time."):
         return "tdc"
     if name.startswith("u_host."):
@@ -52,6 +59,95 @@ def classify_inst(name, cell):
     return hier(name)
 
 
+def driving(comps, nets, outs):
+    #net to the cell and pin that drive it
+    drv = {}
+    for nname, conns in nets:
+        for c, p in conns:
+            if c in comps and p in outs.get(comps[c][0], ()):
+                drv[nname] = (c, p)
+    return drv
+
+
+def vote_cells(comps, nets, outs):
+    #the tmr block: a mux per engine per pin bit picks between the pin
+    #register and that engine's delayed value, and the 2 of 3 vote and the
+    #pin merge are every gate that reads nothing but those seven nets.
+    #ghdl inlined the vote process, so its nets have no names left; the pin
+    #register keeps its name from the engine port, and the direction buses
+    #keep theirs, and the muxes between them are the seed
+    pins, fanin, fanout, share = defaultdict(dict), defaultdict(set), defaultdict(set), defaultdict(set)
+    for nname, conns in nets:
+        for c, p in conns:
+            if c not in comps:
+                continue
+            pins[c][p] = nname
+            if p in outs.get(comps[c][0], ()):
+                fanout[c].add(nname)
+            elif p not in POWER_PINS:
+                fanin[c].add(nname)
+                share[nname].add(c)
+
+    def through(net, hops=2):
+        #a seed net and the nets one or two buffers past it
+        got, front = {net}, {net}
+        for _ in range(hops):
+            nxt = set()
+            for n in front:
+                for c in share[n]:
+                    if comps[c][0].startswith(PASS_GATES) and len(fanin[c]) == 1:
+                        for o in fanout[c] - got:
+                            got.add(o)
+                            nxt.add(o)
+            front = nxt
+        return got
+
+    def siblings(seeds):
+        #the other pins of every mux those nets reach
+        s = set(seeds)
+        for n in list(s):
+            for c in share[n]:
+                if not comps[c][0].startswith(MUX_GATE):
+                    continue
+                for p in ("A0", "A1", "S"):
+                    if p in pins[c]:
+                        s.add(pins[c][p])
+                        s |= through(pins[c][p], 1)
+        return s
+
+    seeds, names = [], set(n for n, _ in nets)
+    for nname in sorted(names):
+        #the pin out registers, named after the engine port they reach
+        if re.match(r"eng_g\[0\]_u_eng\.pins_now\[\d+\]$", nname):
+            seeds.append(siblings(through(nname)))
+    for j in range(18):
+        #the delayed engine direction values, three engines a bit
+        six = ["dvq[%d]" % (j + 32 * k) for k in range(3)] + ["dmq[%d]" % (j + 32 * k) for k in range(3)]
+        if all(n in names for n in six):
+            seeds.append(siblings(set(six)))
+
+    block = set()
+    for seed in seeds:
+        if len(seed) < 7 or len(seed) > 20:
+            continue
+        known, todo, added = set(seed), set(), set()
+        for n in known:
+            todo |= share[n]
+        while True:
+            take = [c for c in todo if c not in added and not comps[c][0].startswith(SEQ_GATES)
+                    and all(n in known for n in fanin[c])]
+            if not take:
+                break
+            for c in take:
+                added.add(c)
+                todo.discard(c)
+                for o in fanout[c]:
+                    known.add(o)
+                    todo |= share[o]
+        block |= added
+    return block
+
+
 def attribute(comps, nets, outs):
     #yosys names a top level net after a port it reaches, so engine 0's or
     #config 0's port names turn up on buses shared by all three. a net
@@ -67,6 +163,18 @@ def attribute(comps, nets, outs):
         if m and len(twins[(m.group(1), m.group(3))]) == 1:
             alias[nname] = "glue"
     label, how, hops = spread(comps, nets, outs, alias)
+    #the dtc's select flops, named by the nets they drive, and the vote,
+    #seeded and fenced by vote_cells. both are labelled after the spread so
+    #the hop rule cannot walk out of them into the glue around them
+    for nname, (c, _) in driving(comps, nets, outs).items():
+        if nname.startswith("dsel["):
+            label[c], how[c] = "dtc", "seed"
+    #only unnamed top cells join the vote: a named cell already belongs to
+    #a block, and the fence keeps the input bushes from dragging the dtc
+    #chain or an engine's pins in, as the shared bus rule does
+    for c in vote_cells(comps, nets, outs):
+        if classify_inst(c, comps[c][0]) is None:
+            label[c], how[c] = "vote", "seed"
     return label, how, hops, len(alias)
 
 
