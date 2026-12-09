@@ -56,3 +56,10 @@ module sg13cmos5l_dlhrq_1 (input wire D, input wire GATE, input wire RESET_B, ou
         else if (GATE) q = D;
     assign Q = q;
 endmodule
+
+//flop for the pin register copies
+module sg13cmos5l_dfrbpq_1 (input wire CLK, input wire D, input wire RESET_B, output reg Q);
+    always @(posedge CLK or negedge RESET_B)
+        if (!RESET_B) Q <= 1'b0;
+        else Q <= D;
+endmodule
