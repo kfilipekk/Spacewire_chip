@@ -119,6 +119,7 @@ def sim(jobs, work):
 #the synthesis json (its src line in src/generated/pemu.v and the bit's
 #place in the named net), a combinational cell is named by what it feeds
 TOP_REGION = {"pin_out": "pins", "pin_dir": "pins", "pin_od": "pins", "xa": "pins", "xb": "pins",
+              "out_x": "pins", "dir_x": "pins",
               "tmr_fault": "tmr", "seu_cnt": "tmr", "odd": "tmr", "quiet": "tmr", "tmr": "tmr",
               "s1": "insync", "s2": "insync", "s3": "insync", "pad": "insync",
               "rst_q": "reset", "irq": "irq", "tb": "time", "dsel": "time", "dnext": "time",
@@ -242,6 +243,8 @@ def labels():
     for inst, (typ, conn) in cs.items():
         if inst in st:
             lab[inst] = {"region": region_of_state(inst, st[inst]), "what": st[inst]["what"]}
+        elif inst.startswith("u_pins"):
+            lab[inst] = {"region": "pins", "what": inst}
         elif "lgcp" in typ or "dlhrq" in typ:
             lab[inst] = {"region": region_of_state(inst, {"prefix": "", "name": ""}), "what": inst}
         elif "dfrbpq" in typ:
