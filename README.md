@@ -31,7 +31,8 @@ satellite passes through the model) or MODEL (the cycle exact model,
 | SpaceWire link layer (ECSS-E-ST-50-12C clause 8) reaches Run against an independent link end and sees a disconnect 783 to 933 ns after the last edge | MODEL | `python3 -m pytest -q tools/test_spw_link.py` | 10 Mbit/s only; credit counted by the host; no NULL hunt; time codes received, not sent. `spw_rx` and `spw_tx` alone are LOCKSTEP |
 | RMAP (ECSS-E-ST-50-52C) matches annex A exactly: the CRC table and the commands and replies byte for byte, and runs over the link | MODEL | `python3 -m pytest -q tools/test_rmap.py` | RMAP is host software (`host/rmap.py`), not on chip; one logical address, no router |
 | Real SatNOGS audio through a comparator and the model: ISS APRS 7 of 7 bursts decode with a good FCS; CUTE-1 Doppler residual stays within 3.6 Hz | REAL-DATA | `python3 tools/real_pass.py`; `python3 tools/real_pass.py --carrier`; offline: `python3 -m pytest -q tools/test_realistic.py` | the model, not the chip; audio already FM demodulated by SatNOGS; CUTE-1 is the residual after the TLE's Doppler; needs network, ffmpeg and sgp4 |
-| A pulse per second placed through the DTC on a second chip: 52, 96 and 98 ps rms against the master at fast, typical and slow | MODEL | `python3 -m pytest -q tools/test_pps.py` | taps and DTC unit scaled to the routed means; pads taken as alike; DTC code steps alone are LOCKSTEP (`dtc_codes_climb_into_ch1`) |
+| A pulse per second placed through the DTC on a second chip: 27, 77 and 49 ps rms against the master at fast, typical and slow | MODEL | `python3 -m pytest -q tools/test_pps.py` | taps and DTC unit scaled to the routed means; pads taken as alike; DTC code steps alone are LOCKSTEP (`dtc_codes_climb_into_ch1`) |
+| uo[2] edges at a deadline's fraction with the DTC's auto code: every fraction of 256 within a unit, the RTL's edges within 2 ps of the model's; a fractional-N clock jitters 59 ps rms against 4.8 ns on the clock grid | LOCKSTEP, MODEL | `COCOTB_TEST_FILTER=frac_clock_lands_at_t make test`; `python3 -m pytest -q tools/test_dtc_cal.py` | 180 ps sim unit; the units a clock is rounded to a whole unit, so up to a unit worst; engine 0 only |
 | SpaceWire skew schmoo finds a receiver's setup and hold window to within 58 ps | MODEL | `python3 -m pytest -q tools/test_schmoo.py` | the receiver is a model (`tools/spw_ref.py`); board and pad skew not seen |
 
 Comparisons with other parts are in `docs/benchmarks.md`.
@@ -93,6 +94,7 @@ counts them. Rates are the ones the docs or the program's header state, at
 | --- | --- | --- | --- | --- |
 | `pps_stamp` | stamps a GPS PPS on TDC channel 0 for discipline | 5 | 1, TDC 0 | one pulse a second |
 | `pps_out` | a pulse out of uo[2] on a deadline through the DTC, timed back | 10 | 1, DTC, TDC 2 | - |
+| `frac_clock` | a fractional-N clock on uo[2], each edge at its deadline's fraction through the DTC's auto code | 9 | engine 0, DTC | half period of 4 clocks or more |
 | `tt_ping`, `tt_echo` | two way time transfer and a cable meter | 14, 15 | 1 each, TDC 1 | - |
 | `freq_count`, `freq_count_hold` | reciprocal frequency counter, Doppler from a squared IF; `_hold` rides out comparator chatter | 15, 15 | 1, TDC 1 | input under 10 MHz |
 | `aoa_phase` | interferometer phase between two antennas | 12 | 1, TDC 1 and 2 | IF 250 kHz to 10 MHz |

@@ -534,7 +534,7 @@ cable trade the master's time over `tt_ping` and `tt_echo`, 16 exchanges
 averaged, and then both drive a pulse with `programs/pps_out.pasm`, the
 master at its second with code 0 and the slave at the same instant on its
 own timebase: the whole clocks of the offset by the engine's deadline, the
-fraction by the DTC code nearest it from the eight burst stage weights
+fraction by the DTC code nearest it from the nine burst stage weights
 (`host/pps.py`). Its edge comes back through the loop back on channel 2,
 and over the next seconds the slave tries the code on the other side of
 the fraction too and keeps whichever measures nearer.
@@ -547,9 +547,9 @@ the cable; the slave's pulse less the master's:
 
 | Corner | Tap | DTC unit | weights alone, mean / rms | looped back, mean / rms / worst | unit over root 12 |
 | --- | --- | --- | --- | --- | --- |
-| fast | 92 ps | 138 ps | -23 / 52 ps | -23 / 52 / 103 ps | 40 ps |
-| typical | 139 ps | 210 ps | +89 / 104 ps | +81 / 96 / 199 ps | 61 ps |
-| slow | 221 ps | 330 ps | -64 / 116 ps | +4 / 98 / 219 ps | 95 ps |
+| fast | 92 ps | 92 ps | +8 / 27 ps | +8 / 27 / 59 ps | 27 ps |
+| typical | 139 ps | 140 ps | +60 / 77 ps | +60 / 77 / 156 ps | 40 ps |
+| slow | 221 ps | 220 ps | -14 / 49 ps | -14 / 49 / 109 ps | 64 ps |
 
 What limits it:
 
@@ -558,11 +558,12 @@ What limits it:
   sits.
 - calibration. Each burst leaves at one phase of the clock, so each weight
   is read to a tap, and a code with several bits set adds their errors.
-  The loop back reads the code actually sent to a tap, which is what takes
-  the slow corner's mean from -64 to +4 ps. But every reading is against
-  code 0's, which also leaves at one phase: its error is the mean that is
-  left, 55 ps high at the typical corner. On silicon that is a fixed
-  offset a chip, taken out once against a reference.
+  The loop back reads the code actually sent to a tap, but with a four
+  inverter unit a tap is a unit, so it never moves the pick and the looped
+  figures are the weights' own. Every reading is against code 0's, which
+  also leaves at one phase: its error is the mean that is left, 60 ps high
+  at the typical corner. On silicon that is a fixed offset a chip, taken
+  out once against a reference.
 - the time transfer, 16 to 23 ps rms on the offset from 16 exchanges.
 
 The model's seconds are 300 clocks apart on two clocks at the same rate; a
