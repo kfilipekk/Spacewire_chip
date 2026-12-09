@@ -42,8 +42,8 @@ class Pps:
         #codes thought just under and just over it, each tried once, then
         #the one measured nearest. past the last code, the next clock's 0
         want = frac * self.period
-        under = [c for c in range(128) if self.est(c) <= want]
-        over = [c for c in range(128) if self.est(c) > want]
+        under = [c for c in range(1 << len(self.cal.w)) if self.est(c) <= want]
+        over = [c for c in range(1 << len(self.cal.w)) if self.est(c) > want]
         near = [max(under, key=self.est)] if under else []
         near += [min(over, key=self.est)] if over else []
         near.sort(key=lambda c: abs(self.est(c) - want))
