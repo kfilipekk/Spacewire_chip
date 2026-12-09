@@ -70,6 +70,7 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal prog_raddr    : paddr_arr(0 to ENGINES - 1);
     signal pair_v        : std_logic_vector(ENGINES - 1 downto 0);
 
+    --the pins as the pads have them, the vote of the three copies below
     signal pin_out, pin_dir, pin_od : u32;
     signal xa, xb        : unsigned(4 downto 0);
     signal pad, s1, s2, s3 : u32;
@@ -125,13 +126,20 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal dtc_q         : std_logic;
 
     --tmr: the engines a host write reaches, what each engine alone would
-    --make of the pins, the 2 of 3 vote and the engines off it
+    --make of its copy of the pins, and the engines off the vote
     signal tgt           : std_logic_vector(ENGINES - 1 downto 0);
     signal tmr, quiet    : std_logic;
     signal n_o, n_d      : u32_arr(0 to ENGINES - 1);
-    signal v_o, v_d      : u32;
     signal odd, tmr_fault : std_logic_vector(ENGINES - 1 downto 0);
     signal seu_cnt       : unsigned(15 downto 0);
+    --three copies of the pin registers, voted at the pads. in tmr mode
+    --copy k takes only engine k's pins, so it goes wrong only with it
+    signal out_c, dir_c, od_c : u32_arr(0 to ENGINES - 1);
+    signal oc_n, dc_n, od_n : u32_arr(0 to ENGINES - 1);
+    --the voted bits of the copies are kept flops, 30 a copy: out 4-17,
+    --dir 10-17, od 10-17. the bits no pad sees are copy 0's, here
+    signal cp_d, cp_q    : std_logic_vector(30 * ENGINES - 1 downto 0);
+    signal out_x, dir_x  : u32;
     --only the pins that reach a pad are voted: out on 4-17, directions on
     --10-17
     constant VOTE_O : u32 := x"0003fff0";
@@ -142,6 +150,15 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal prog_we       : std_logic;
     signal cfg_we        : std_logic_vector(ENGINES - 1 downto 0);
     signal rq            : std_logic_vector(1 downto 0);
+
+    component pin_copies is
+        generic (W : natural);
+        port (
+            clk, rst_n : in std_logic;
+            d : in  std_logic_vector(W - 1 downto 0);
+            q : out std_logic_vector(W - 1 downto 0)
+        );
+    end component;
 
     component latch_regs is
         port (
@@ -164,6 +181,32 @@ architecture rtl of tt_um_kfilipekk_pemu is
     function maj(a, b, c : u32) return u32 is
     begin
         return (a and b) or (a and c) or (b and c);
+    end function;
+
+    --what the uio pads drive from the pin registers: an open drain pin
+    --only pulls low
+    function pad_out(o, od : u32) return std_logic_vector is
+    begin
+        return std_logic_vector(o(17 downto 10) and not od(17 downto 10));
+    end function;
+
+    function pad_oe(o, d, od : u32) return std_logic_vector is
+    begin
+        return std_logic_vector(d(17 downto 10) and (not od(17 downto 10) or not o(17 downto 10)));
+    end function;
+
+    --a host write to a pin register's lo or hi word
+    function host_pin(v : u32; a : unsigned(15 downto 0); lo : natural;
+                      wr : std_logic; w : unsigned(15 downto 0)) return u32 is
+        variable r : u32;
+    begin
+        r := v;
+        if wr = '1' and a = lo then
+            r(15 downto 0) := w;
+        elsif wr = '1' and a = lo + 1 then
+            r(17 downto 16) := w(1 downto 0);
+        end if;
+        return r;
     end function;
 begin
     --reset goes in at once and comes out on a clock
@@ -322,27 +365,78 @@ begin
     end process;
     rs_w <= we when addr = x"8019" else '0';
 
-    --what each engine's pins alone would make of the pins, and the vote
+    --what each engine's pins alone would make of its copy, and the vote
     vote : process (all)
         variable no, nd : u32_arr(0 to ENGINES - 1);
         variable vo, vd : u32;
     begin
         for k in 0 to ENGINES - 1 loop
-            no(k) := (pin_out and not omq(k)) or (ovq(k) and omq(k));
-            nd(k) := (pin_dir and not dmq(k)) or (dvq(k) and dmq(k));
+            no(k) := (out_c(k) and not omq(k)) or (ovq(k) and omq(k));
+            nd(k) := (dir_c(k) and not dmq(k)) or (dvq(k) and dmq(k));
         end loop;
         vo := maj(no(0), no(1), no(2));
         vd := maj(nd(0), nd(1), nd(2));
-        --an engine is off the vote on a voted pin
+        --an engine is off the vote on a voted pin, or its copy is
         for k in 0 to ENGINES - 1 loop
-            odd(k) <= to_std(((no(k) xor vo) and VOTE_O) /= 0 or ((nd(k) xor vd) and VOTE_D) /= 0);
+            odd(k) <= to_std(((no(k) xor vo) and VOTE_O) /= 0 or ((nd(k) xor vd) and VOTE_D) /= 0
+                             or ((out_c(k) xor pin_out) and VOTE_O) /= 0
+                             or ((dir_c(k) xor pin_dir) and VOTE_D) /= 0
+                             or ((od_c(k) xor pin_od) and VOTE_D) /= 0);
         end loop;
         n_o <= no; n_d <= nd;
-        v_o <= vo; v_d <= vd;
     end process;
 
+    --the next value of each copy: engines in order, the highest wins, in
+    --tmr mode only its own engine on a voted pin, then the host
+    pins_next : process (all)
+        variable o, dr, m : u32;
+        variable oc, dc, odc : u32_arr(0 to ENGINES - 1);
+    begin
+        for c in 0 to ENGINES - 1 loop
+            o := out_c(c); dr := dir_c(c);
+            for k in 0 to ENGINES - 1 loop
+                o  := (o and not omq(k)) or (ovq(k) and omq(k));
+                dr := (dr and not dmq(k)) or (dvq(k) and dmq(k));
+            end loop;
+            if tmr = '1' then
+                o  := (o and not VOTE_O) or (n_o(c) and VOTE_O);
+                dr := (dr and not VOTE_D) or (n_d(c) and VOTE_D);
+            end if;
+            oc(c) := o; dc(c) := dr; odc(c) := od_c(c);
+        end loop;
+        --a restart puts the copies back together on the vote
+        if (or rst_eng) = '1' then
+            o  := maj(oc(0), oc(1), oc(2));
+            dr := maj(dc(0), dc(1), dc(2));
+            m  := maj(odc(0), odc(1), odc(2));
+            for c in 0 to ENGINES - 1 loop
+                oc(c)  := (oc(c) and not VOTE_O) or (o and VOTE_O);
+                dc(c)  := (dc(c) and not VOTE_D) or (dr and VOTE_D);
+                odc(c) := (odc(c) and not VOTE_D) or (m and VOTE_D);
+            end loop;
+        end if;
+        for c in 0 to ENGINES - 1 loop
+            oc(c)  := host_pin(oc(c), addr, 16#8010#, we, unsigned(wdat));
+            dc(c)  := host_pin(dc(c), addr, 16#8012#, we, unsigned(wdat));
+            odc(c) := host_pin(odc(c), addr, 16#8014#, we, unsigned(wdat));
+        end loop;
+        oc_n <= oc; dc_n <= dc; od_n <= odc;
+    end process;
+
+    copy_g : for k in 0 to ENGINES - 1 generate
+        cp_d(30 * k + 13 downto 30 * k)      <= std_logic_vector(oc_n(k)(17 downto 4));
+        cp_d(30 * k + 21 downto 30 * k + 14) <= std_logic_vector(dc_n(k)(17 downto 10));
+        cp_d(30 * k + 29 downto 30 * k + 22) <= std_logic_vector(od_n(k)(17 downto 10));
+        out_c(k) <= out_x(31 downto 18) & unsigned(cp_q(30 * k + 13 downto 30 * k)) & out_x(3 downto 0);
+        dir_c(k) <= dir_x(31 downto 18) & unsigned(cp_q(30 * k + 21 downto 30 * k + 14)) & dir_x(9 downto 0);
+        od_c(k)  <= to_unsigned(0, 14) & unsigned(cp_q(30 * k + 29 downto 30 * k + 22)) & to_unsigned(0, 10);
+    end generate;
+    u_pins : pin_copies
+        generic map (W => 30 * ENGINES)
+        port map (clk => clk, rst_n => rst, d => cp_d, q => cp_q);
+
     main : process (clk, rst)
-        variable o, dr : u32;
+        variable nv : u32;
         variable irqv : std_logic_vector(7 downto 0);
         variable e : integer;
         variable w : unsigned(15 downto 0);
@@ -352,9 +446,8 @@ begin
             xa      <= (others => '0');
             xb      <= (others => '0');
             t_rd    <= '0';
-            pin_out <= (others => '0');
-            pin_dir <= (others => '0');
-            pin_od  <= (others => '0');
+            out_x   <= (others => '0');
+            dir_x   <= (others => '0');
             dsel    <= (others => '0');
             irq     <= (others => '0');
             tb      <= (others => '0');
@@ -394,22 +487,14 @@ begin
                 end if;
             end loop;
 
-            --pins: engines in order, the highest wins, then the host
-            o := pin_out; dr := pin_dir;
+            w := unsigned(wdat);
             irqv := irq;
             for k in 0 to ENGINES - 1 loop
-                o  := (o and not omq(k)) or (ovq(k) and omq(k));
-                dr := (dr and not dmq(k)) or (dvq(k) and dmq(k));
                 irqv := irqv or iset(k);
             end loop;
             for k in 0 to ENGINES - 1 loop
                 irqv := irqv and not iclr(k);
             end loop;
-            --tmr mode: the voted pins in place of the merge
-            if tmr = '1' then
-                o  := (o and not VOTE_O) or (v_o and VOTE_O);
-                dr := (dr and not VOTE_D) or (v_d and VOTE_D);
-            end if;
             --an engine newly off the vote is counted once until a resync
             --clears it. a restart clears the fault and the clock after it
             --compares pins the engines set before it, so neither counts
@@ -440,16 +525,9 @@ begin
                     rq <= rq(0) & '0';
                 end if;
             end if;
-            w := unsigned(wdat);
             if we = '1' then
                 case to_integer(addr) is
                     when 16#8001# => scratch <= wdat;
-                    when 16#8010# => o(15 downto 0) := w;
-                    when 16#8011# => o(17 downto 16) := w(1 downto 0);
-                    when 16#8012# => dr(15 downto 0) := w;
-                    when 16#8013# => dr(17 downto 16) := w(1 downto 0);
-                    when 16#8014# => pin_od(15 downto 0) <= w;
-                    when 16#8015# => pin_od(17 downto 16) <= w(1 downto 0);
                     when 16#8016# => enable <= wdat(ENGINES - 1 downto 0);
                     when 16#8017# =>
                         xa <= w(4 downto 0);
@@ -472,12 +550,12 @@ begin
                     end if;
                 end loop;
             end if;
-            pin_out <= o;
-            pin_dir <= dr;
-            if o(4) /= pin_out(4) then
+            out_x <= oc_n(0);
+            dir_x <= dc_n(0);
+            nv := maj(oc_n(0), oc_n(1), oc_n(2));
+            if nv(4) /= pin_out(4) then
                 dsel <= dnext;
             end if;
-            pin_od(31 downto 18) <= (others => '0');
             irq <= irqv;
 
             if re = '1' then
@@ -550,11 +628,14 @@ begin
         uo_out(1) <= any;
     end process;
     uo_out(2) <= dtc_q;
+    --the pad voter: each pin that reaches a pad the 2 of 3 vote of its
+    --copies, the rest copy 0's
+    pin_out <= (maj(out_c(0), out_c(1), out_c(2)) and VOTE_O) or (out_c(0) and not VOTE_O);
+    pin_dir <= (maj(dir_c(0), dir_c(1), dir_c(2)) and VOTE_D) or (dir_c(0) and not VOTE_D);
+    pin_od  <= (maj(od_c(0), od_c(1), od_c(2)) and VOTE_D) or (od_c(0) and not VOTE_D);
     uo_out(7 downto 3) <= std_logic_vector(pin_out(9 downto 5));
-    uio_g : for i in 0 to 7 generate
-        uio_out(i) <= '0' when pin_od(10 + i) = '1' else pin_out(10 + i);
-        uio_oe(i)  <= pin_dir(10 + i) and (not pin_od(10 + i) or not pin_out(10 + i));
-    end generate;
+    uio_out <= pad_out(pin_out, pin_od);
+    uio_oe  <= pad_oe(pin_out, pin_dir, pin_od);
 
     --proved by formal/top.sby: an open drain pin only ever pulls low, and
     --nothing drives a pin the host left as an input
@@ -562,12 +643,12 @@ begin
     --psl od_only_pulls_low : assert always (uio_oe and uio_out and std_logic_vector(pin_od(17 downto 10))) = x"00";
     --psl oe_needs_dir : assert always (uio_oe and not std_logic_vector(pin_dir(17 downto 10))) = x"00";
 
-    --tmr, also formal/top.sby: two engines that agree set the pins that
-    --reach a pad whatever the third does, and the fault names any engine
-    --off the vote on such a pin
-    --psl tmr_pair_01 : assert always (tmr = '1' and we = '0' and omq(0) = omq(1) and ovq(0) = ovq(1) and dmq(0) = dmq(1) and dvq(0) = dvq(1)) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
-    --psl tmr_pair_02 : assert always (tmr = '1' and we = '0' and omq(0) = omq(2) and ovq(0) = ovq(2) and dmq(0) = dmq(2) and dvq(0) = dvq(2)) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
-    --psl tmr_pair_12 : assert always (tmr = '1' and we = '0' and omq(1) = omq(2) and ovq(1) = ovq(2) and dmq(1) = dmq(2) and dvq(1) = dvq(2)) -> next (rst = '0' or (((pin_out xor prev(n_o(1))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(1))) and VOTE_D) = 0));
+    --tmr, also formal/top.sby: two engines that agree, with their copies,
+    --set the pins that reach a pad whatever the third does, and the fault
+    --names any engine off the vote on such a pin
+    --psl tmr_pair_01 : assert always (tmr = '1' and we = '0' and omq(0) = omq(1) and ovq(0) = ovq(1) and dmq(0) = dmq(1) and dvq(0) = dvq(1) and ((out_c(0) xor out_c(1)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(1)) and VOTE_D) = 0) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
+    --psl tmr_pair_02 : assert always (tmr = '1' and we = '0' and omq(0) = omq(2) and ovq(0) = ovq(2) and dmq(0) = dmq(2) and dvq(0) = dvq(2) and ((out_c(0) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(2)) and VOTE_D) = 0) -> next (rst = '0' or (((pin_out xor prev(n_o(0))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(0))) and VOTE_D) = 0));
+    --psl tmr_pair_12 : assert always (tmr = '1' and we = '0' and omq(1) = omq(2) and ovq(1) = ovq(2) and dmq(1) = dmq(2) and dvq(1) = dvq(2) and ((out_c(1) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(1) xor dir_c(2)) and VOTE_D) = 0) -> next (rst = '0' or (((pin_out xor prev(n_o(1))) and VOTE_O) = 0 and ((pin_dir xor prev(n_d(1))) and VOTE_D) = 0));
     --psl tmr_fault_any : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and ((((n_o(0) xor n_o(1)) or (n_o(1) xor n_o(2))) and VOTE_O) /= 0 or (((n_d(0) xor n_d(1)) or (n_d(1) xor n_d(2))) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault /= "000");
     --psl tmr_names_0 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((n_o(0) xor n_o(1)) and (n_o(0) xor n_o(2)) and VOTE_O) /= 0 or ((n_d(0) xor n_d(1)) and (n_d(0) xor n_d(2)) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(0) = '1');
     --psl tmr_names_1 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((n_o(1) xor n_o(0)) and (n_o(1) xor n_o(2)) and VOTE_O) /= 0 or ((n_d(1) xor n_d(0)) and (n_d(1) xor n_d(2)) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(1) = '1');
