@@ -16,7 +16,13 @@ from librelane.steps.odb import OdbpyStep
 
 from .sizeup import PostRouteSizeup
 
-__all__ = ["EngineFences", "ReleaseFences", "FenceCheck", "PostRouteSizeup"]
+__all__ = [
+    "EngineFences",
+    "ReleaseFences",
+    "FenceCheck",
+    "PostRouteSizeup",
+    "FixCtsClockGates",
+]
 __version__ = "1"
 
 VARS = [
@@ -87,3 +93,17 @@ class FenceCheck(FenceStep):
 
     def get_subcommand(self):
         return ["check"]
+
+
+@Step.factory.register()
+class FixCtsClockGates(OdbpyStep):
+    """
+    Rewires any sg13cmos5l_lgcp_1 clock gate whose CLK pin TritonCTS left
+    disconnected to the spatially nearest clknet_leaf_*_clk net.
+    """
+
+    id = "Pemu.FixCtsClockGates"
+    name = "Fix CTS clock gates"
+
+    def get_script_path(self):
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "cts_fix.py")

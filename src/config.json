@@ -13,7 +13,7 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "PL_TARGET_DENSITY_PCT": 64,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
@@ -52,6 +52,7 @@
     "substituting_steps": {
       "-OpenROAD.GlobalPlacement": "Pemu.EngineFences",
       "+OpenROAD.GlobalPlacement": "Pemu.ReleaseFences",
+      "+OpenROAD.CTS": "Pemu.FixCtsClockGates",
       "+OpenROAD.DetailedRouting": "Pemu.PostRouteSizeup",
       "-OpenROAD.FillInsertion": "Pemu.FenceCheck"
     }
@@ -90,7 +91,7 @@
   "FP_SIZING": "absolute",
 
   "GRT_ALLOW_CONGESTION": 1,
-  "GRT_ADJUSTMENT": 0.12,
+  "GRT_ADJUSTMENT": 0.08,
   "CTS_CORNERS": ["nom_typ_1p20V_25C"],
   "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_o21ai_1", "sg13cmos5l_a22oi_1", "sg13cmos5l_a221oi_1", "sg13cmos5l_nand3_1", "sg13cmos5l_nand4_1"],
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
