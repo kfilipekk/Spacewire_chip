@@ -111,6 +111,9 @@ class Engine:
                         lc_poly=0, lc_msb=False, lc_out=False, lc_in=False,
                         lc_nrzi=False, lc_diff=False, lc_ones=False, lc_stuff=0,
                         pll_on=False, pll_p=0, pll_i=0)
+        self.bp_pc = 0
+        self.bp_en = False
+        self.bp_hit = False
         self.reset()
 
     def reset(self):
@@ -155,7 +158,13 @@ class Chip:
         self.out_c = [0] * NENG
         self.dir_c = [0] * NENG
         self.od_c = [0] * NENG
-        self.xor_pins = (0, 0)  #pin 19 is these two xored
+        self.xor_pins = (0, 0)  #pin 19 is these two xored or anded
+        self.x_and = False
+        self.dac_val = 0
+        self.dac_en = False
+        self.dac_auto = False
+        self.dac_acc = 0
+        self.dac_out = 0
         self.irq = 0
         self.pend = [[] for _ in range(NENG)]  #each engine's pin writes, a clock on the way
         self.tmr = False
@@ -217,6 +226,29 @@ class Chip:
     def start(self, e, pc=0):
         self.eng[e].enabled = True
         self.eng[e].pc = pc
+        self.eng[e].bp_hit = False
+
+    def breakpoint(self, e, pc, en=True):
+        for k in range(NENG) if self.tmr else [e]:
+            self.eng[k].bp_pc = pc & 63
+            self.eng[k].bp_en = bool(en)
+            self.eng[k].bp_hit = False
+
+    def step_eng(self, mask):
+        #single step stopped engines for one clock
+        for e in self.eng:
+            if mask >> e.idx & 1 and not e.enabled:
+                e.live = True
+                e.bp_hit = False
+
+    def bp_hits(self):
+        return sum((1 << e.idx) for e in self.eng if e.bp_hit)
+
+    def host_irq(self):
+        return int(any(e.rx for e in self.eng) or (self.tmr and bool(self.fault)) or bool(self.bp_hits()))
+
+    def uo7(self):
+        return self.dac_out if self.dac_en else (self.out >> 9) & 1
 
     def push_tx(self, e, v):
         #in tmr mode a push reaches all three
@@ -245,6 +277,7 @@ class Chip:
         #all three restart together from pc with empty fifos, fault cleared
         for e in self.eng:
             e.enabled = run
+            e.bp_hit = False
         self.restart((1 << NENG) - 1, pc, True)
 
     #pins: out, dirs and od are what the pads see, the vote of the copies.
@@ -300,7 +333,8 @@ class Chip:
         v &= ~od_low
         a, b = self.xor_pins
         v &= ~(1 << isa.XOR)
-        v |= (((v >> a) ^ (v >> b)) & 1) << isa.XOR
+        pa, pb = (v >> a) & 1, (v >> b) & 1
+        v |= ((pa & pb) if self.x_and else (pa ^ pb)) << isa.XOR
         return v & ((1 << isa.PINS) - 1)
 
     def host_write(self, addr, w):
@@ -325,9 +359,44 @@ class Chip:
                 or (not self.tdc_interleave and self.tdc_pin[2] == SRC_RING)
                 or self.ch0 == 1)
 
-    def _host_land(self, addr, w):
+    def _host_land(self, addr, w, en_was=None):
         if addr == 0x8010:
             self.out_c = [(o & ~0xFFFF) | w for o in self.out_c]
+        elif addr == 0x8016:
+            for e in self.eng:
+                e.enabled = bool(w >> e.idx & 1)
+                e.bp_hit = False
+        elif addr == 0x8017:
+            self.xor_pins = (w & 31, (w >> 8) & 31)
+            self.x_and = bool(w >> 15 & 1)
+        elif addr == 0x8019:
+            for e in self.eng:
+                e.enabled = bool(w & 1)
+                e.bp_hit = False
+        elif addr == 0x801C:
+            self.dac_val = w & 0xFFFF
+        elif addr == 0x801D:
+            self.dac_en = bool(w & 1)
+            self.dac_auto = bool(w >> 1 & 1)
+        elif addr == 0x801E:
+            for e in self.eng:
+                was = e.enabled if en_was is None else en_was[e.idx]
+                if w >> e.idx & 1 and not was:
+                    e.live = True
+                    e.bp_hit = False
+        elif (addr >> 8) == 0x81 and not (addr >> 7 & 1) and ((addr >> 5) & 3) < NENG:
+            e = (addr >> 5) & 3
+            reg = addr & 31
+            targets = range(NENG) if self.tmr else [e]
+            if reg == 0:
+                for k in targets:
+                    self.eng[k].enabled = bool(w & 1)
+                    self.eng[k].bp_hit = False
+            elif reg == 17:
+                for k in targets:
+                    self.eng[k].bp_pc = w & 63
+                    self.eng[k].bp_en = bool(w >> 8 & 1)
+                    self.eng[k].bp_hit = False
         elif addr == 0x802C:
             self._cal = w & 0xFF
         elif addr == 0x802D:
@@ -346,9 +415,20 @@ class Chip:
                 self.ring_ps = (self.n + 1) * PERIOD_PS
 
     def host_read(self, addr):
-        #pin out and the time unit's registers as the host reads them
+        #pin out, v3.1 control and the time unit's registers as the host reads them
         if addr == 0x8010:
             return self.out & 0xFFFF
+        if addr == 0x8017:
+            return self.xor_pins[0] | (self.xor_pins[1] << 8) | (int(self.x_and) << 15)
+        if addr == 0x801C:
+            return self.dac_val
+        if addr == 0x801D:
+            return int(self.dac_en) | (int(self.dac_auto) << 1)
+        if addr == 0x801E:
+            return self.bp_hits()
+        if (addr >> 8) == 0x81 and not (addr >> 7 & 1) and ((addr >> 5) & 3) < NENG and (addr & 31) == 17:
+            e = self.eng[(addr >> 5) & 3]
+            return e.bp_pc | (int(e.bp_en) << 8) | (int(e.bp_hit) << 9)
         a = addr - 0x8020
         if a < 12:
             k, r = a // 4, a % 4
@@ -400,11 +480,19 @@ class Chip:
             for m in range(n - TDC_LAT - 1, n):
                 self._tdc(m, advance=False)
         self._tdc(n)
+        y0_lo = self.eng[0].y & 0xFFFF
+        iset0 = 0
+        bp_hit_now = [False] * NENG
+        en_was = [e.enabled for e in self.eng]
         for e in self.eng:
-            if e.live:
+            rst_k = bool(req and (req[0] >> e.idx & 1))
+            bp_match = e.enabled and e.live and e.bp_en and (e.pc == e.bp_pc) and not rst_k
+            eng_en = e.live and not bp_match
+            bp_hit_now[e.idx] = bp_match
+            if eng_en:
                 self._stamp(e, vis, prev)
             e.tick = False
-            if e.cfg["nco_inc"] and e.live:
+            if e.cfg["nco_inc"] and eng_en:
                 e.nco += (e.cfg["nco_inc"] + e.adj) & M32
                 if e.nco >> 32:
                     e.tick = True
@@ -416,16 +504,31 @@ class Chip:
                     e.nco = (e.nco - (err >> e.cfg["pll_p"])) & M32
                     if e.cfg["pll_i"]:
                         e.adj = (e.adj - (err >> e.cfg["pll_i"])) & M32
-            if e.live:
+            if eng_en:
                 w, s, c = self._exec(e, vis)
                 writes[e.idx] += w
                 irq_set |= s
                 irq_clr |= c
+                if e.idx == 0:
+                    iset0 = s
         #each engine's pins go through a register of its own before the
         #shared one, so they land a clock after the engine set them
         writes, self.pend = self.pend, writes
         for e in self.eng:
             e.live = e.enabled
+            if bp_hit_now[e.idx]:
+                e.enabled = False
+                e.live = False
+                e.bp_hit = True
+        if self.dac_en:
+            dsum = self.dac_acc + self.dac_val
+            self.dac_acc = dsum & 0xFFFF
+            self.dac_out = (dsum >> 16) & 1
+        else:
+            self.dac_acc = 0
+            self.dac_out = 0
+        if self.dac_auto and (iset0 >> 7 & 1):
+            self.dac_val = y0_lo
         was = self.out
         #engine 0 moving pin 4 through its output register
         fw = any(not d and m >> DTC_PIN & 1 for m, v, d in writes[0])
@@ -434,7 +537,7 @@ class Chip:
         self.dfq = dfq
         for addr, w in self.hw:
             if addr == 0x8010:
-                self._host_land(addr, w)
+                self._host_land(addr, w, en_was)
         #the dtc takes its code on the clock pin 4 changes, the edge leaves
         #with the clock's end
         if (self.out ^ was) >> DTC_PIN & 1:
@@ -443,7 +546,7 @@ class Chip:
                                    (self.out >> DTC_PIN) & 1, code))
         for addr, w in self.hw:
             if addr != 0x8010:
-                self._host_land(addr, w)
+                self._host_land(addr, w, en_was)
         self.hw = []
         self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
         if req:

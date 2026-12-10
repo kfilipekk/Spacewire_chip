@@ -11,6 +11,7 @@ PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
 ENGINES = 3
 TMR, RESYNC, SEU, LOCK = 0x8018, 0x8019, 0x801A, 0x801B
+DAC_VAL, DAC_CTRL, DBG_STEP = 0x801C, 0x801D, 0x801E
 #command byte modes: HOLD keeps the address, FLIP alternates lo and hi of a
 #32 bit register, so a fifo streams in one frame
 HOLD, FLIP = 0x40, 0x20
@@ -156,6 +157,27 @@ class Pemu:
     def pins(self, out=0, dirs=0, od=0):
         self.write(0x8010, [out & 0xFFFF, out >> 16, dirs & 0xFFFF, dirs >> 16,
                             od & 0xFFFF, od >> 16])
+
+    def pin19(self, a, b, mode_and=False):
+        #pin 19 is pin a xor (mode_and=False) or and (mode_and=True) pin b
+        self.write(0x8017, [(a & 31) | ((b & 31) << 8) | (int(bool(mode_and)) << 15)])
+
+    #sigma-delta vcxo dac on uo[7]
+    def dac_set(self, val):
+        self.write(DAC_VAL, [val & 0xFFFF])
+
+    def dac_ctrl(self, en=True, auto=False):
+        self.write(DAC_CTRL, [int(bool(en)) | (int(bool(auto)) << 1)])
+
+    #hardware debugger: single-step and per-engine 6-bit pc breakpoint
+    def step(self, mask):
+        self.write(DBG_STEP, [mask & ((1 << ENGINES) - 1)])
+
+    def breakpoint(self, e, pc, en=True):
+        self.write(ENG_BASE + 0x20 * e + 17, [(pc & 63) | (int(bool(en)) << 8)])
+
+    def bp_hits(self):
+        return self.read(DBG_STEP, 1)[0] & ((1 << ENGINES) - 1)
 
     #time unit
     def tdc_pins(self, pin1, pin2):
