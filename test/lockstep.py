@@ -61,7 +61,7 @@ class Lockstep:
         self.ext = 0          #what the outside drives on every pin
         self.ext_changed = Event()
         self.used = 0
-        self.top = dut.user_project
+        self.top = dut.user_project.u_core
         #the ring runs free from when it is picked, which the model is told
         self.ring_t = None
         cocotb.start_soon(self._ring())

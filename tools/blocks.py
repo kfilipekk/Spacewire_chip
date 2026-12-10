@@ -21,6 +21,8 @@ def unesc(s):
 
 def hier(name):
     #block a hierarchical net or instance name sits in, None if anonymous
+    if name.startswith("u_core."):
+        name = name[7:]
     m = re.match(r"eng_g\[(\d)\]_u_eng", name)
     if m:
         return "eng" + m.group(1)
@@ -116,13 +118,14 @@ def vote_cells(comps, nets, outs):
         return s
 
     seeds, names = [], set(n for n, _ in nets)
+    pfx = "u_core." if any(n.startswith("u_core.") for n in names) else ""
     for nname in sorted(names):
         #the pin out registers, named after the engine port they reach
-        if re.match(r"eng_g\[0\]_u_eng\.pins_now\[\d+\]$", nname):
+        if re.match(r"(?:u_core\.)?eng_g\[0\]_u_eng\.pins_now\[\d+\]$", nname):
             seeds.append(siblings(through(nname)))
     for j in range(18):
         #the delayed engine direction values, three engines a bit
-        six = ["dvq[%d]" % (j + 32 * k) for k in range(3)] + ["dmq[%d]" % (j + 32 * k) for k in range(3)]
+        six = ["%sdvq[%d]" % (pfx, j + 32 * k) for k in range(3)] + ["%sdmq[%d]" % (pfx, j + 32 * k) for k in range(3)]
         if all(n in names for n in six):
             seeds.append(siblings(set(six)))
 
@@ -154,12 +157,12 @@ def attribute(comps, nets, outs):
     #named in one copy with no twin in the others is top glue
     twins = defaultdict(set)
     for nname, _ in nets:
-        m = re.match(r"(eng|cfg)_g\[(\d)\](.*)$", nname)
+        m = re.match(r"(?:u_core\.)?(eng|cfg)_g\[(\d)\](.*)$", nname)
         if m:
             twins[(m.group(1), m.group(3))].add(m.group(2))
     alias = {}
     for nname, _ in nets:
-        m = re.match(r"(eng|cfg)_g\[(\d)\](.*)$", nname)
+        m = re.match(r"(?:u_core\.)?(eng|cfg)_g\[(\d)\](.*)$", nname)
         if m and len(twins[(m.group(1), m.group(3))]) == 1:
             alias[nname] = "glue"
     label, how, hops = spread(comps, nets, outs, alias)
@@ -167,7 +170,7 @@ def attribute(comps, nets, outs):
     #seeded and fenced by vote_cells. both are labelled after the spread so
     #the hop rule cannot walk out of them into the glue around them
     for nname, (c, _) in driving(comps, nets, outs).items():
-        if nname.startswith("dsel["):
+        if nname.startswith(("dsel[", "u_core.dsel[")):
             label[c], how[c] = "dtc", "seed"
     #only unnamed top cells join the vote: a named cell already belongs to
     #a block, and the fence keeps the input bushes from dragging the dtc

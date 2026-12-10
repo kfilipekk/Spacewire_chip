@@ -66,8 +66,8 @@ def rewrite(netlist):
     text = open(netlist).read()
     text = re.sub(r"\\(\S+) ", lambda m: plain(m.group(1)) + " ", text)
     #the ring would spin at zero delay, its cells get the rtl's delays
-    text = re.sub(r"sg13cmos5l_inv_1 (u_time_u_ring_g_\d+__u_inv) ", r"seu_ring_inv \1 ", text)
-    text = re.sub(r"sg13cmos5l_nand2_1 (u_time_u_ring_u_en) ", r"seu_ring_nand \1 ", text)
+    text = re.sub(r"sg13cmos5l_inv_1 ((?:u_core_)?u_time_u_ring_g_\d+__u_inv) ", r"seu_ring_inv \1 ", text)
+    text = re.sub(r"sg13cmos5l_nand2_1 ((?:u_core_)?u_time_u_ring_u_en) ", r"seu_ring_nand \1 ", text)
     nl = os.path.join(BUILD, "nl.v")
     open(nl, "w").write(text)
     return nl
@@ -143,6 +143,10 @@ def field(bit):
 TOP = "tt_um_kfilipekk_pemu"
 
 
+def is_top_mod(mod):
+    return mod == TOP or mod.startswith("pemu_core_Brtl")
+
+
 def state_labels(synth):
     pv = open(os.path.join(ROOT, "src", "generated", "pemu.v")).read().split("\n")
     mods, alias, extract = [], {}, {}
@@ -154,7 +158,7 @@ def state_labels(synth):
         if m:
             alias[(mods[-1][1], m.group(2))] = m.group(1)
         m = re.match(r"\s*assign (n\d+) = (\w+)\[(\d+):(\d+)\]; // extract", line)
-        if m and mods[-1][1] == TOP:
+        if m and is_top_mod(mods[-1][1]):
             extract[m.group(1)] = (m.group(2), int(m.group(4)))
     d = json.load(open(synth + ".json"))["modules"]["tt_um_kfilipekk_pemu"]
     names = defaultdict(list)
@@ -171,7 +175,7 @@ def state_labels(synth):
         m = re.match(r"(.*\.)?([^.\[]+)(?:\[(\d+)\])?$", k)
         pre, base, idx = m.group(1) or "", m.group(2), m.group(3)
         idx = int(idx) if idx is not None else None
-        if mod == TOP and base in extract:
+        if is_top_mod(mod) and base in extract:
             base, lo = extract[base]
             idx = lo + (idx or 0)
         return pre, alias.get((mod, base), base), idx
@@ -193,12 +197,12 @@ def state_labels(synth):
         reg = alias.get((mod, reg), reg)
         #a top register can carry the name of an engine port it drives, so
         #the prefix counts only for a register inside an engine or unit
-        cands = [split(k, TOP if mod == TOP else mod) for k in names[b]]
-        if mod == TOP:
+        cands = [split(k, mod) for k in names[b]]
+        if is_top_mod(mod):
             cands = [("", n, i) for p, n, i in cands]
         cands.sort(key=lambda c: (c[1] != reg, bool(re.match(r"n\d+$", c[1]))))
         pre, base, idx = cands[0]
-        name = SEEN_AS.get(base, base) if mod == TOP else base
+        name = SEEN_AS.get(base, base) if is_top_mod(mod) else base
         what = pre + (field(idx) if base == "r" else name + (f"[{idx}]" if idx is not None else ""))
         out[plain(inst)] = {"what": what,
                             "prefix": pre, "name": base, "bit": idx or 0, "mod": mod}
@@ -212,19 +216,19 @@ ELEM = {"omq": 32, "ovq": 32, "dmq": 32, "dvq": 32, "en_q": 1, "start_pc": 6, "t
 
 
 def region_of_state(inst, info):
-    m = re.match(r"u_prog_u_mem_wd_(\d+)_", inst)
+    m = re.match(r"(?:u_core_)?u_prog_u_mem_wd_(\d+)_", inst)
     if m:
         return f"eng{int(m.group(1)) // 32}"
-    m = re.match(r"cfg_g_(\d)_", inst)
+    m = re.match(r"(?:u_core_)?cfg_g_(\d)_", inst)
     if m:
         return f"eng{m.group(1)}"
-    pre, name, mod = info["prefix"], info["name"], info.get("mod")
+    pre, name, mod = info["prefix"], info["name"], info.get("mod") or ""
     if mod in ("time_unit_Brtl", "tdc_chan_Brtl"):
         return "time"
-    if mod in ("host_spi_Brtl", "prog_mem_Brtl"):
+    if mod == "host_spi_Brtl" or mod.startswith("prog_mem_Brtl"):
         return "host"
-    m = re.match(r"eng_g\[(\d)\]", pre)
-    if m and mod == "engine_Brtl":
+    m = re.match(r"(?:u_core\.)?eng_g\[(\d)\]", pre)
+    if m and mod.startswith("engine_Brtl"):
         return f"eng{m.group(1)}"
     if name in ELEM:
         #ghdl puts element 0 of an array in the top bits
@@ -243,7 +247,7 @@ def labels():
     for inst, (typ, conn) in cs.items():
         if inst in st:
             lab[inst] = {"region": region_of_state(inst, st[inst]), "what": st[inst]["what"]}
-        elif inst.startswith("u_pins"):
+        elif inst.startswith(("u_pins", "u_core_u_pins")):
             lab[inst] = {"region": "pins", "what": inst}
         elif "lgcp" in typ or "dlhrq" in typ:
             lab[inst] = {"region": region_of_state(inst, {"prefix": "", "name": ""}), "what": inst}

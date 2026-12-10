@@ -309,7 +309,7 @@ def check(reader):
             mine[("fenced" if not marked else "added", int(b[-1]))].append(r)
         if re.match(r"cfg\d$", b):
             mine[("cfg", int(b[-1]))].append(r)
-        m = re.match(r"u_prog\.u_mem\.wd\[(\d+)\]\.bt", name)
+        m = re.match(r"(?:u_core\.)?u_prog\.u_mem\.wd\[(\d+)\]\.bt", name)
         if m:
             #bank b is words 32b to 32b + 31, read by engine b
             mine[("bank", int(m.group(1)) // 32)].append(r)

@@ -230,7 +230,7 @@ def main():
     for k in ("line0", "line1", "line2"):
         pts = []
         for c, (cell, x, y, _) in comps.items():
-            m = re.match(r"u_time\.u_line%s\.g\[(\d+)\]\.u_dly(\d?)$" % k[-1], c)
+            m = re.match(r"(?:u_core\.)?u_time\.u_line%s\.g\[(\d+)\]\.u_dly(\d?)$" % k[-1], c)
             if m and cell in size:
                 w, h = size[cell]
                 pts.append((int(m.group(1)), m.group(2), x + w / 2, y + h / 2))
@@ -250,14 +250,14 @@ def main():
     #inverters in delay order, so the line follows uo[2] from the input on
     pts, nmux = [], 0
     for c, (cell, x, y, _) in comps.items():
-        if re.match(r"u_time\.u_dtc\.g\[\d+\]\.u_dmux$", c):
+        if re.match(r"(?:u_core\.)?u_time\.u_dtc\.g\[\d+\]\.u_dmux$", c):
             nmux += 1
             continue
-        m = re.match(r"u_time\.u_dtc\.lead\[(\d+)\]\.u_dinv$", c)
+        m = re.match(r"(?:u_core\.)?u_time\.u_dtc\.lead\[(\d+)\]\.u_dinv$", c)
         if m:
             key = (0, int(m.group(1)), 0)
         else:
-            m = re.match(r"u_time\.u_dtc\.g\[(\d+)\]\.d\[(\d+)\]\.u_dinv$", c)
+            m = re.match(r"(?:u_core\.)?u_time\.u_dtc\.g\[(\d+)\]\.d\[(\d+)\]\.u_dinv$", c)
             if not m:
                 continue
             key = (1, int(m.group(1)), int(m.group(2)))
@@ -281,7 +281,7 @@ def main():
                          "%d cells, %.0f um2" % (count["vote"], area["vote"]),
                          "the 2 of 3 vote on the 18 pins, and their merge"))
     #latch memory and ring outlined
-    for k, sel in (("prog", r"u_prog\.u_mem\."), ("ring", r"u_time\.u_ring\.")):
+    for k, sel in (("prog", r"(?:u_core\.)?u_prog\.u_mem\."), ("ring", r"(?:u_core\.)?u_time\.u_ring\.")):
         xs = [comps[c][1] for c in comps if re.match(sel, c)]
         ys = [comps[c][2] for c in comps if re.match(sel, c)]
         if not xs:

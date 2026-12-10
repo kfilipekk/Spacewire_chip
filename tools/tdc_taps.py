@@ -54,8 +54,8 @@ def parse(path):
     return wires, cells
 
 
-def buf_name(line, tap, j):
-    return "u_time\\.u_line%d\\.g\\[%d\\]\\.u_dly%s" % (line, tap, "" if j == 0 else j + 1)
+def buf_name(line, tap, j, pfx=""):
+    return "%su_time\\.u_line%d\\.g\\[%d\\]\\.u_dly%s" % (pfx, line, tap, "" if j == 0 else j + 1)
 
 
 def clock_at(wires, cells, pin):
@@ -79,6 +79,7 @@ def clock_at(wires, cells, pin):
 
 def line_taps(wires, cells, line, bufs, skew=False):
     #each tap's delay in ps, a list for rising edges and one for falling
+    pfx = "u_core\\." if any(k.startswith("u_core\\.") for k in cells) else ""
     flops = {}
     if skew:
         for b, (a, d) in wires.items():
@@ -90,7 +91,7 @@ def line_taps(wires, cells, line, bufs, skew=False):
         clk = [0.0] * TAPS
         for k in range(TAPS):
             for j in range(bufs):
-                name = buf_name(line, k, j)
+                name = buf_name(line, k, j, pfx)
                 if k or j:
                     at += wires[name + ".A"][1][edge]
                 at += cells[name][1][("A", "X")][edge]

@@ -38,16 +38,20 @@ proc snap_ff {net} {
     return ""
 }
 
+set pfx ""
+if {[llength [get_pins -quiet "u_core.u_time.u_line0.g\[0\].u_dly/A"]]} {
+    set pfx "u_core."
+}
 for {set l 0} {$l < 3} {incr l} {
-    create_clock -name t$l -period 1000 [get_pins "u_time.u_line$l.g\[0\].u_dly/A"]
+    create_clock -name t$l -period 1000 [get_pins "${pfx}u_time.u_line$l.g\[0\].u_dly/A"]
 }
 for {set l 0} {$l < 3} {incr l} {
     set fh [open "$env(OUT)_line$l.csv" w]
     puts $fh "tap,rise_ns,fall_ns,clk_ns,eff_rise_ns,eff_fall_ns"
     set pr -1e9; set pf -1e9; set bad 0; set ff_list {}
     for {set k 1} {$k <= $taps} {incr k} {
-        set net "u_time.u_line$l.tap\[$k\]"
-        lassign [arr "u_time.u_line$l.g\[[expr {$k - 1}]\].u_dly2/X"] r f
+        set net "${pfx}u_time.u_line$l.tap\[$k\]"
+        lassign [arr "${pfx}u_time.u_line$l.g\[[expr {$k - 1}]\].u_dly2/X"] r f
         #a falling edge can be reported from the clock's fall, 500 ns on
         if {$f > 250.0} { set f [expr {$f - 500.0}] }
         set ff [snap_ff $net]
@@ -70,13 +74,13 @@ for {set l 0} {$l < 3} {incr l} {
 }
 #the dtc, if there is one: each stage's delay is its chain, the arrival at
 #its mux's delayed input less the bypass input, for a rise and a fall
-if {[llength [get_pins -quiet "u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
-    create_clock -name td -period 1000 [get_pins "u_time.u_dtc.lead\[0\].u_dinv/A"]
+if {[llength [get_pins -quiet "${pfx}u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
+    create_clock -name td -period 1000 [get_pins "${pfx}u_time.u_dtc.lead\[0\].u_dinv/A"]
     set fh [open "$env(OUT)_dtc.csv" w]
     puts $fh "stage,units,rise_ns,fall_ns,unit_rise_ps,unit_fall_ps"
     for {set k 0} {$k < 8} {incr k} {
-        lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A0"] r0 f0
-        lassign [arr "u_time.u_dtc.g\[$k\].u_dmux/A1"] r1 f1
+        lassign [arr "${pfx}u_time.u_dtc.g\[$k\].u_dmux/A0"] r0 f0
+        lassign [arr "${pfx}u_time.u_dtc.g\[$k\].u_dmux/A1"] r1 f1
         foreach v {f0 f1} { if {[set $v] > 250.0} { set $v [expr {[set $v] - 500.0}] } }
         set dr [expr {$r1 - $r0}]; set df [expr {$f1 - $f0}]; set u [expr {1 << $k}]
         puts $fh [format "%d,%d,%.4f,%.4f,%.1f,%.1f" $k $u $dr $df [expr {$dr * 1000 / $u}] [expr {$df * 1000 / $u}]]
