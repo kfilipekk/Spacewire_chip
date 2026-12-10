@@ -1,6 +1,7 @@
 #make model     the python model and assembler tests
 #make test      rtl tests and the bus model self checks
 #make gl        gate level on a local harden, the nl netlist like ci (TAG=x)
+#make ip        wishbone b4 and axi4-lite full-core tests
 #make formal    every proof in formal/
 #make seu       single events on a post cts netlist, N more runs (NL=netlist)
 #make area      quick yosys area estimate
@@ -11,7 +12,7 @@ ENV   := . scripts/env.sh >/dev/null &&
 TAG   ?= x
 N     ?= 1000
 
-.PHONY: sdf model test gl seu formal area harden setup clean
+.PHONY: sdf model test gl seu formal ip area harden setup clean
 model:
 	$(ENV) python3 -m pytest -q tools
 
@@ -40,6 +41,9 @@ seu:
 formal:
 	$(ENV) $(MAKE) -C formal
 
+ip:
+	$(ENV) $(MAKE) -C ip
+
 area:
 	./scripts/area.sh
 
@@ -52,3 +56,4 @@ setup:
 clean:
 	rm -rf test/sim_build test/results.xml test/__pycache__ test/*.fst test/gate_level_netlist.v
 	$(MAKE) -C formal clean
+	$(MAKE) -C ip clean

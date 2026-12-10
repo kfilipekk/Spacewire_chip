@@ -1,52 +1,32 @@
-# ip: wishbone wrapper for pemu
+# ip: bus wrappers for pemu_core
 
-`pemu_wb.vhdl` is a wishbone b4 classic slave that drives the same
-internal register bus that `host_spi` drives, so a cpu can read and
-write every register the spi host can. 16 bit data bus, 16 bit word
-addresses, same map as `docs/architecture.md`.
+`pemu_core.vhdl` exposes the synchronous register bus seam (`bus_addr`,
+`bus_wdat`, `bus_we`, `bus_re`, `bus_take`, `bus_rdat`, `host_irq`) and
+generics (`ENGINES_N`, `PROG_DEPTH`, `FIFO_DEPTH`).
 
-## the seam
+## wrappers
 
-`pemu_top.vhdl` does not expose this bus today. it only exposes spi
-pins (`ui_in(2:0)`, `uo_out(0)`). inside, `host_spi` drives and the
-register logic reads these signals (names from `pemu_top.vhdl`):
-
-| signal | width | dir from bus view | meaning |
-| --- | --- | --- | --- |
-| `addr` | `unsigned(15 downto 0)` | in | word address, stable during strobe |
-| `wdat` | `std_logic_vector(15 downto 0)` | in | write data, stable during `we` |
-| `rdat` | `std_logic_vector(15 downto 0)` | out | read data, see timing below |
-| `we` | `std_logic` | in | single clock write strobe |
-| `re` | `std_logic` | in | single clock read strobe |
-| `take` | `std_logic` | in | single clock pulse when the host clocks the first bit of a read word, pops rx |
-
-`pemu_wb` has these as ports (`bus_addr`, `bus_wdat`, `bus_rdat`,
-`bus_we`, `bus_re`, `bus_take`) with the same widths and types, ready
-to wire to a core whose top exposes the seam.
+* `pemu_wb.vhdl` + `pemu_wb_top.vhdl`: wishbone b4 classic slave (16 bit
+  data, 16 bit word addresses, same map as `pemu_core.vhdl`).
+* `pemu_axil_top.vhdl`: axi4-lite slave (32 bit data carrying 16 bit
+  register words in bits 15:0 at word-aligned byte addresses `addr << 2`,
+  independent aw/w ordering, backpressure-safe r/b channels).
 
 ## timing
 
-* writes: `we` one clock, `addr` and `wdat` stable that clock. the core
-  registers them on the next edge.
-* reads: `re` one clock with `addr` stable. the core registers plain
-  reads on the next edge, program bank reads one edge later still
-  (`hr_rd` pipeline). `host_spi` samples `bus_rdat` on the third clock
-  after the strobe. `pemu_wb` holds `re` for two clocks (so the rx
-  tracking `rq` lines up for `take`), samples `bus_rdat` on the third
-  clock, and acks on the fourth. `take` pulses for one clock with ack.
-  the core ignores it except on rx lo reads with data, where it pops.
-  unlike spi there is no fetch ahead, so each wishbone rx lo read
-  returns the head and then pops it.
+* writes: `bus_we` one clock with `bus_addr` and `bus_wdat` stable.
+* reads: `bus_re` held for two clocks (aligning the core's `rq` rx-pop
+  tracker), `bus_rdat` sampled on the third clock after the first `bus_re`
+  (covering plain registers, engine registers and program bank reads), and
+  `bus_take` pulsed for one clock to pop the rx fifo head on rx_lo reads.
 
-## what is done and what remains
+## tests
 
-done: `pemu_wb.vhdl` (no dependency on `src/`, ghdl clean) and a
-behavioural check `tb_pemu_wb.vhdl` (write then read, 16 bit words).
-
-remains: exposing the seam as ports of a new top entity is a small rtl
-change to make after the tapeout freeze. `pemu_top` (`tt_um_..._pemu`)
-cannot be rewired without touching `src/`, which stays frozen, so a
-copy free `pemu_core_wb.vhdl` wrapper is not possible today. after the
-freeze, add a top that instantiates the engines, program memory, time
-unit and pin logic with the seam as ports, then wire `pemu_wb.bus_*`
-straight to it. clock and reset are shared.
+run `make -C ip` to run:
+* `tb_pemu_wb.vhdl` (ghdl unit check of `pemu_wb`)
+* `tb_pemu_wb_top.v` (full-core wishbone b4 sim: id, scratch, write lock,
+  program load/readback, engine run, pins, irq, rx fifo pop)
+* `tb_pemu_axil_top.v` (full-core axi4-lite sim: same checks plus split
+  aw/w ordering and rready/bready backpressure)
+* parameterized synthesis check (`ENGINES_N=2`, `PROG_DEPTH=32`,
+  `FIFO_DEPTH=4`)
