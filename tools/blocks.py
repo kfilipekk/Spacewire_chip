@@ -26,6 +26,12 @@ def hier(name):
     m = re.match(r"eng_g\[(\d)\]_u_eng", name)
     if m:
         return "eng" + m.group(1)
+    #vhdl u32_arr(0 to 2) packs engine 0 at bits 95:64, engine 2 at 31:0
+    m = re.match(r"(?:dv|dm|ov|om)\[(\d+)\]$", name)
+    if m:
+        i = int(m.group(1))
+        if 0 <= i < 96:
+            return "eng%d" % (2 - i // 32)
     if name.startswith("u_prog."):
         return "prog"
     m = re.match(r"cfg_g\[(\d)\]_u_cfg", name)
@@ -34,13 +40,21 @@ def hier(name):
     m = re.match(r"u_time\.u_line(\d)", name)
     if m:
         return "line" + m.group(1)
+    if name.startswith("u_time.u_htap"):
+        return "htap"
     if name.startswith("u_time.u_ring"):
         return "ring"
-    if name.startswith("u_time.u_dtc"):
+    if name.startswith("u_time.u_dtc") or name == "dtc_q":
         return "dtc"
-    if name.startswith("u_time."):
+    if name.startswith("u_time.") or name.startswith("t_dat["):
         return "tdc"
-    if name.startswith("u_host."):
+    if name.startswith("u_pins.") or name.startswith("cp_q["):
+        return "pins"
+    if re.match(r"dac_(acc|val|out|en|auto)(?:\[\d+\])?$", name):
+        return "dac"
+    if re.match(r"(?:bp_(?:pc|en|hit|match)|dbg_step)(?:\[\d+\])?$", name):
+        return "dbg"
+    if name.startswith("u_host.") or re.match(r"(?:addr|bus_wdat)\[\d+\]$|(?:bus_we|re|take|miso)$", name):
         return "host"
     if re.match(r"(clknet|delaynet|clk$|clk_regs$)", name):
         return "clock"
@@ -97,7 +111,7 @@ def vote_cells(comps, nets, outs):
             nxt = set()
             for n in front:
                 for c in share[n]:
-                    if comps[c][0].startswith(PASS_GATES) and len(fanin[c]) == 1:
+                    if classify_inst(c, comps[c][0]) is None and comps[c][0].startswith(PASS_GATES) and len(fanin[c]) == 1:
                         for o in fanout[c] - got:
                             got.add(o)
                             nxt.add(o)
@@ -117,6 +131,25 @@ def vote_cells(comps, nets, outs):
                         s |= through(pins[c][p], 1)
         return s
 
+    def closure(seed):
+        known, todo, added = set(seed), set(), set()
+        for n in known:
+            todo |= share[n]
+        while True:
+            take = [c for c in todo if c not in added
+                    and classify_inst(c, comps[c][0]) is None
+                    and not comps[c][0].startswith(SEQ_GATES)
+                    and all(n in known for n in fanin[c])]
+            if not take:
+                break
+            for c in take:
+                added.add(c)
+                todo.discard(c)
+                for o in fanout[c]:
+                    known.add(o)
+                    todo |= share[o]
+        return added
+
     seeds, names = [], set(n for n, _ in nets)
     pfx = "u_core." if any(n.startswith("u_core.") for n in names) else ""
     for nname in sorted(names):
@@ -133,21 +166,24 @@ def vote_cells(comps, nets, outs):
     for seed in seeds:
         if len(seed) < 7 or len(seed) > 20:
             continue
-        known, todo, added = set(seed), set(), set()
-        for n in known:
-            todo |= share[n]
-        while True:
-            take = [c for c in todo if c not in added and not comps[c][0].startswith(SEQ_GATES)
-                    and all(n in known for n in fanin[c])]
-            if not take:
-                break
-            for c in take:
-                added.add(c)
-                todo.discard(c)
-                for o in fanout[c]:
-                    known.add(o)
-                    todo |= share[o]
-        block |= added
+        block |= closure(seed)
+
+    #v3.1 triplicated pin register pad voters (maj3 on cp_q triples) and
+    #the open drain uio pad_out/pad_oe gates fed by them
+    for j in range(30):
+        tri = ["%scp_q[%d]" % (pfx, j + 30 * k) for k in range(3)]
+        if all(n in names for n in tri):
+            seed = set()
+            for n in tri:
+                seed |= through(n, 2)
+            block |= closure(seed)
+    for b in range(8):
+        nine = ["%scp_q[%d]" % (pfx, j + 30 * k) for j in (6 + b, 14 + b, 22 + b) for k in range(3)]
+        if all(n in names for n in nine):
+            seed = set()
+            for n in nine:
+                seed |= through(n, 2)
+            block |= closure(seed)
     return block
 
 
