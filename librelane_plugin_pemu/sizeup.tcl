@@ -36,10 +36,15 @@ if { $ws >= 0 } {
 } else {
     set_dont_touch_objects
     global_route -start_incremental
-    set hmargin [expr {[info exists ::env(GRT_RESIZER_HOLD_SLACK_MARGIN)] ? $::env(GRT_RESIZER_HOLD_SLACK_MARGIN) : 0.05}]
+    set hmargin [expr {[info exists ::env(GRT_RESIZER_HOLD_SLACK_MARGIN)] ? $::env(GRT_RESIZER_HOLD_SLACK_MARGIN) : 0.10}]
     log_cmd repair_timing -setup -setup_margin $::env(_PEMU_MARGIN) \
-        -hold_margin $hmargin -sequence "sizeup" \
+        -sequence "sizeup" \
         -skip_pin_swap -skip_gate_cloning -skip_buffering -skip_buffer_removal -skip_last_gasp
+    #upsizing can speed up short paths at the fast corner; fix any hold
+    #violations before rerouting
+    if { [worst_slack -min] < $hmargin } {
+        log_cmd repair_timing -hold -hold_margin $hmargin -setup_margin 0.0
+    }
     set ws [worst_slack -max]
     set wh [worst_slack -min]
     write_metric_num pemu__sizeup__ws_estimate $ws
