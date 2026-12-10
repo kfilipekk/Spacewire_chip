@@ -25,10 +25,14 @@ BLOCKS = [
     ("line0", "TDC delay line 0", "#c4302f"),
     ("line1", "TDC delay line 1", "#c4302f"),
     ("line2", "TDC delay line 2", "#c4302f"),
+    ("htap", "TDC half-tap (u_htap)", "#ff2a2a"),
     ("ring", "Ring oscillator", "#c4302f"),
     ("tdc", "TDC channels and control", "#4a3aa7"),
     ("dtc", "Output DTC", "#00868b"),
+    ("dac", "Sigma-delta VCXO DAC", "#56b4e9"),
+    ("pins", "Triplicated pin registers", "#c9b800"),
     ("vote", "TMR voter", "#8c510a"),
+    ("dbg", "HW debugger", "#9b4dca"),
     ("host", "Host SPI", "#008300"),
     ("glue", "Top glue", "#8c8a84"),
     ("clock", "Clock tree", "#2b2b2b"),
@@ -37,6 +41,7 @@ BLOCKS = [
 ]
 NAME = {k: n for k, n, _ in BLOCKS}
 COLOUR = {k: c for k, _, c in BLOCKS}
+FLOP = re.compile(r"sg13cmos5l_s?df")
 
 
 def find_lef(def_path):
@@ -155,21 +160,23 @@ def main():
     dw, dh = x1 - x0, y1 - y0
     rh = rows[1][1] - rows[0][1] if len(rows) > 1 else 3.78
     core = sum(n * step * rh for _, _, n, step in rows)
-    area, count = Counter(), Counter()
+    area, count, flops = Counter(), Counter(), Counter()
     for c, (cell, _, _, _) in comps.items():
         w, h = size.get(cell, (0.0, 0.0))
         area[label[c]] += w * h
         count[label[c]] += 1
+        if FLOP.match(cell):
+            flops[label[c]] += 1
     logic = [c for c in comps if label[c] != "phys"]
     logic_area = sum(area[k] for k in area if k != "phys")
     util = logic_area / core if core else 0.0
     #report
-    print("%s: %d components, %d cells, core %.0f um2, utilisation %.1f%%" % (build, len(comps), len(logic), core, util * 100))
+    print("%s: %d components, %d cells, %d flops, core %.0f um2, utilisation %.1f%%" % (build, len(comps), len(logic), sum(flops.values()), core, util * 100))
     hw = Counter(how[c] for c in logic)
     print("attributed by name %d, by named net %d, by block seed %d, by propagation %d in %d rounds, left %d (%.2f%%), %d port named nets reassigned" % (
         hw["name"], hw["net"], hw["seed"], hw["hop"], len(hops), hw["none"], 100.0 * hw["none"] / len(logic), nshared))
     for k, n, _ in BLOCKS:
-        print("  %-28s %6d cells %10.0f um2 %5.1f%% of die" % (n, count[k], area[k], 100 * area[k] / (dw * dh)))
+        print("  %-28s %6d cells %5d flops %10.0f um2 %5.1f%% of die" % (n, count[k], flops[k], area[k], 100 * area[k] / (dw * dh)))
     #layout, die in um scaled to px
     S = 0.78
     ML, MT, CW = 40, 110, 330
@@ -273,13 +280,41 @@ def main():
         hop = sum(((pts[i + 1][1] - pts[i][1]) ** 2 + (pts[i + 1][2] - pts[i][2]) ** 2) ** 0.5 for i in range(len(pts) - 1))
         callouts.append((xy[0], NAME["dtc"] + " (thread)",
                          "%d inverters, %d muxes, %.0f um2" % (len(pts), nmux, area["dtc"]),
-                         "%.1f mm of hops, with its 7 dsel select flops" % (hop / 1000)))
+                         "%.1f mm of hops, with its %d dsel select flops" % (hop / 1000, flops["dtc"])))
+    if count["htap"]:
+        hx = [comps[c][1] + size.get(comps[c][0], (0.0, 0.0))[0] / 2 for c in comps if label[c] == "htap"]
+        hy = [comps[c][2] + size.get(comps[c][0], (0.0, 0.0))[1] / 2 for c in comps if label[c] == "htap"]
+        q = px(hx[0], hy[0])
+        p.append('<circle cx="%.1f" cy="%.1f" r="5" fill="none" stroke="#fff" stroke-width="3"/>' % q)
+        p.append('<circle cx="%.1f" cy="%.1f" r="5" fill="none" stroke="%s" stroke-width="1.8"/>' % (q[0], q[1], COLOUR["htap"]))
+        callouts.append((q, NAME["htap"],
+                         "%d kept buf_1, %.0f um2" % (count["htap"], area["htap"]),
+                         "channel 2 half-tap interleave offset"))
+    if count["dac"]:
+        dx = [comps[c][1] for c in comps if label[c] == "dac"]
+        dy = [comps[c][2] for c in comps if label[c] == "dac"]
+        callouts.append((px(pct(dx, 0.5), pct(dy, 0.5)), NAME["dac"],
+                         "%d cells (%d flops), %.0f um2" % (count["dac"], flops["dac"], area["dac"]),
+                         "16-bit sigma-delta vcxo dac on uo[7]"))
+    if count["pins"]:
+        pxs = [comps[c][1] for c in comps if label[c] == "pins"]
+        pys = [comps[c][2] for c in comps if label[c] == "pins"]
+        callouts.append((px(pct(pxs, 0.5), pct(pys, 0.5)), NAME["pins"],
+                         "%d kept dfrbpq_1 flops, %.0f um2" % (flops["pins"], area["pins"]),
+                         "3 copies x 30 voted pad bits (u_pins)"))
     if count["vote"]:
         vx = [comps[c][1] for c in comps if label[c] == "vote"]
         vy = [comps[c][2] for c in comps if label[c] == "vote"]
+        vdesc = "2 of 3 pad voters on triplicated pins" if count["pins"] else "the 2 of 3 vote on the 18 pins, and their merge"
         callouts.append((px(pct(vx, 0.5), pct(vy, 0.5)), NAME["vote"],
                          "%d cells, %.0f um2" % (count["vote"], area["vote"]),
-                         "the 2 of 3 vote on the 18 pins, and their merge"))
+                         vdesc))
+    if count["dbg"]:
+        bx = [comps[c][1] for c in comps if label[c] == "dbg"]
+        by = [comps[c][2] for c in comps if label[c] == "dbg"]
+        callouts.append((px(pct(bx, 0.5), pct(by, 0.5)), NAME["dbg"],
+                         "%d cells (%d flops), %.0f um2" % (count["dbg"], flops["dbg"], area["dbg"]),
+                         "per-engine pc breakpoints (bp_pc)"))
     #latch memory and ring outlined
     for k, sel in (("prog", r"(?:u_core\.)?u_prog\.u_mem\."), ("ring", r"(?:u_core\.)?u_time\.u_ring\.")):
         xs = [comps[c][1] for c in comps if re.match(sel, c)]
@@ -295,7 +330,7 @@ def main():
         for st in ('stroke="#fff" stroke-width="3.5"', 'stroke="#222" stroke-width="1.4" stroke-dasharray="5 3"'):
             p.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" %s/>' % (a, b, (bx1 - bx0) * S, (by1 - by0) * S, st))
         if k == "prog":
-            nl = sum(1 for c in comps if re.match(sel, c) and comps[c][0].startswith("sg13cmos5l_dl"))
+            nl = sum(1 for c in comps if re.match(sel, c) and comps[c][0].startswith("sg13cmos5l_dlh"))
             callouts.append(((a + (bx1 - bx0) * S, b + (by1 - by0) * S / 2), "Latch program memory (dashed box)",
                              "%d latches, %d clock gates, %.0f um2" % (nl, len(xs) - nl, area[k]), "with its read muxes and write decode"))
         else:
@@ -309,7 +344,7 @@ def main():
         key = (int(comps[c][1] // G), int(comps[c][2] // G))
         bins[label[c]][key] += 1
         tot[key] += 1
-    for k in ("eng0", "eng1", "eng2", "prog", "cfg", "tdc", "dtc", "vote", "host", "glue"):
+    for k in ("eng0", "eng1", "eng2", "prog", "cfg", "tdc", "dtc", "dac", "pins", "vote", "dbg", "host", "glue"):
         if not bins[k]:
             continue
         def score(key):
@@ -323,22 +358,23 @@ def main():
     #callouts in a column right of the die, in the order of their targets
     callouts.sort(key=lambda c: c[0][1])
     cx = DX + dw * S + 40
-    ys, last = [], MT + 10
+    step = min(62.0, (dh * S + 40.0) / max(1, len(callouts)))
+    ys, last = [], MT + 10.0
     for (ax, ay), _, _, _ in callouts:
-        y = max(ay - 10, last)
+        y = max(ay - 10.0, last)
         ys.append(y)
-        last = y + 62
-    over = last - 62 - (MT + dh * S - 40)
+        last = y + step
+    over = last - step - (MT + dh * S + 10.0)
     if over > 0:
-        ys = [max(MT + 10 + 62 * i, y - over) for i, y in enumerate(ys)]
+        ys = [max(MT + 10.0 + step * i, y - over) for i, y in enumerate(ys)]
     for ((ax, ay), t, d1, d2), ty in zip(callouts, ys):
         pts = "%.1f,%.1f %.1f,%.1f %.1f,%.1f" % (cx - 6, ty - 4, cx - 22, ty - 4, ax, ay)
         p.append('<polyline points="%s" fill="none" stroke="#fff" stroke-width="3" opacity="0.9"/>' % pts)
         p.append('<polyline points="%s" fill="none" stroke="#222" stroke-width="1"/>' % pts)
         p.append('<circle cx="%.1f" cy="%.1f" r="2.2" fill="#222"/>' % (ax, ay))
         p.append(svg_text(cx, ty, t, 13, weight="bold"))
-        p.append(svg_text(cx, ty + 17, d1, 12, fill="#52514e"))
-        p.append(svg_text(cx, ty + 33, d2, 12, fill="#52514e"))
+        p.append(svg_text(cx, ty + 16, d1, 11.5, fill="#52514e"))
+        p.append(svg_text(cx, ty + 31, d2, 11.5, fill="#52514e"))
     #scale bar
     a, b = DX + dw * S - 220, DY + dh * S + 22
     p.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#222" stroke-width="2"/>' % (a, b, a + 200 * S, b))
