@@ -57,7 +57,8 @@ Outside signals are one waveform of transitions at fractional clock times
 that drives both.
 
 The time unit is modelled down to the picosecond: the model knows the
-simulated delay line has 180 ps taps, works out how many taps an edge got
+simulated delay line has 180 ps taps (the routed v3.1 layout measures 138 to
+142 ps typical, 92 to 94 ps fast, 221 to 227 ps slow), works out how many taps an edge got
 through before each clock, and applies the same calibration arithmetic, so
 TDC stamps are compared exactly too, down to an edge a whole number of taps
 before a clock, where the model takes the tap as passed, as the simulator
@@ -96,6 +97,12 @@ and SymbiYosys proves them with the GHDL plugin by k-induction:
 | top | TMR: a pin register copy off the vote names its engine (one per copy) |
 | top | with TMR off, three pin register copies that are equal stay equal |
 | top | no program or configuration latch write enable rises with the lock shut or an engine running |
+| top | hardware debugger: single-step (`0x801e`) advances a stopped engine by exactly 1 clock; a breakpoint (`bp_pc` + `bp_en`) halts the engine on exact PC match and raises uo[1] |
+| top | pin 19 coincidence: outputs `A XOR B` when mode bit 15 is 0 and `A AND B` when mode bit 15 is 1 |
+
+All four proof tasks pass (`make formal`, 75 assertions total: `engine` 6,
+`engine_eq` 40, `host` 1, `top` 28), and every new v3.1 property was checked
+against a deliberate mutation.
 
 `formal/engine_eq.sby` checks the engine against a second statement of the
 ISA, `formal/engine_spec.vhdl`, written from the model and not from the RTL.
@@ -148,43 +155,67 @@ runs, and compares the fault and count every clock:
   words, with the word a frame fetches ahead at its end not popped, and a
   held address read and written several times
 
+## Post-layout RC PEX (ngspice + PSP 103.6)
+
+OpenSTA checks the routed layout with NLDM cell tables. To verify transistor
+physics, pulse survival and even-inverter rise/fall cancellation directly,
+`scripts/pex_sim.py` extracts the routed TDC line 0 (384 `buf_1` + 192
+`dfrbpq_1` snap-flop loads), the 8-bit x 4-inv DTC (1,024 `inv_1` + 8
+`mux2_1`) and the `half_tap` / interleaved `ch2-ch1` launch path together
+with all 1,429 routed OpenRCX SPEF RC nets and runs `ngspice` transient
+sweeps with the IHP SG13CMOS5L PSP 103.6 MOS models (`mos_ff` 1.32 V -40 C,
+`mos_tt` 1.20 V 25 C, `mos_ss` 1.08 V 125 C):
+
+| Macro (routed `eng22e` SPEF) | Fast (1.32 V, -40 C) | Typ (1.20 V, 25 C) | Slow (1.08 V, 125 C) | OpenSTA agreement / check |
+| --- | --- | --- | --- | --- |
+| TDC line 0, 192 taps (rise / fall) | 18.159 / 17.797 ns (94.6 / 92.7 ps/tap) | 27.550 / 26.780 ns (143.5 / 139.5 ps/tap) | 43.701 / 42.471 ns (227.6 / 221.2 ps/tap) | 0.9 to 1.7% vs OpenSTA; 2.55 ns pulse survives cleanly (`1.320 ns` out at slow) |
+| 8-bit x 4-inv DTC span (code 255 - 0) | 21.791 / 21.798 ns (85.5 ps/unit) | 32.769 / 32.787 ns (128.5 ps/unit) | 51.809 / 51.846 ns (203.2 ps/unit) | 0.03 / 0.05 / 0.07% r/f asymmetry; 3.0 ns pulse survives all 1,024 inverters (`3.10-3.21 ns` out) |
+| `u_htap` + `ch2-ch1` launch skew (`eng22e`) | `u_htap` 149.9 / 101.7 ps; skew 710.2 / 589.0 ps | `u_htap` 253.8 / 167.5 ps; skew 1105.6 / 873.8 ps | `u_htap` 436.2 / 287.2 ps; skew 1756.6 / 1300.4 ps | within 0.4% of OpenSTA (`1100.8 / 883.0 ps` typ) |
+
 ## Faults in the gate netlist
 
 Injecting into flops of the RTL only finds what the vote was built to
-catch. `tools/seu_campaign.py` injects into the eng20 netlist after clock
-tree synthesis and the resizer (52,251 cells: 3,279 flops, 1,974 latches,
-129 clock gates, the clock tree and every buffer the flow added), with
+catch. `tools/seu_campaign.py` injects into the post-CTS gate netlist with
 behavioural models of the cells checked against the PDK's on every input.
 One fault a run, on a cell picked uniformly at random, at a random time in
 the first 680 clocks of `uart_tx` sending four bytes, two of them pushed
-over SPI while it runs: a bit flip in a flop or latch (seu), a 300 ps
-pulse on a cell's output at any time (set) or across a rising clock edge
-(set_edge). Each run is compared with an undisturbed one on every output
+over SPI while it runs: a bit flip in a flop or latch (`seu`), a 300 ps
+pulse on a cell's output at any time (`set`) or across a rising clock edge
+(`set_edge`). Each run is compared with an undisturbed one on every output
 for 760 clocks. In TMR mode all three engines run and uo[1] going high is
-the flag; plain mode is engine 0 alone with TMR off. 7216 runs, 72 of them
-controls with nothing injected, all clean. Rates with 95% intervals:
+the flag; plain mode is engine 0 alone with TMR off.
 
-| mode | fault | runs | pins wrong | unflagged wrong | hang |
-| --- | --- | --- | --- | --- | --- |
-| TMR | seu | 1467 | 0.55% (0.28-1.07) | 0.41% (0.19-0.89) | 0.14% |
-| plain | seu | 959 | 5.32% (4.07-6.92) | 2.61% (1.77-3.82) | 2.71% |
-| TMR | set | 1188 | 0.08% (0.01-0.48) | 0 | 0 |
-| plain | set | 785 | 0.13% (0.02-0.72) | 0 | 0.13% |
-| TMR | set_edge | 1771 | 0.79% (0.47-1.32) | 0.45% (0.23-0.89) | 0.34% |
-| plain | set_edge | 974 | 1.54% (0.94-2.53) | 0.92% (0.49-1.75) | 0.62% |
+Two campaigns quantify the effect of triplicating the pin registers in v3.1
+(`src/pin_copies.v`): the v2 baseline (`eng20`, 52,251 cells, 7,216 runs, 72
+controls) vs. v3.1 (`eng22`, 54,487 cells: 3,420 flops, 1,974 latches, 129
+clock gates; 7,200 runs, 77 controls, all clean). v3.1 rates with Wilson 95%
+intervals:
 
-Upsets in the engines themselves never reached the pins in TMR mode, 0 of
-2596 across the three engines, where 40 of 246 in engine 0 did in plain
-mode. Every TMR failure was in logic the engines share, the single points
-the vote cannot cover: the pin and direction registers (six upsets, each a
-wrong level and no flag), the host port (its address, strobes and read
-path, mostly hangs), the reset tree, and three gates of the voter itself
-on an edge. A flip of the TMR mode bit, found by hand, turns the vote off.
+| mode | fault | runs | pins wrong | unflagged wrong (SDC) | hang | v2 baseline wrong / SDC |
+| --- | --- | --- | --- | --- | --- | --- |
+| TMR | seu | 995 | 0.50% (0.21-1.17) | 0.10% (0.02-0.57) | 0.40% | 0.55% / 0.41% |
+| plain | seu | 1127 | 4.26% (3.23-5.60) | 2.48% (1.72-3.57) | 1.77% | 5.32% / 2.61% |
+| TMR | set | 848 | 0.00% (0.00-0.45) | 0.00% (0.00-0.45) | 0.00% | 0.08% / 0.00% |
+| plain | set | 880 | 0.11% (0.02-0.64) | 0.11% (0.02-0.64) | 0.00% | 0.13% / 0.00% |
+| TMR | set_edge | 2105 | 0.38% (0.19-0.75) | 0.10% (0.03-0.35) | 0.24% | 0.79% / 0.45% |
+| plain | set_edge | 1168 | 1.63% (1.04-2.53) | 1.20% (0.72-2.00) | 0.43% | 1.54% / 0.92% |
+
+Faults in the engines never reached the pins in TMR mode: 0 of 2,103 across
+all fault kinds (0 of 716 upsets; in v2: 0 of 2,596 all kinds, 0 of 1,131
+upsets), against 40 of 260 engine-0 upsets in plain mode. Triplicating the
+pin registers eliminated the v2 pin-register SPOF (`pins`: 6 of 8 TMR upsets
+in v2 -> 0 of 14 in v3.1, and 0 of 23 in plain mode), cutting TMR silent SEU
+by 4.1x (0.41% to 0.10%) and TMR `set_edge` silent SDC by 4.5x (0.45% to
+0.10%). Every remaining v3.1 TMR failure was in single-copy shared logic:
+the host SPI port (9 of 13 failures: 5 SEUs and 4 `set_edge`, 8 hangs and 1
+silent `bus_wdat[5]` upset), the clock tree (2 `set_edge`), the reset tree
+(1 `set_edge`) and one voter gate (`set_edge`). Program and configuration
+latches (`dlhrq`) had 0 of 318 TMR failures.
 
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at
 the end of a run are not counted, and a flip in a flop never yet written
-counts as masked. `docs/seu_gl.csv` has every run, and
+counts as masked. `docs/seu_gl.csv` has every v3.1 run, and
 `python3 tools/seu_campaign.py report` rebuilds the tables.
 `tools/avf.py` splits them by region and element, and `docs/rha_fmeca.md`
 takes them into a single points list, a rate budget and an FMECA.
@@ -211,9 +242,10 @@ kept from the resizer, so the cells simulated are the cells placed.
 ## Running it
 
 ```sh
-python3 -m pytest -q tools      #model and programs
-make test                       #rtl: unit, lockstep, random
+python3 -m pytest -q tools      #model, assembler, wcet, sdk and programs (220 tests)
+make test                       #rtl: unit, lockstep, random, fault, v3.1 (59 tests)
 RANDOM_SEEDS=200 make test      #more seeds
 RANDOM_ONLY=1003 make test      #replay one
-make formal
+make formal                     #75 psl assertions across 4 tasks
+make ip                         #wishbone b4, axi4-lite and 2/32/4 param synth
 ```
