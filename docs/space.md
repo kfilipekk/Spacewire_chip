@@ -611,6 +611,43 @@ limits it: the ~104 to 217 ps mean is the TDC's floor quantization and
 caps the lowest reference frequency at 57 Hz (a 1 Hz PPS needs host
 unwrapping or a divider).
 
+#### Autonomous VCXO GPSDO
+
+With the v3.1 16-bit sigma-delta VCXO DAC on `uo[7]` (`dac_en=1, dac_auto=1`
+at 0x801d, latching engine 0's `Y[15:0]` on `irq 7`) and `dtc_auto` on `uo[2]`
+(0x802f bit 10), `programs/auto_gpsdo.pasm` (30 words, one bank on engine 0)
+disciplines an external VCXO/OCXO and steers a phase-locked output pulse with
+zero host SPI traffic during acquisition and tracking. The host pushes two
+startup words (the nominal reference period `N_nom` in 24.8 clocks, held in
+the CRC register via `lc load`/`lc read`, and the initial midscale DAC code
+0x8000). The first PPS edge on TDC channel 0 (`stsel 32`) locks the initial
+deadline `X`; each cycle advances `X` by `N_nom`, fires a 4-clock pulse on
+`uo[2]` at `T = X`, stamps the next PPS, computes `e = X - stamp`, updates the
+PI integrator `Y += e << KI_SHIFT`, latches `(Y + (e << KP_SHIFT))[15:0]` via
+`irq 7`, and restores `Y`.
+
+On the model (`tools/test_auto_gpsdo.py`) against a closed-loop VCXO plant
+(+/-50 ppm pull over 16 bits, RC low-pass filter of tau = 250 clocks on
+`uo[7]`, `N_nom = 1000` clocks):
+
+- Initial +20 ppm and -20 ppm crystal offsets converge autonomously to
+  -22.4 ppb and -30.5 ppb mean residual frequency error (0.118-0.121 ppm
+  rms), locking `uo[2]` phase to 4.3-6.5 ps rms about mean (129-247 ps worst
+  raw).
+- At the typical corner (139 ps tap, 136 ps DTC unit, `phase_off = 0.63`
+  clocks), full autonomous mode holds -39.9 ppb and 236.7 ps worst raw phase
+  error, against +20.05 ppm and 43.1 ns drift open-loop (`dac_auto` off) and
+  10.55 ns clock-grid error with `dtc_auto` off.
+- Re-calibrated across fast, typical and slow corners (-25 ppm offset), mean
+  frequency error stays within -49.8 to +74.8 ppb and worst raw phase within
+  156.5 to 308.2 ps; a mid-run +20 to +35 ppm thermal step re-locks to
+  -19.8 ppb and 74.6 ps worst phase with zero host traffic.
+
+What limits it: the simulation scales the PPS period to 1000 clocks (16.7 us)
+so 130 cycles run in seconds; a real 1 Hz PPS needs a larger `N_nom` (or
+divided reference) and loop gains shifted down to match the slower RC filter
+and VCXO sensitivity.
+
 ### Optical PPM
 
 Deep-space optical links (CCSDS 142.0-B) send one short pulse per symbol in
@@ -649,6 +686,145 @@ What it does not model is the optical front end (laser pulse shaping, APD/SNSPD
 comparator walk) and CCSDS SCPPM coding; the receiver pushes one symbol a word,
 so sustained 3 Msym/s readout would exceed the 7.5 MHz SPI read ceiling unless
 packed or decimated.
+
+### Cosmic-ray muon telescope and dual-SPAD LIDAR
+
+`programs/muon_tot.pasm` (13 words per engine) combines three v3.1 hardware
+features for particle coincidence and dual-SPAD timing: pin 19 configured as
+hardware `AND` (0x8017 bit 15 = 1) of detector A (pin 0, TDC channel 1 plus
+half-tap interleaved channel 2 via 0x802f bit 11) and detector B (pin 18,
+TDC channel 0), and `set edge, 3` for rising-to-falling Time-over-Threshold
+(ToT). Single-detector dark counts leave pin 19 low and produce zero FIFO
+traffic. Because pin 19 wakes the engines 1 clock after coincidence while TDC
+stamps arrive 4 clocks after sampling, executing `set edge, 3` immediately
+after `wait 1 gpio 19` flushes any stale dark-count stamp before the live
+coincidence rising stamp lands (for `|ToF| <= 1` clock, ~16 ns). Each engine
+pushes two 24.8 words per event: `t_rise` and `ToT = t_fall - t_rise`.
+
+On the model (`tools/test_muon_tot.py`) with 40 interspersed single-detector
+dark counts and 48 dual-scintillator muons (36 to 120 ns ToT, +/-0.4 to
++/-6.0 ns ToF):
+
+- Hardware dark-count rejection is 100.0% (40/40 isolated and 40/40
+  interspersed dark counts rejected, 0 false triggers) and upward/downward
+  direction discrimination is 48/48 (100%).
+- At the typical corner (140 ps tap, ~70 ps interleaved), combining Ch1+Ch2
+  via `host/tdc_cal.py` reduces detector A edge RMS from 36.8 to 21.1 ps,
+  ToT RMS from 57.7 to 29.1 ps (1.98x), and dual-detector ToF RMS from 50.9
+  to 41.2 ps (at the 180 ps sim corner: edge 58.6 to 27.9 ps, ToT 81.3 to
+  34.4 ps, ToF 77.8 to 60.8 ps). Fast (92 ps) and slow (220 ps) corners scale
+  proportionally with 40/40 direction accuracy.
+
+What limits it: consecutive rising and falling stamps on the same engine
+require pulse widths >= 2 clocks (33.4 ns at 60 MHz), and the 1-cycle flush
+window requires `|ToF| <= 1` clock (~16 ns). Analog scintillator/SPAD pulse
+walk is not modelled.
+
+### TMR micro-thruster pulse driver
+
+`programs/thruster_pwm.pasm` (10 words) runs in lockstep on all three engines
+in TMR mode (0x8018 bit 0 = 1) to fire deterministic minimum-impulse-bit (MIB)
+valve pulses on `uo[2]` through `dtc_auto`. For each pulse the host pushes
+`T_start` and duration `dt` (>= 3.0 clocks, 50 ns at 60 MHz) in 24.8 clocks;
+both leading and trailing edges take their own `T[7:0]` fraction through the
+DTC.
+
+On the model (`tools/test_thruster_pwm.py`) at the typical corner (136 ps DTC
+unit, `dtc_cal = 124`):
+
+- Across 32 fractional widths from 50 to 500 ns, pulse-width accuracy is
+  113.8 ps rms (310.8 ps worst) with `dtc_auto` on, against 6833.8 ps rms
+  (13.41 ns worst, 60x worse) with `dtc_auto` off. Across fast, typical and
+  slow corners crossing the 24.8 timebase wraparound, width error stays within
+  46.5 to 107.7 ps rms.
+- Injecting mid-pulse single-engine upsets (corrupted PC, corrupted deadline
+  `T`, or flipped pin-register copy on engines 1 or 2) produces 0 spurious
+  pulses and 0.0 ps pulse-width glitch on `uo[2]`, names the upset engine in
+  `fault`, increments `seu`, and heals cleanly on `resync(0)`. Without TMR,
+  the same mid-pulse PC upset truncates a 300.0 ns pulse to 66.7 ns (233.3 ns
+  error).
+
+What limits it: the DTC auto fraction reads engine 0's `T[7:0]` directly
+(outside the 2-of-3 pad voter), so an upset in engine 0's fractional `T`
+register alone can shift sub-clock edge timing while the voter still prevents
+spurious valve openings or whole-clock misfires.
+
+### Deep-space PN-code ranging
+
+`programs/pn_range.pasm` (15 words on engine 0) drives a 127-chip maximal-length
+m-sequence (`x^7 + x + 1`, `lc_poly = 0x60`) autonomously out of the hardware
+line-code LFSR through `uo[2]`'s auto DTC (0x802f bit 10) at fractional chip
+periods with zero host FIFO traffic after startup, reporting its initial
+deadline `T_0` once for range referencing. `programs/pn_range_rx.pasm` (5 words
+on engine 1) stamps both rising and falling return edges on TDC channel 1
+(`stsel = 33`, `edge = 3`). On the model (`tools/test_pn_range.py`) at
+3.90 Mchip/s (15.37 clocks/chip), `dtc_auto` places chip edges to 79.5 ps rms
+(against 4.70 ns on the clock grid with auto off). Internal loopback calibrates
+fixed hardware latency to +0.4 ps (0.007 cm two-way). Over 4 code epochs
+(258 transitions) through a turnaround channel with heavy Gaussian edge jitter:
+46.0 ps rms (0.69 cm two-way / 1.38 cm one-way) at 500 ps jitter, 29.3 ps rms
+(0.44 cm two-way) at 1 ns jitter, and 113.9 ps rms (1.71 cm two-way / 3.41 cm
+one-way) at 2 ns rms edge jitter (11.6x to 40.6x processing gain over
+single-pulse ranging, against sqrt(258) = 16.1). Multi-delay acquisition from
+0.41 to 19.43 us (62 m to 2.91 km two-way) at 1 ns jitter holds 0.81 cm rms.
+What it does not model is the RF carrier/transponder front end, Doppler chip-rate
+scaling, and sustained SPI readout past the 7.5 MHz ceiling at high chip rates.
+
+### Zero-ADC 1200 bps BPSK telemetry
+
+FUNcube and SO-131 style CubeSat beacons carry 1200 bps BPSK on a low IF
+(12 to 48 kHz) where a 180-degree carrier reversal shifts rising zero crossings
+by half a period. `programs/bpsk_rx.pasm` (30 words on one engine, 18 to 19
+clocks an edge) stamps rising edges of a comparator-squared IF on TDC channel 1
+(`stsel = 33`, `edge = 1`), computes `dt = stamp - prev` and the signed phase
+residual `r = dt - T_nom` on chip, flags `|r| > T_nom / 4` on bit 31 and on a
+set pin, and pushes one word an edge. On the model (`tools/test_bpsk_rx.py`),
+the on-chip reversal flag alone decodes a clean 128-bit DBPSK payload with
+`0xEB90` sync and CRC-16 with 0/160 bit errors (64/64 flips detected). Using
+the residual stream with blind 2x-squared CFO recovery and multi-cycle phasor
+integration decodes with 0 bit errors across +/-1% carrier frequency offset
+(-10,000 to +10,000 ppm) at both 12 kHz (10 cycles/bit) and 48 kHz (40
+cycles/bit) IF ratios, holds 0 errors up to 14% of a carrier period rms
+zero-crossing jitter (rising to 6.8% BER at 18% and 18.8% at 24% on 12 kHz IF),
+and decodes an unscaled 60 MHz / 48 kHz IF / 1200 bps run (751,647 clocks) with
+0/12 bit errors. What it does not model is the analog IF filter, AGC, and
+Viterbi/Reed-Solomon FEC.
+
+### 1-bit radio-astronomy correlator
+
+With register 0x8017 bit 15 clear, pin 19 is the live hardware XOR of two
+input pins (antenna A on pin 0, antenna B on pin 1). `programs/correlator.pasm`
+(14 words) waits for a GPS-disciplined `wait time` gate deadline and samples
+pin 19 every 3 clocks (20 MS/s at 60 MHz) over identical 3-clock paths for
+`XOR = 0` and `XOR = 1`, pushing the integrated `XOR = 1` count. On the model
+(`tools/test_correlator.py`), sweeping a two-antenna 1.013 MHz VHF squared IF
+from 0 to 180 degrees in 10-degree steps recovers phase via `180 * p_xor` to
+1.097 deg rms over a 999-clock gate (333 samples) and 0.198 deg rms (0.400 deg
+worst) over a 3000-clock gate (1000 samples); with additive noise before the
+comparators it holds 0.90 deg rms at 25 dB SNR and 1.45 deg rms at 15 dB SNR.
+On correlated broadband Gaussian noise (`rho` in -0.9 to +0.9, 2000 samples),
+Van Vleck's arcsine law `sin((pi/2) * (1 - 2 * p_xor))` recovers `rho` to
+0.0216 rms. A single 1-bit XOR correlator measures `|phi|` in 0 to 180 degrees
+(quadrature sign needs a 90-degree LO branch) and expects an IF not locked to
+an exact subharmonic of 20 MHz.
+
+### Physical ring-oscillator entropy source
+
+`host/trng.py` turns the TDC calibration ring oscillator (`sel = 31` on channel
+1 or 2) into an on-demand physical entropy source by sampling raw 8-bit TDC
+code LSBs (`code & 1`), restoring channel selection afterward, running online
+NIST SP 800-90B / 800-22 style health checks (monobit frequency, runs, lag-1
+autocorrelation, repetition count and adaptive proportion), and conditioning
+via SHA-256, von Neumann whitening or 4x XOR folding (`random_bytes` and
+`csp_nonce` for `host/csp.py`). Because the ring in `tools/iss.py` is
+deterministic unless thermal phase jitter is injected, `tools/test_trng.py`
+verifies both sides honestly: with 20 ps/cycle Gaussian thermal period jitter
+across 160-clock (2.67 us) SPI reads, raw LSBs on channels 1 and 2 and all
+three conditioners pass every health check and seed distinct CSP v2 nonces;
+the jitter-free model ring (`runs p = 1.26e-40`, `r1 = +0.593`, `z = 13.4`),
+a stuck code ring (`rct max = 512`) and a stalled ring all fail and raise
+`TrngHealthError`. Real silicon thermal jitter and bias must be characterized
+on hardware before trusting raw entropy for flight cryptography.
 
 ## Beam test
 
