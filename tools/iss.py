@@ -165,18 +165,27 @@ class Chip:
         self.req = None    #a restart for the end of this clock: mask, pc, flush
         self.tb0 = 0  #timebase when the model starts, to match a running chip
         self.tdc_pin = [isa.PPS, 0, 0]  #channel inputs, 1 and 2 set by the host
-        self.cal = 92                    #taps a clock
+        self._cal = 92                   #taps a clock
+        self.recip = 712                 #2^16 / cal, updated by the divider
+        self.cal_win = 0                 #14 bit calibration window counter
+        self.cal_mx = 0                  #longest ring count in the window
+        self.div_step = 0                #restoring divider state (0..17)
+        self.div_rem = 0
+        self.div_quo = 0
         #a tap and a dtc inverter, scaled for a corner
         self.tap_ps, self.inv_ps = TAP_PS, INV_PS
         self.tdc_hits = {}               #clock -> [(channel, rise, stamp, code)]
+        self.tdc_stage3 = {}             #clock -> [(channel, rise, code, sample_n)]
         self.tdc_snap0 = [None] * 3
         self.tdc_last = [(0, 0, 0)] * 3  #(stamp, rise, code) as the host reads them
         self.tdc_count = [0] * 3
         #uo[2]'s dtc: the host's code, auto and the units a clock, engine
-        #0's code a clock late, channel 0's input, the code the last edge
-        #took and the edges as they leave
+        #0's code a clock late, channel 0's input, interleave, bg_cal, the
+        #code the last edge took and the edges as they leave
         self.dtc = 0
         self.dtc_auto = False
+        self.tdc_interleave = False
+        self.bg_cal = False
         self.dtc_cal = 93
         self.dfq = 0
         self.ch0 = 0
@@ -302,17 +311,39 @@ class Chip:
             self.pulse_edges.append(((self.n + 1) * PERIOD_PS, self.pulse))
         self.hw.append((addr, w))
 
+    @property
+    def cal(self):
+        return self._cal
+
+    @cal.setter
+    def cal(self, v):
+        self._cal = v & 0xFF
+        self.recip = 2047 if self._cal == 0 else min(2047, (1 << 16) // self._cal)
+
+    def _ring_on(self):
+        return (self.tdc_pin[1] == SRC_RING
+                or (not self.tdc_interleave and self.tdc_pin[2] == SRC_RING)
+                or self.ch0 == 1)
+
     def _host_land(self, addr, w):
         if addr == 0x8010:
             self.out_c = [(o & ~0xFFFF) | w for o in self.out_c]
         elif addr == 0x802C:
-            self.cal = w & 0xFF
+            self._cal = w & 0xFF
         elif addr == 0x802D:
             self.tdc_pin[1:] = [w & 31, (w >> 8) & 31]
+            if self.ring_ps is None and self._ring_on():
+                self.ring_ps = (self.n + 1) * PERIOD_PS
         elif addr == 0x802E:
             self.dtc_cal = w & 0xFF
         elif addr == 0x802F:
-            self.dtc, self.ch0, self.dtc_auto = w & 0xFF, (w >> 8) & 3, bool(w >> 10 & 1)
+            self.dtc = w & 0xFF
+            self.ch0 = (w >> 8) & 3
+            self.dtc_auto = bool(w >> 10 & 1)
+            self.tdc_interleave = bool(w >> 11 & 1)
+            self.bg_cal = bool(w >> 12 & 1)
+            if self.ring_ps is None and self._ring_on():
+                self.ring_ps = (self.n + 1) * PERIOD_PS
 
     def host_read(self, addr):
         #pin out and the time unit's registers as the host reads them
@@ -323,9 +354,11 @@ class Chip:
             k, r = a // 4, a % 4
             val, rise, code = self.tdc_last[k]
             return [val & 0xFFFF, val >> 16, (rise << 8) | code, self.tdc_count[k] & 0xFFFF][r]
-        return {12: self.cal, 13: self.tdc_pin[1] | (self.tdc_pin[2] << 8),
-                14: min(2047, (1 << 16) // self.cal),
-                15: self.dtc | (self.ch0 << 8) | (self.dtc_auto << 10) | (self.pulse << 15)}[a]
+        return {12: self._cal, 13: self.tdc_pin[1] | (self.tdc_pin[2] << 8),
+                14: self.recip,
+                15: self.dtc | (self.ch0 << 8) | (self.dtc_auto << 10)
+                    | (self.tdc_interleave << 11) | (self.bg_cal << 12)
+                    | (self.pulse << 15)}[a]
 
     def tb24(self):
         return (((self.n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
@@ -360,10 +393,12 @@ class Chip:
         dfq = dtc_frac(self.eng[0].t & 0xFF, self.dtc_cal)  #t as the dtc sees it
         if self.dtc_init is None:
             self.dtc_init = (self.out >> DTC_PIN) & 1
+            if self.ring_ps is None and self._ring_on():
+                self.ring_ps = 0
             #the lines ran before the model did: what they caught in the
             #last few clocks still comes out
             for m in range(n - TDC_LAT - 1, n):
-                self._tdc(m)
+                self._tdc(m, advance=False)
         self._tdc(n)
         for e in self.eng:
             if e.live:
@@ -505,31 +540,75 @@ class Chip:
             return (self.wave.init >> pin) & 1, None
         return lst[i - 1][1], int(lst[i - 1][0] * PERIOD_PS)
 
-    def _tdc(self, n):
+    def _tdc(self, n, advance=True):
         #the delay lines as the sims run them: an edge at whole picoseconds,
         #each tap tap_ps on. an edge shows once it is through the first tap,
         #its code is the taps it got through by the sample, and the stamp
         #comes out TDC_LAT clocks later. a tap that changes on the clock edge
         #itself counts as through, which is the order icarus takes
         now_ps = n * PERIOD_PS
-        recip = min(2047, (1 << 16) // self.cal)
-        for k, lvl, val, code in self.tdc_hits.get(n, []):
+        hits_now = self.tdc_hits.get(n, [])
+        for k, lvl, val, code in hits_now:
             self.tdc_last[k] = (val, lvl, code)
             self.tdc_count[k] += 1
-        pins = [CH0_SRC[self.ch0]] + self.tdc_pin[1:]
-        for k, pin in enumerate(pins):
-            lvl, edge_ps = self._src(pin, now_ps)
-            was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
-            if was is None or was == lvl:
-                continue
-            #the ring on channel 1 has the whole line, the rest stop a tap
-            #or two past a clock
-            top = TAPS if k == 1 and pin == SRC_RING else self.cal + 2
-            code = min((now_ps - edge_ps) // self.tap_ps, top)
-            p = code * recip
+        #stage 3 multiplies code by recip two clocks after sampling
+        for k, lvl, code, sample_n in self.tdc_stage3.pop(n, []):
+            p = code * self.recip
             frac = 255 if p >> 16 else p >> 8
-            val = ((((n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32
-            self.tdc_hits.setdefault(n + TDC_LAT, []).append((k, lvl, val, code))
+            val = ((((sample_n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) - frac) & M32
+            self.tdc_hits.setdefault(sample_n + TDC_LAT, []).append((k, lvl, val, code))
+        ring1 = self.tdc_pin[1] == SRC_RING
+        ring2 = (self.bg_cal and not self.tdc_interleave
+                 and self.tdc_pin[2] == SRC_RING and not ring1)
+        old_cal = self._cal
+        if advance:
+            #calibration: the longest ring count in each 16384 clock window
+            cal_en = ring1 or ring2
+            cal_ch = 1 if ring1 else 2
+            if cal_en:
+                for k, _, _, code in hits_now:
+                    if k == cal_ch and code > self.cal_mx:
+                        self.cal_mx = code
+            if self.cal_win == 0:
+                if cal_en and self.cal_mx >= 32:
+                    self._cal = self.cal_mx
+                self.cal_mx = 0
+            self.cal_win = (self.cal_win + 1) & 0x3FFF
+            #2^16 / cal, one quotient bit a clock, over and over
+            if self.div_step == 0:
+                self.div_rem = 0
+                self.div_quo = 0
+                self.div_step = 1
+            else:
+                r = ((self.div_rem & 0xFF) << 1) | (1 if self.div_step == 1 else 0)
+                if r >= old_cal:
+                    r -= old_cal
+                    qb = 1
+                else:
+                    qb = 0
+                q = ((self.div_quo & 0xFFFF) << 1) | qb
+                self.div_quo = q
+                self.div_rem = r
+                if self.div_step == 17:
+                    self.recip = 2047 if (q >> 11) else (q & 0x7FF)
+                    self.div_step = 0
+                else:
+                    self.div_step += 1
+        pins = [CH0_SRC[self.ch0], self.tdc_pin[1],
+                self.tdc_pin[1] if self.tdc_interleave else self.tdc_pin[2]]
+        half_ps = self.tap_ps // 2
+        for k, pin in enumerate(pins):
+            delay_ps = half_ps if (k == 2 and self.tdc_interleave) else 0
+            sample_ps = now_ps - delay_ps
+            lvl, edge_ps = self._src(pin, sample_ps)
+            was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
+            if was is None or was == lvl or edge_ps is None:
+                continue
+            #the calibrating ring has the whole line, the rest stop a tap
+            #or two past a clock
+            top = TAPS if (k == 1 and ring1) or (k == 2 and ring2) else old_cal + 2
+            code = min((sample_ps - edge_ps) // self.tap_ps, top)
+            self.tdc_stage3.setdefault(n + TDC_LAT - 2, []).append((k, lvl, code, n))
 
     def _stamp(self, e, vis, prev):
         n = self.n

@@ -22,6 +22,72 @@
 #it is taken as the lowest code that makes 255.
 
 TIME_BASE = 0x8020
+SEL_REG = TIME_BASE + 13
+CTRL_REG = TIME_BASE + 15
+INTERLEAVE_BIT = 1 << 11
+BG_CAL_BIT = 1 << 12
+RING = 31
+
+
+def _rw(pemu):
+    if hasattr(pemu, "read") and hasattr(pemu, "write"):
+        return pemu.read, pemu.write
+
+    def read(addr, n):
+        return [pemu.host_read(addr + i) for i in range(n)]
+
+    def write(addr, words):
+        for i, v in enumerate(words):
+            pemu.host_write(addr + i, v)
+
+    return read, write
+
+
+def interleave(pemu, on=True):
+    #route ch1's input through the half-tap buffer into ch2 (0x802f bit 11).
+    #mask bit 15 so a read-modify-write never toggles the test pulse
+    read, write = _rw(pemu)
+    ctrl = read(CTRL_REG, 1)[0] & 0x7FFF
+    ctrl = (ctrl | INTERLEAVE_BIT) if on else (ctrl & ~INTERLEAVE_BIT)
+    write(CTRL_REG, [ctrl])
+    return ctrl
+
+
+def background_cal(pemu, on=True, ch2_pin=0):
+    #run the ring oscillator on ch2 with bg_cal set (0x802f bit 12) so cal
+    #and recip track continuously while ch0 and ch1 stay live
+    read, write = _rw(pemu)
+    sel = read(SEL_REG, 1)[0] & 0x1F
+    pin2 = RING if on else (ch2_pin & 0x1F)
+    write(SEL_REG, [sel | (pin2 << 8)])
+    ctrl = read(CTRL_REG, 1)[0] & 0x7FFF
+    if on:
+        ctrl = (ctrl & ~INTERLEAVE_BIT) | BG_CAL_BIT
+    else:
+        ctrl &= ~BG_CAL_BIT
+    write(CTRL_REG, [ctrl])
+    return ctrl
+
+
+def combine_interleaved(code1, code2, cal, clock_hz=60_000_000, half_offset=0.5):
+    #combine ch1 and half-tap delayed ch2 raw codes into ps before ch1's
+    #sampling edge. unwraps ch2 if it landed on the clock after ch1
+    c2 = code2 - cal if code2 > code1 + 2 else code2
+    tap_ps = 1e12 / clock_hz / cal
+    return ((code1 + c2) / 2.0 + 0.5 + half_offset / 2.0) * tap_ps
+
+
+def stamp_interleaved(s1, s2, half_offset_ps=None, clock_hz=60_000_000, cal=None):
+    #combine ch1 and ch2 24.8 stamps for the same edge into a 24.16 stamp.
+    #ch2 sees the edge half_offset_ps later than ch1, so s2 is shifted back
+    period_ps = 1e12 / clock_hz
+    if half_offset_ps is None:
+        half_offset_ps = (0.5 * period_ps / cal) if cal else 70.0
+    d = (s2 - s1) & 0xFFFFFFFF
+    if d >= 0x80000000:
+        d -= 1 << 32
+    half_q16 = round(half_offset_ps / period_ps * 65536)
+    return ((s1 << 8) + ((d << 8) - half_q16) // 2) & 0xFFFFFFFFFF
 
 
 def collect(read, n, ch=1):
