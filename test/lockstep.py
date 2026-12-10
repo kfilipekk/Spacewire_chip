@@ -142,10 +142,21 @@ class Lockstep:
         self.chip.tdc_pin[1:] = [pin1, pin2]
         await self.h.write(0x802D, [pin1 | (pin2 << 8)])
 
-    async def xor(self, a, b):
-        #pin 19 is pin a xor pin b
+    async def xor(self, a, b, mode_and=False):
+        #pin 19 is pin a xor or and pin b
         self.chip.xor_pins = (a, b)
-        await self.h.write(0x8017, [a | (b << 8)])
+        self.chip.x_and = bool(mode_and)
+        await self.h.write(0x8017, [a | (b << 8) | (int(bool(mode_and)) << 15)])
+
+    async def dac(self, val=0, en=False, auto=False):
+        self.chip.dac_val = val & 0xFFFF
+        self.chip.dac_en = bool(en)
+        self.chip.dac_auto = bool(auto)
+        await self.h.write(0x801C, [self.chip.dac_val, int(self.chip.dac_en) | (int(self.chip.dac_auto) << 1)])
+
+    async def breakpoint(self, e, pc, en=True):
+        self.chip.breakpoint(e, pc, en)
+        await self.h.write(ENG_BASE + 0x20 * e + 17, [(pc & 63) | (int(bool(en)) << 8)])
 
     async def dtc(self, code=0, ch0=0, auto=False, cal=None, interleave=False, bg_cal=False):
         #uo[2]'s dtc code, and what channel 0 takes: 0 the pps, 1 the ring,
@@ -233,12 +244,12 @@ class Lockstep:
                 int(t.rx_pop.value), int(t.rst_eng.value), int(t.flush.value),
                 [(pc >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)])
 
-    async def run(self, clocks, check_pins=True, drain=None, host=None, at=None):
+    async def run(self, clocks, check_pins=True, drain=None, host=None, at=None, start=True):
         #with drain, an engine or a list of them, the rtl's words are read
         #over spi and the model pops on the clock the rtl does, so an engine
         #that waits on a full fifo waits on both. the model's words come
         #back, with what is still in its fifo at the end. host, a coroutine
-        #function, runs once the engines start; its writes to the dtc
+        #function, runs once the engines start; its writes to control/dtc
         #registers reach the model on the clock the rtl takes them. at maps a
         #clock to a function called just after it, to start host writes or
         #upset a register in both
@@ -250,12 +261,17 @@ class Lockstep:
         #the write returns a few clocks after enable is set, so watch for it
         #from before. signals read right at an edge still hold the old
         #value, so every read waits a picosecond past it
-        en_w = cocotb.start_soon(self.h.write(0x8016, [self.used]))
-        while True:
+        if start:
+            en_w = cocotb.start_soon(self.h.write(0x8016, [self.used]))
+            while True:
+                await RisingEdge(self.dut.clk)
+                await Timer(1, unit="ps")
+                if int(self.top.enable.value):
+                    break
+        else:
+            en_w = None
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
-            if int(self.top.enable.value):
-                break
         #enable is set for this clock: it is the model's clock 0
         chip = self.chip
         chip.tb0 = int(self.top.tb.value)
@@ -267,9 +283,12 @@ class Lockstep:
         chip.div_step = int(tu.step.value)
         chip.div_rem = int(tu.rem_v.value)
         chip.div_quo = int(tu.quo.value)
-        for e in range(NENG):
-            if self.used >> e & 1:
-                chip.start(e)
+        chip.dac_acc = int(self.top.dac_acc.value)
+        chip.dac_out = int(self.top.dac_out.value)
+        if start:
+            for e in range(NENG):
+                if self.used >> e & 1:
+                    chip.start(e)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
         self.t0 = t0
         if self.ring_t is not None:
@@ -278,10 +297,16 @@ class Lockstep:
         engines = [] if drain is None else [drain] if isinstance(drain, int) else list(drain)
         rtl_rx, model_rx = {e: [] for e in engines}, {e: [] for e in engines}
         if engines:
-            tasks.append(cocotb.start_soon(self._drain(engines, en_w, rtl_rx)))
+            if en_w is not None:
+                tasks.append(cocotb.start_soon(self._drain(engines, en_w, rtl_rx)))
+            else:
+                ev = Event()
+                ev.set()
+                tasks.append(cocotb.start_soon(self._drain(engines, ev.wait(), rtl_rx)))
         if host is not None:
             async def after():
-                await en_w
+                if en_w is not None:
+                    await en_w
                 await host()
             tasks.append(cocotb.start_soon(after()))
         for n in range(clocks):
@@ -293,8 +318,12 @@ class Lockstep:
             if restarts:
                 assert len(set(pcs[e] for e in restarts)) == 1, pcs
                 chip.restart(rs, pcs[restarts[0]], bool(flush))
-            if host is not None and int(self.top.we.value) and int(self.top.addr.value) in (0x802C, 0x802D, 0x802E, 0x802F):
-                chip.host_write(int(self.top.addr.value), int(self.top.wdat.value))
+            if int(self.top.we.value):
+                a = int(self.top.addr.value)
+                w = int(self.top.wdat.value)
+                if a in (0x8016, 0x8017, 0x8019, 0x801C, 0x801D, 0x801E, 0x802C, 0x802D, 0x802E, 0x802F) or \
+                   ((a >> 8) == 0x81 and not (a >> 7 & 1) and ((a >> 5) & 3) < NENG and (a & 31) in (0, 17)):
+                    chip.host_write(a, w)
             chip.step()
             for e in range(NENG):
                 q = chip.eng[e]
@@ -327,6 +356,8 @@ class Lockstep:
                 dirs = int(self.top.pin_dir.value) & MASK
                 assert out == chip.out & MASK, f"clock {n}: out rtl {out:05x} model {chip.out & MASK:05x}"
                 assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
+                uo7 = int(self.dut.uo_out.value) >> 7 & 1
+                assert uo7 == chip.uo7(), f"clock {n}: uo[7] rtl {uo7} model {chip.uo7()}"
                 dsel = int(self.top.dsel.value)
                 assert dsel == chip.dsel, f"clock {n}: dtc code rtl {dsel} model {chip.dsel}"
                 cal, recip = int(tu.cal.value), int(tu.recip.value)
@@ -336,6 +367,10 @@ class Lockstep:
                     rtl = [c & m for c in self.copies(reg)]
                     mod = [c & m for c in getattr(chip, reg + "_c")]
                     assert rtl == mod, f"clock {n}: {reg} copies rtl {rtl} model {mod}"
+            assert int(self.top.dac_val.value) == chip.dac_val, \
+                f"clock {n}: dac_val rtl {int(self.top.dac_val.value):04x} model {chip.dac_val:04x}"
+            assert int(self.top.bp_hit.value) == chip.bp_hits(), \
+                f"clock {n}: bp_hit rtl {int(self.top.bp_hit.value):03b} model {chip.bp_hits():03b}"
             irq = int(self.top.irq.value)
             assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
             fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)
