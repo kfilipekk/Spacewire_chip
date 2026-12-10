@@ -43,7 +43,7 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     pemu_stamp_t s;
     uint32_t v[40], got[8];
     uint16_t id, taps, seu, two[64];
-    uint8_t rise[6], fall[6];
+    uint8_t rise[6], fall[6], hits;
     size_t nr, nf, i;
     int k;
 
@@ -106,6 +106,24 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     CHECK(pemu_dtc_write(p, 77));
     CHECK(pemu_dtc_write(p, 200));
     CHECK(pemu_dtc_auto(p, 123, 1));
+    CHECK(pemu_pin19(p, 5, 6, 0));
+    CHECK(pemu_pin19(p, 10, 17, 1));
+    CHECK(pemu_dac_set(p, 0x8000u));
+    CHECK(pemu_dac_ctrl(p, 1, 0));
+    CHECK(pemu_dac_ctrl(p, 1, 1));
+    CHECK(pemu_dac_ctrl(p, 0, 0));
+    CHECK(pemu_breakpoint(p, 0, 12, 1));
+    CHECK(pemu_breakpoint(p, 2, 63, 0));
+    CHECK(pemu_step(p, 0x5u));
+    CHECK(pemu_bp_hits(p, &hits));
+    printf("r bp_hits %u\n", hits);
+    //seed bit 15 so rmw helpers must mask it off
+    CHECK(pemu_write1(p, (uint16_t)(PEMU_TIME + PEMU_TU_DTC), 0x852au));
+    CHECK(pemu_tdc_interleave(p, 1));
+    CHECK(pemu_tdc_interleave(p, 0));
+    CHECK(pemu_write1(p, (uint16_t)(PEMU_TIME + PEMU_TU_DTC), 0x8d2au));
+    CHECK(pemu_tdc_bg_cal(p, 1));
+    CHECK(pemu_tdc_bg_cal(p, 0));
     return 0;
 }
 

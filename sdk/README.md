@@ -12,13 +12,14 @@ same calls.
 - no floating point. Times are `int32_t` femtoseconds.
 - builds clean with `gcc -std=c99 -Wall -Wextra -Werror -pedantic
   -Wconversion`, and for a Cortex-M7 with `arm-none-eabi-gcc`, where it is
-  about 3.6 kB of code. It needs only the compiler's own helpers (64 bit
+  about 4.0 kB of code. It needs only the compiler's own helpers (64 bit
   division, and `memset` that gcc may emit).
 
 | File | What |
 | --- | --- |
 | `pemu.h`, `pemu.c` | the library |
 | `pemu_regs.h` | addresses, fields and ISA numbers, generated, do not edit |
+| `../regs/pemu.rdl` | SystemRDL 2.0 register map, generated alongside `pemu_regs.h` |
 | `test/sdk_test.c` | the program `tools/test_sdk.py` drives |
 
 ## Porting
@@ -77,8 +78,10 @@ functions, which return their value.
 | engines | `pemu_cfg_default`, `pemu_cfg_regs`, `pemu_nco_inc`, `pemu_program` (one bank or a pair), `pemu_start`, `pemu_stop`, `pemu_restart`, `pemu_status` | `DEFAULTS`, `cfg_regs`, `nco_inc`, `Pemu.program` and the rest |
 | FIFOs | `pemu_push` (any number of words in one flipped frame), `pemu_pop`, `pemu_pop_all` | `Pemu.push`, `pop`, `pop_all` |
 | TMR | `pemu_tmr_mode`, `pemu_program_tmr`, `pemu_resync`, `pemu_tmr_status`, `pemu_upsets` | `Pemu.program_tmr`, `resync`, `tmr_status` |
-| pins | `pemu_pins` | `Pemu.pins` |
-| time unit | `pemu_tdc_pins`, `pemu_taps`, `pemu_recip`, `pemu_calibrate`, `pemu_last_stamp`, `pemu_tdc_collect`, `pemu_ring_codes` | `Pemu.tdc_pins`, `calibrate`, `last_stamp`, `ring_codes`, `tdc_cal.collect` |
+| pins | `pemu_pins`, `pemu_pin19` (XOR or AND coincidence on pin 19) | `Pemu.pins`, `Pemu.pin19` |
+| DAC | `pemu_dac_set`, `pemu_dac_ctrl` (1-bit sigma-delta VCXO DAC on `uo[7]`) | `Pemu.dac_set`, `Pemu.dac_ctrl` |
+| debugger | `pemu_step`, `pemu_bp_hits`, `pemu_breakpoint` (single-step and 6-bit PC breakpoints) | `Pemu.step`, `Pemu.bp_hits`, `Pemu.breakpoint` |
+| time unit | `pemu_tdc_pins`, `pemu_tdc_interleave`, `pemu_tdc_bg_cal`, `pemu_taps`, `pemu_recip`, `pemu_calibrate`, `pemu_last_stamp`, `pemu_tdc_collect`, `pemu_ring_codes` | `Pemu.tdc_pins`, `calibrate`, `last_stamp`, `ring_codes`, `tdc_cal.interleave`, `background_cal`, `collect` |
 | DTC | `pemu_dtc_write`, `pemu_dtc_burst`, `pemu_dtc_measure` (the eight bursts), `pemu_dtc_weights`, `pemu_dtc_delay`, `pemu_dtc_best`, `pemu_dtc_skew`, `pemu_circ_mean`, `pemu_linear_fs` | `dtc_cal.burst`, `measure`, `DtcCal`, `skew`, `circ_mean`, `linear` |
 | MIL-STD-1553B | `pemu_m1553_parity`, `pemu_m1553_status`, `pemu_m1553_data`, `pemu_m1553_rt_define` | `m1553_*` |
 | RMAP | `pemu_rmap_crc8` | `rmap.crc8` |
@@ -98,20 +101,20 @@ floats, better done on the ground or once at start), and the higher layers
 in `host/` (supervisor, health, CSP, RMAP packets, AX.25), which are host
 policy rather than chip access.
 
-## The register header
+## The register header and SystemRDL map
 
-`pemu_regs.h` is written by `tools/gen_sdk.py` and nothing in it is copied
-by hand. Addresses come from the host map in the header of
-`src/vhdl/pemu_top.vhdl` and the time unit map in `src/vhdl/tdc.vhdl`,
-sizes from `src/vhdl/pemu_pkg.vhdl`, configuration field positions from
-`cfg_regs` in `host/pemu.py`, and the ISA numbers from `isa/isa.py`. Where
-two sources state the same number (the TMR registers, every configuration
-field, the status fields, the lock keys, the restart and resync bits) the
+`pemu_regs.h` and `regs/pemu.rdl` are written by `tools/gen_sdk.py` and
+nothing in them is copied by hand. Addresses come from the host map in the
+header of `src/vhdl/pemu_core.vhdl` and the time unit map in
+`src/vhdl/tdc.vhdl`, sizes from `src/vhdl/pemu_pkg.vhdl`, latch resets from
+`src/latch_regs.v`, configuration field positions from `cfg_regs` in
+`host/pemu.py`, time unit mode bits from `host/tdc_cal.py`, and the ISA
+numbers from `isa/isa.py`. Where two sources state the same number the
 generator checks they agree and stops if they do not.
 
 ```sh
-python3 tools/gen_sdk.py           #rewrite the header
-python3 tools/gen_sdk.py --check   #fail if it is out of date, as ci does
+python3 tools/gen_sdk.py           #rewrite sdk/pemu_regs.h and regs/pemu.rdl
+python3 tools/gen_sdk.py --check   #fail if either is out of date, as ci does
 ```
 
 ## How it is checked

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(ROOT, "host"))
 import dtc_cal  # noqa: E402
 import pemu  # noqa: E402
 import rmap  # noqa: E402
+import tdc_cal  # noqa: E402
 from iss import DTC_UNIT, INV_PS, TAP_PS, Chip  # noqa: E402
 from pasm import assemble  # noqa: E402
 from test_dtc_cal import GAP  # noqa: E402
@@ -220,6 +221,22 @@ def seq(p, words):
     p.write(dtc_cal.DTC, [77 & 255])
     p.write(dtc_cal.DTC, [200 & 255])
     dtc_cal.auto(p.write, 123, 1)
+    p.pin19(5, 6, False)
+    p.pin19(10, 17, True)
+    p.dac_set(0x8000)
+    p.dac_ctrl(True, False)
+    p.dac_ctrl(True, True)
+    p.dac_ctrl(False, False)
+    p.breakpoint(0, 12, True)
+    p.breakpoint(2, 63, False)
+    p.step(0x5)
+    r["bp_hits"] = [[p.bp_hits()]]
+    p.write(dtc_cal.DTC, [0x852A])
+    tdc_cal.interleave(p, True)
+    tdc_cal.interleave(p, False)
+    p.write(dtc_cal.DTC, [0x8D2A])
+    tdc_cal.background_cal(p, True)
+    tdc_cal.background_cal(p, False)
     return r
 
 
@@ -316,3 +333,9 @@ def test_nco_and_1553_words(build):
 
 def test_header_is_generated():
     subprocess.run([sys.executable, os.path.join(HERE, "gen_sdk.py"), "--check"], check=True)
+
+
+def test_strict_c99(tmp_path):
+    obj = str(tmp_path / "pemu.o")
+    subprocess.run(["gcc"] + CFLAGS + ["-Wconversion", "-Wshadow", "-I", SDK, "-c",
+                    os.path.join(SDK, "pemu.c"), "-o", obj], check=True)

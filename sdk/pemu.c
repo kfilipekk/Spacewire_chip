@@ -352,12 +352,98 @@ int pemu_pins(pemu_t *p, uint32_t out, uint32_t dirs, uint32_t od)
     return pemu_write(p, PEMU_PIN_OUT, w, 6, 0);
 }
 
+int pemu_pin19(pemu_t *p, unsigned pin_a, unsigned pin_b, int mode_and)
+{
+    uint16_t v = (uint16_t)(((pin_a & PEMU_PIN19_MASK) << PEMU_PIN19_A_SHIFT) |
+                            ((pin_b & PEMU_PIN19_MASK) << PEMU_PIN19_B_SHIFT) |
+                            ((mode_and ? 1u : 0u) << PEMU_PIN19_AND_BIT));
+    return pemu_write1(p, PEMU_PIN_XOR, v);
+}
+
+//sigma-delta vcxo dac on uo[7]
+
+int pemu_dac_set(pemu_t *p, uint16_t val)
+{
+    return pemu_write1(p, PEMU_DAC_VAL, val);
+}
+
+int pemu_dac_ctrl(pemu_t *p, int en, int auto_mode)
+{
+    uint16_t v = (uint16_t)(((en ? 1u : 0u) << PEMU_DAC_EN_BIT) |
+                            ((auto_mode ? 1u : 0u) << PEMU_DAC_AUTO_BIT));
+    return pemu_write1(p, PEMU_DAC_CTRL, v);
+}
+
+//hardware debugger
+
+int pemu_step(pemu_t *p, uint8_t mask)
+{
+    return pemu_write1(p, PEMU_DBG_STEP, (uint16_t)(mask & ALL));
+}
+
+int pemu_bp_hits(pemu_t *p, uint8_t *hits)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_DBG_STEP, &v)))
+        return err;
+    *hits = (uint8_t)(v & ALL);
+    return PEMU_OK;
+}
+
+int pemu_breakpoint(pemu_t *p, unsigned eng, unsigned pc, int en)
+{
+    uint16_t v;
+    if (eng >= PEMU_ENGINES)
+        return PEMU_EINVAL;
+    v = (uint16_t)(((pc & PEMU_BP_PC_MASK) << PEMU_BP_PC_SHIFT) |
+                   ((en ? 1u : 0u) << PEMU_BP_EN_BIT));
+    return pemu_write1(p, ENG(eng, PEMU_ENG_BP), v);
+}
+
 //time unit
 
 int pemu_tdc_pins(pemu_t *p, unsigned pin1, unsigned pin2)
 {
     return pemu_write1(p, TU(PEMU_TU_PINS),
                        (uint16_t)((pin1 << PEMU_TU_PIN1_SHIFT) | (pin2 << PEMU_TU_PIN2_SHIFT)));
+}
+
+int pemu_tdc_interleave(pemu_t *p, int on)
+{
+    //mask bit 15 so a read-modify-write never toggles the test pulse
+    uint16_t ctrl;
+    int err;
+    if ((err = pemu_read1(p, TU(PEMU_TU_DTC), &ctrl)))
+        return err;
+    ctrl = (uint16_t)(ctrl & ~(1u << PEMU_TU_PULSE_BIT));
+    if (on)
+        ctrl = (uint16_t)(ctrl | (1u << PEMU_TU_TDC_INTERLEAVE_BIT));
+    else
+        ctrl = (uint16_t)(ctrl & ~(1u << PEMU_TU_TDC_INTERLEAVE_BIT));
+    return pemu_write1(p, TU(PEMU_TU_DTC), ctrl);
+}
+
+int pemu_tdc_bg_cal(pemu_t *p, int on)
+{
+    //route ch2 to the ring with bg_cal set, masking bit 15 on 0x802f
+    uint16_t sel, ctrl;
+    int err;
+    if ((err = pemu_read1(p, TU(PEMU_TU_PINS), &sel)))
+        return err;
+    sel = (uint16_t)((sel & 0x1fu) |
+                     ((on ? (unsigned)PEMU_TU_SRC_RING : 0u) << PEMU_TU_PIN2_SHIFT));
+    if ((err = pemu_write1(p, TU(PEMU_TU_PINS), sel)))
+        return err;
+    if ((err = pemu_read1(p, TU(PEMU_TU_DTC), &ctrl)))
+        return err;
+    ctrl = (uint16_t)(ctrl & ~(1u << PEMU_TU_PULSE_BIT));
+    if (on)
+        ctrl = (uint16_t)((ctrl & ~(1u << PEMU_TU_TDC_INTERLEAVE_BIT)) |
+                          (1u << PEMU_TU_BG_CAL_BIT));
+    else
+        ctrl = (uint16_t)(ctrl & ~(1u << PEMU_TU_BG_CAL_BIT));
+    return pemu_write1(p, TU(PEMU_TU_DTC), ctrl);
 }
 
 int pemu_taps(pemu_t *p, uint16_t *cal)

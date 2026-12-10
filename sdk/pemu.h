@@ -108,9 +108,21 @@ int pemu_upsets(pemu_t *p, uint16_t *seu);
 
 //pins the host drives itself
 int pemu_pins(pemu_t *p, uint32_t out, uint32_t dirs, uint32_t od);
+int pemu_pin19(pemu_t *p, unsigned pin_a, unsigned pin_b, int mode_and);
+
+//sigma-delta vcxo dac on uo[7]
+int pemu_dac_set(pemu_t *p, uint16_t val);
+int pemu_dac_ctrl(pemu_t *p, int en, int auto_mode);
+
+//hardware debugger: single step and per-engine 6-bit pc breakpoint
+int pemu_step(pemu_t *p, uint8_t mask);
+int pemu_bp_hits(pemu_t *p, uint8_t *hits);
+int pemu_breakpoint(pemu_t *p, unsigned eng, unsigned pc, int en);
 
 //time unit
 int pemu_tdc_pins(pemu_t *p, unsigned pin1, unsigned pin2);
+int pemu_tdc_interleave(pemu_t *p, int on);
+int pemu_tdc_bg_cal(pemu_t *p, int on);
 int pemu_taps(pemu_t *p, uint16_t *cal);
 int pemu_recip(pemu_t *p, uint16_t *recip);
 //the ring on channel 1, wait() for about a millisecond, taps a clock
