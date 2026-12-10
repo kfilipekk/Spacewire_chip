@@ -147,15 +147,18 @@ class Lockstep:
         self.chip.xor_pins = (a, b)
         await self.h.write(0x8017, [a | (b << 8)])
 
-    async def dtc(self, code=0, ch0=0, auto=False, cal=None):
+    async def dtc(self, code=0, ch0=0, auto=False, cal=None, interleave=False, bg_cal=False):
         #uo[2]'s dtc code, and what channel 0 takes: 0 the pps, 1 the ring,
         #2 the test pulse. with auto engine 0's fraction of t at cal units
-        #a clock
+        #a clock. interleave routes ch1 through half a tap into ch2; bg_cal
+        #lets ch2's ring calibrate in the background
         if cal is not None:
             self.chip.dtc_cal = cal
             await self.h.write(0x802E, [cal])
         self.chip.dtc, self.chip.ch0, self.chip.dtc_auto = code, ch0, auto
-        await self.h.write(0x802F, [code | (ch0 << 8) | (auto << 10)])
+        self.chip.tdc_interleave, self.chip.bg_cal = interleave, bg_cal
+        await self.h.write(0x802F, [code | (ch0 << 8) | (auto << 10)
+                                    | (interleave << 11) | (bg_cal << 12)])
 
     async def _ring(self):
         await RisingEdge(self.top.u_time.ring_on)
@@ -256,6 +259,14 @@ class Lockstep:
         #enable is set for this clock: it is the model's clock 0
         chip = self.chip
         chip.tb0 = int(self.top.tb.value)
+        tu = self.top.u_time
+        chip.cal_win = int(tu.win.value)
+        chip.cal_mx = int(tu.mx.value)
+        chip._cal = int(tu.cal.value)
+        chip.recip = int(tu.recip.value)
+        chip.div_step = int(tu.step.value)
+        chip.div_rem = int(tu.rem_v.value)
+        chip.div_quo = int(tu.quo.value)
         for e in range(NENG):
             if self.used >> e & 1:
                 chip.start(e)
@@ -282,7 +293,7 @@ class Lockstep:
             if restarts:
                 assert len(set(pcs[e] for e in restarts)) == 1, pcs
                 chip.restart(rs, pcs[restarts[0]], bool(flush))
-            if host is not None and int(self.top.we.value) and int(self.top.addr.value) in (0x802E, 0x802F):
+            if host is not None and int(self.top.we.value) and int(self.top.addr.value) in (0x802C, 0x802D, 0x802E, 0x802F):
                 chip.host_write(int(self.top.addr.value), int(self.top.wdat.value))
             chip.step()
             for e in range(NENG):
@@ -318,6 +329,9 @@ class Lockstep:
                 assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
                 dsel = int(self.top.dsel.value)
                 assert dsel == chip.dsel, f"clock {n}: dtc code rtl {dsel} model {chip.dsel}"
+                cal, recip = int(tu.cal.value), int(tu.recip.value)
+                assert (cal, recip) == (chip.cal, chip.recip), \
+                    f"clock {n}: cal/recip rtl {(cal, recip)} model {(chip.cal, chip.recip)}"
                 for reg, m in (("out", VOTE_O), ("dir", VOTE_D), ("od", VOTE_D)):
                     rtl = [c & m for c in self.copies(reg)]
                     mod = [c & m for c in getattr(chip, reg + "_c")]

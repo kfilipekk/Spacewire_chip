@@ -757,3 +757,120 @@ async def ring_into_ch0_and_ch2(dut):
     assert len(a) == 2 and a == b, (a, b)
     gap = ((a[1] - a[0]) & 0xFFFFFFFF) / 256 * T_PS
     assert abs(gap - 32 * RING_HALF_PS) < 180, gap
+
+
+STAMP_X = """
+.program stamp_x
+    set stsel, {}
+    set edge, 1
+.wrap_target
+    wait stamp
+    mov x, stamp
+.wrap
+"""
+
+STAMP_LOOP = """
+.program stamp_loop
+    set stsel, {}
+    set edge, 1
+.wrap_target
+    wait stamp
+    mov isr, stamp
+    push
+.wrap
+"""
+
+
+@cocotb.test(skip=GL)
+async def tdc_interleaved_half_tap(dut):
+    #sweep rising edges into ch1 with tdc_interleave=1 (0x802f bit 11).
+    #ch2 sees ch1 delayed by half a tap (90 ps = half of 180 ps), so ch1
+    #and ch2 codes and stamps match rtl vs model clock-for-clock, codes
+    #differ by 0 or 1 tap as phase sweeps, and combining them halves
+    #quantization error
+    from tdc_cal import combine_interleaved
+    n_edges = 36
+    w = Waveform()
+    edges = []
+    for i in range(n_edges):
+        off_ps = 1000 + 25 * i  #900 ps = 5 full taps in 25 ps steps
+        clk = 20 + 20 * i
+        t_clk = clk - off_ps / T_PS
+        w.edge(0, t_clk, 1)
+        w.edge(0, t_clk + 5.0, 0)
+        edges.append((clk, int(t_clk * T_PS)))
+    ls = await setup(dut, w)
+    await ls.tdc(0, 3)  #ch2's mux ignored while interleave is set
+    await ls.tdc_cal(92)
+    await ls.dtc(interleave=True)
+    assert ((await ls.h.read(0x802F, 1))[0] >> 11) & 1 == 1
+    await ls.program(1, STAMP_X.format(33))
+    await ls.program(2, STAMP_X.format(34))
+
+    rtl_codes = {1: [], 2: []}
+    tu = ls.top.u_time
+
+    def sample_codes(n):
+        hv = int(tu.hit_v.value)
+        cd = int(tu.code.value)
+        rv = int(tu.rise_v.value)
+        if hv & 0b010 and rv & 0b010:
+            rtl_codes[1].append((cd >> 8) & 0xFF)
+        if hv & 0b100 and rv & 0b100:
+            rtl_codes[2].append(cd & 0xFF)
+
+    total = 20 * n_edges + 40
+    await ls.run(total, at={n: (lambda n=n: sample_codes(n)) for n in range(total)})
+
+    h1 = [cd for n, hs in sorted(ls.chip.tdc_hits.items()) for k, lvl, _, cd in hs if k == 1 and lvl == 1]
+    h2 = [cd for n, hs in sorted(ls.chip.tdc_hits.items()) for k, lvl, _, cd in hs if k == 2 and lvl == 1]
+    assert len(h1) == n_edges and len(h2) == n_edges, (len(h1), len(h2))
+    #every rising code in rtl matches the model
+    assert rtl_codes[1] == h1 and rtl_codes[2] == h2
+    diffs = [c1 - c2 for c1, c2 in zip(h1, h2)]
+    assert set(diffs) == {0, 1}, diffs
+
+    clk_hz = 1e12 / T_PS
+    cal_exact = T_PS / 180.0
+    e1, e12 = [], []
+    for (clk, edge_ps), c1, c2 in zip(edges, h1, h2):
+        true_dt = clk * T_PS - edge_ps
+        e1.append((c1 + 0.5) * 180.0 - true_dt)
+        e12.append(combine_interleaved(c1, c2, cal_exact, clock_hz=clk_hz) - true_dt)
+    rms = lambda xs: (sum(x * x for x in xs) / len(xs)) ** 0.5
+    s_rms, s_max = rms(e1), max(abs(x) for x in e1)
+    i_rms, i_max = rms(e12), max(abs(x) for x in e12)
+    dut._log.info(f"single rms {s_rms:.1f} max {s_max:.1f}, interleaved rms {i_rms:.1f} max {i_max:.1f} ps")
+    assert i_rms < s_rms * 0.55 and i_max < s_max * 0.55
+
+
+@cocotb.test(skip=GL)
+async def tdc_bg_cal_ch2_while_ch1_live(dut):
+    #ch2 runs the ring with bg_cal=1 (0x802f bit 12) while ch1 stamps live
+    #external pulses. starting from cal=60 (below the true 92) exercises
+    #ch2's mask bypass and proves cal/recip update in lockstep with zero
+    #dropped hits on ch1
+    from iss import SRC_RING
+    n_pulses = 20
+    w = Waveform()
+    for i in range(n_pulses):
+        #keep edges away from exact integer clock edges
+        t = 500 + 800 * i + 0.25 + (i % 5) * 0.12
+        w.edge(0, t, 1)
+        w.edge(0, t + 20.0, 0)
+    ls = await setup(dut, w)
+    await ls.tdc_cal(60)
+    await ls.tdc(0, SRC_RING)
+    await ls.dtc(bg_cal=True)
+    assert ((await ls.h.read(0x802F, 1))[0] >> 12) & 1 == 1
+    await ls.program(1, STAMP_LOOP.format(33))
+    #cross one full 16384-clock window plus divider settle, checking cal/recip
+    #and engine state on every single clock
+    got = await ls.run(17000, drain=1)
+    assert len(got) == n_pulses, len(got)
+    cal, _, recip = await ls.h.read(0x802C, 3)
+    whole = T_PS // 180
+    dut._log.info(f"bg_cal updated cal={cal} recip={recip}, ch1 captured {len(got)}/{n_pulses} pulses")
+    assert whole <= cal <= whole + 1, cal
+    assert recip == (1 << 16) // cal
+    assert (cal, recip) == (ls.chip.cal, ls.chip.recip)
