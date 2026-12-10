@@ -16,5 +16,5 @@ for c in fast_1p32V_m40C typ_1p20V_25C slow_1p08V_125C; do
         -e NL="$R/nl/tt_um_kfilipekk_pemu.nl.v" -e SPEF="$R/spef/nom/tt_um_kfilipekk_pemu.nom.spef" \
         -e LIB="$lib" -e OUT="$O/$c" \
         ghcr.io/librelane/librelane:3.1.0.dev4 sta -no_splash -exit "$here/sta_tdc_audit.tcl" 2>&1 \
-        | grep -E "^(line|dtc)" | tee "$O/$c.txt"
+        | grep -E "^(line|dtc|htap)" | tee "$O/$c.txt"
 done
