@@ -61,8 +61,8 @@
   "PEMU_FENCE_CFG": 1,
   "PEMU_FENCE_GAP": 20,
   "PEMU_SIZEUP_ROUNDS": 0,
-  "PEMU_SIZEUP_MARGINS": [1.0, 2.0],
-  "PEMU_SIZEUP_CORNERS": ["nom_slow_1p08V_125C"],
+  "PEMU_SIZEUP_MARGINS": [0.5],
+  "PEMU_SIZEUP_CORNERS": ["nom_fast_1p32V_m40C", "nom_typ_1p20V_25C", "nom_slow_1p08V_125C"],
 
   "//": "setup signs off at typ and fast for 60 MHz; at 1.08 V, 125 C it runs slower",
   "SETUP_VIOLATION_CORNERS": ["nom_typ_1p20V_25C", "nom_fast_1p32V_m40C"],

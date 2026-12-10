@@ -36,11 +36,13 @@ if { $ws >= 0 } {
 } else {
     set_dont_touch_objects
     global_route -start_incremental
-    log_cmd repair_timing -setup -setup_margin $::env(_PEMU_MARGIN) -sequence "sizeup" \
+    log_cmd repair_timing -setup -setup_margin $::env(_PEMU_MARGIN) \
+        -hold_margin $::env(GRT_RESIZER_HOLD_SLACK_MARGIN) -sequence "sizeup" \
         -skip_pin_swap -skip_gate_cloning -skip_buffering -skip_buffer_removal -skip_last_gasp
     set ws [worst_slack -max]
+    set wh [worst_slack -min]
     write_metric_num pemu__sizeup__ws_estimate $ws
-    puts "sizeup: worst setup slack $ws ns before rerouting"
+    puts "sizeup: worst setup slack $ws ns, worst hold slack $wh ns before rerouting"
     unset_dont_touch_objects
     source $::env(SCRIPTS_DIR)/openroad/common/dpl_cell_pad.tcl
     log_cmd detailed_placement \
