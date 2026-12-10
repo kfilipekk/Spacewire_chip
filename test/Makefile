@@ -3,7 +3,15 @@
 
 # defaults
 SIM ?= icarus
-FST ?= -fst # Use more efficient FST format
+WAVES ?= 0
+ifeq ($(WAVES),1)
+COMPILE_ARGS += -DWAVES
+FST = -fst
+#suppress cocotb's duplicate dump module; tb.v opens tb.fst directly
+override WAVES :=
+else
+FST = -none
+endif
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = generated/pemu.v tdc_line.v half_tap.v dtc.v ring.v latch_mem.v latch_regs.v pin_copies.v
