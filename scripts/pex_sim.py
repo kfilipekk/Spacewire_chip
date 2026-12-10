@@ -223,7 +223,7 @@ def run_ngspice(deck, osdi_path):
             ["ngspice", "-b", cpath],
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=900,
         )
         out = res.stdout + "\n" + res.stderr
         if res.returncode != 0:
