@@ -36,8 +36,9 @@ if { $ws >= 0 } {
 } else {
     set_dont_touch_objects
     global_route -start_incremental
+    set hmargin [expr {[info exists ::env(GRT_RESIZER_HOLD_SLACK_MARGIN)] ? $::env(GRT_RESIZER_HOLD_SLACK_MARGIN) : 0.05}]
     log_cmd repair_timing -setup -setup_margin $::env(_PEMU_MARGIN) \
-        -hold_margin $::env(GRT_RESIZER_HOLD_SLACK_MARGIN) -sequence "sizeup" \
+        -hold_margin $hmargin -sequence "sizeup" \
         -skip_pin_swap -skip_gate_cloning -skip_buffering -skip_buffer_removal -skip_last_gasp
     set ws [worst_slack -max]
     set wh [worst_slack -min]
