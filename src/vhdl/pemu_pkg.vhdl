@@ -60,6 +60,7 @@ package pemu_pkg is
     constant STAMP_FRAC : natural := 8;
 
     function to_std(b : boolean) return std_logic;
+    function clog2(n : natural) return natural;
     --a + b + cin with the carry out on top, as a kogge-stone prefix: five
     --levels of carry instead of a 32 stage ripple
     function ks_add(a, b : u32; cin : std_logic) return unsigned;
@@ -74,6 +75,17 @@ package body pemu_pkg is
             return '1';
         end if;
         return '0';
+    end function;
+
+    function clog2(n : natural) return natural is
+        variable r : natural := 0;
+        variable v : natural := n - 1;
+    begin
+        while v > 0 loop
+            r := r + 1;
+            v := v / 2;
+        end loop;
+        return r;
     end function;
 
     function ks_add(a, b : u32; cin : std_logic) return unsigned is

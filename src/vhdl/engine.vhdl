@@ -9,6 +9,9 @@ use ieee.numeric_std.all;
 use work.pemu_pkg.all;
 
 entity engine is
+    generic (
+        FIFO_DEPTH : natural := FIFO_N
+    );
     port (
         clk      : in  std_logic;
         rst_n    : in  std_logic;
@@ -68,7 +71,7 @@ architecture rtl of engine is
         run      : unsigned(2 downto 0);    --equal bits in a row
         last     : std_logic;               --the last data bit
         line     : std_logic;               --the last level sent or seen
-        tx, rx   : u32_arr(0 to FIFO_N - 1);
+        tx, rx   : u32_arr(0 to FIFO_DEPTH - 1);
         tx_n, rx_n : unsigned(2 downto 0);
     end record;
 
@@ -395,7 +398,7 @@ begin
                                         ok  := sxd >= 0;
                                     when 2 => ok := st_now = '1';
                                     when 3 => ok := r.tx_n /= 0;
-                                    when 4 => ok := r.rx_n < FIFO_N;
+                                    when 4 => ok := r.rx_n < FIFO_DEPTH;
                                     when others => ok := true;
                                 end case;
                         end case;
@@ -450,7 +453,7 @@ begin
                         case to_integer(arg(8 downto 7)) is
                             when 0 =>
                                 if not (arg(6) = '1' and r.isr_cnt < cfg.push_thresh) then
-                                    if r.rx_n >= FIFO_N then
+                                    if r.rx_n >= FIFO_DEPTH then
                                         if arg(5) = '1' then
                                             stall := true;
                                         else
@@ -627,17 +630,17 @@ begin
         --fifos: the engine sees them as they were at the start of the clock,
         --the host's push lands after the engine's pull
         if popped then
-            for i in 0 to FIFO_N - 2 loop
+            for i in 0 to FIFO_DEPTH - 2 loop
                 v.tx(i) := r.tx(i + 1);
             end loop;
             v.tx_n := r.tx_n - 1;
         end if;
-        if tx_push = '1' and v.tx_n < FIFO_N then
+        if tx_push = '1' and v.tx_n < FIFO_DEPTH then
             v.tx(to_integer(v.tx_n)) := tx_data;
             v.tx_n := v.tx_n + 1;
         end if;
         if rx_pop = '1' and r.rx_n /= 0 then
-            for i in 0 to FIFO_N - 2 loop
+            for i in 0 to FIFO_DEPTH - 2 loop
                 v.rx(i) := r.rx(i + 1);
             end loop;
             v.rx_n := r.rx_n - 1;
@@ -667,7 +670,7 @@ begin
     --proved by formal/engine.sby, synthesis reads these as comments
     --psl default clock is rising_edge(clk);
     --psl reset_first : assume rst_n = '0';
-    --psl fifo_levels : assert always r.tx_n <= FIFO_N and r.rx_n <= FIFO_N;
+    --psl fifo_levels : assert always r.tx_n <= FIFO_DEPTH and r.rx_n <= FIFO_DEPTH;
     --psl shift_counts : assert always r.isr_cnt <= 32 and r.osr_cnt <= 32;
     --psl timeout_count : assert always r.to_cnt = 0 or r.to_cnt < r.to_r;
     --psl quiet_when_off : assert always enable = '0' -> (out_mask = 0 and dir_mask = 0 and irq_set = x"00" and irq_clr = x"00");
