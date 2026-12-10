@@ -49,6 +49,9 @@ if { $ws >= 0 } {
     set grt_args [list]
     append_if_flag grt_args GRT_ALLOW_CONGESTION -allow_congestion
     log_cmd global_route -end_incremental {*}$grt_args
+    #re-run full global routing on the upsized, legalised placement so drt
+    #gets fresh 0-overflow guides instead of stale pre-antenna ones
+    log_cmd global_route -congestion_iterations $::env(GRT_OVERFLOW_ITERS) {*}$grt_args
 
     set drt_args [list -droute_end_iter $::env(DRT_OPT_ITERS) -or_seed 42 -verbose 1]
     set i 0
