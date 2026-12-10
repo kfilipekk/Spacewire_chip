@@ -19,8 +19,8 @@ MODES = ("tmr", "plain")
 KINDS = ("seu", "set", "set_edge")
 #the label regions, the three engines taken together
 GROUP = {"eng0": "engines", "eng1": "engines", "eng2": "engines"}
-ORDER = ["engines", "shared", "pins", "voter", "tmr", "host", "reset", "clock",
-         "time", "insync", "irq", "unloaded"]
+ORDER = ["engines", "shared", "pins", "voter", "tmr", "host", "dac", "dbg",
+         "reset", "clock", "time", "insync", "irq", "unloaded"]
 STATE = ("dfrbpq", "dlhrq", "lgcp")
 
 

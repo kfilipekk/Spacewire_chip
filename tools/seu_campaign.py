@@ -25,9 +25,9 @@ TEST = os.path.join(ROOT, "test")
 BUILD = os.path.join(TEST, "sim_build", "seu")
 CSV = os.path.join(ROOT, "docs", "seu_gl.csv")
 TT = os.environ.get("TT_HOME", os.path.expanduser("~/Code/tt/ihp"))
-#the post cts netlist of the eng20 harden, clock tree and resizer buffers in
-NETLIST = os.path.join(TT, "build-eng20/runs/wokwi/39-openroad-resizertimingpostcts/tt_um_kfilipekk_pemu.nl.v")
-SYNTH = os.path.join(TT, "build-eng20/runs/wokwi/06-yosys-synthesis/tt_um_kfilipekk_pemu.nl.v")
+#the post cts netlist of the eng22 harden, clock tree and resizer buffers in
+NETLIST = os.path.join(TT, "build-eng22/runs/wokwi/40-openroad-resizertimingpostcts/tt_um_kfilipekk_pemu.nl.v")
+SYNTH = os.path.join(TT, "build-eng22/runs/wokwi/06-yosys-synthesis/tt_um_kfilipekk_pemu.nl.v")
 OUTS = {"Y", "X", "Q", "GCLK", "L_HI"}
 T_PS, INJECT, SET_PS = 16666, 680, 300    #as test/test_seu_gl.py
 #runs of each mode and kind in a campaign, by weight. tmr gets the most,
@@ -119,12 +119,14 @@ def sim(jobs, work):
 #the synthesis json (its src line in src/generated/pemu.v and the bit's
 #place in the named net), a combinational cell is named by what it feeds
 TOP_REGION = {"pin_out": "pins", "pin_dir": "pins", "pin_od": "pins", "xa": "pins", "xb": "pins",
-              "out_x": "pins", "dir_x": "pins",
+              "out_x": "pins", "dir_x": "pins", "dir_c": "pins", "coinc": "pins",
               "tmr_fault": "tmr", "seu_cnt": "tmr", "odd": "tmr", "quiet": "tmr", "tmr": "tmr",
               "s1": "insync", "s2": "insync", "s3": "insync", "pad": "insync",
               "rst_q": "reset", "irq": "irq", "tb": "time", "dsel": "time", "dnext": "time",
-              "dtc_q": "time", "t_dat": "time", "vis": "insync", "prev": "insync",
-              "pins_now": "pins", "irq_in": "irq"}
+              "dtc_q": "time", "t_dat": "time", "dfq": "time", "vis": "insync", "prev": "insync",
+              "pins_now": "pins", "irq_in": "irq",
+              "dac_val": "dac", "dac_acc": "dac", "dac_en": "dac", "dac_auto": "dac", "dac_out": "dac",
+              "bp_pc": "dbg", "bp_en": "dbg", "bp_hit": "dbg", "step_q": "dbg"}
 STATE = [("pc", 6), ("x", 32), ("y", 32), ("isr", 32), ("osr", 32),
          ("isr_cnt", 6), ("osr_cnt", 6), ("t", 32), ("to", 20), ("to_cnt", 20),
          ("f", 1), ("delay", 4), ("irq_wait", 1), ("nco", 32), ("stsel", 6),
@@ -489,13 +491,20 @@ def report():
 
 
 def main():
+    global CSV, SYNTH
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["prep", "run", "batch", "report"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("-n", type=int, default=1000)
     ap.add_argument("-j", type=int, default=8)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--csv", default=None)
+    ap.add_argument("--synth", default=None)
     a = ap.parse_args()
+    if a.csv:
+        CSV = a.csv
+    if a.synth:
+        SYNTH = a.synth
     if a.cmd == "prep":
         prep(a.arg or NETLIST)
     elif a.cmd == "batch":
