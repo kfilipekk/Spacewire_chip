@@ -12,7 +12,7 @@ checked.
 
 | Design | Programmable protocols | I/O timing resolution | Sub-clock capture / launch | Self calibration | Redundancy | Process / area |
 | --- | --- | --- | --- | --- | --- | --- |
-| This chip (v2) | yes: 3 engines of 32 instructions each, two pair for 64 | stamps in 1/256 of a clock (65 ps at 60 MHz); TDC taps about 140 ps typical, 92 fast, 221 slow (routed v1 lines) | capture on 3 TDC channels; launch on uo[2] only, through a DTC of about 210 to 225 ps a unit typical (estimates); other outputs on the 16.7 ns clock | ring oscillator sets taps a clock on chip; per tap tables and DTC weights by the host through a loop back | TMR mode: the three engines voted on the pins, a fault flag and count, resync, a write lock on the latches | IHP SG13CMOS5L 130 nm, 8x4 Tiny Tapeout tiles, 1724 x 711 um; v2 area TBD |
+| This chip (v3.1) | yes: 3 engines of 32 instructions each, two pair for 64 | stamps in 1/256 of a clock (65 ps at 60 MHz); TDC taps 92 to 94 ps fast, 138 to 142 ps typical, 221 to 227 ps slow (routed `eng22e`, DNL -0.21..+1.09 LSB, INL <= 2.50 LSB); `half_tap` interleave into ch2 | capture on 3 TDC channels; launch on uo[2] via 8-bit x 4-inv DTC (85.5/128.5/203.2 ps/unit PEX, <=0.07% r/f asymmetry, host or engine 0 deadline fraction); 16-bit sigma-delta DAC on uo[7] | ring oscillator sets taps a clock on chip (with zero-downtime ch2 background cal); per-tap tables and 9-burst DTC weights via loopback | TMR mode: 3 engines + triplicated pin registers (`src/pin_copies.v`) voted 2-of-3 on pads, fault flag/count, resync, two-key latch write lock | IHP SG13CMOS5L 130 nm, 8x4 Tiny Tapeout tiles, 1724 x 711 um; 54,756 std cells, 62.24% util; 16.4/19.9/26.0 mW idle/1-eng/TMR at 60 MHz typ |
 | Raspberry Pi RP2350 PIO [1] | yes: 3 PIO blocks of 4 state machines, 32 instructions a block shared by its 4 | one system clock, 6.67 ns at 150 MHz; every instruction one clock; a 16.8 fractional clock divider | no | n/a | none for PIO | not public |
 | TI PRU-ICSS, AM335x [2] | yes: two 32 bit RISC cores, 8 KB instruction RAM each | 5 ns, single cycle cores at 200 MHz | no | n/a | parity (single error detection) on instruction, data and shared RAM | not public |
 | XMOS xcore.ai, XU316 [3] | yes: software on 8 logical cores a tile | port counters on clock blocks, the reference clock 100 MHz by default (10 ns); ports sample an external clock up to 60 MHz | no | n/a | none stated | not public |
@@ -33,26 +33,29 @@ chip puts sub-clock capture, one sub-clock output, calibration and a voted
 mode on engines that run the protocols as programs. Each of those is an
 established idea; the combination is what is new.
 
-What it does not show. Its tap is a typical corner mean from the routed
-layout, against datasheet limits over PVT for the others; per tap error
-and INL on silicon are unknown. Only uo[2] has sub-clock launch, and its
-DTC unit is an estimate from the tap delays, not a routed figure. The
-other parts are qualified products, and nothing here has been to a beam
-(`docs/rha_fmeca.md`).
+What it does not show. The TDC and DTC figures come from post-route OpenSTA
+and PSP 103.6 ngspice RC PEX on the routed layout (`eng22` / `eng22e`),
+against datasheet limits over PVT for the shipping parts; silicon mismatch
+and on-die INL are unknown until tapeout returns. Only uo[2] has sub-clock
+launch. The other parts are qualified products, and nothing here has been to
+a beam (`docs/rha_fmeca.md`).
 
-## This chip, v1 and v2
+## This chip, v1, v2 and v3.1
 
-v2 has not signed off. Its area, power and post-route figures are
-placeholders until it does, and will replace the TBDs below.
+All v3.1 figures below come from the signed-off routed builds `eng22` (single
+routing pass, 3h 52m, 0 DRC, 0 LVS) and `eng22e` (1-round hold-safe
+post-route sizeup, 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0 antenna,
+10/10 Tiny Tapeout precheck green).
 
-| | v1 | v2 |
-| --- | --- | --- |
-| Standard cell area | about 655k um2, about 47k cells, about 54% of the core, from a v1 harden (`docs/architecture.md`) | TBD |
-| Power | not reported | TBD |
-| Setup at 60 MHz, typical and fast | met | TBD |
-| Setup at 60 MHz, slow (1.08 V, 125 C) | -1.72 ns in CI, single routing pass, about 54 MHz; -1.05 ns after two local post-route sizeup rounds, about 56 MHz | TBD; an intermediate harden without fences and with a single route (eng20d) was -4.25 ns |
-| TDC tap, fast / typical / slow | 92 / about 140 / 221 ps, the routed lines' means (`docs/space.md`) | TBD |
-| Gate netlist SEU campaign | none | 7216 runs on the eng20 netlist after clock tree synthesis, 52,251 cells (`docs/verification.md`) |
+| | v1 (`eng19h` / CI) | v2 (`eng20` / `eng20d`) | v3.1 (`eng22` single pass / `eng22e` 1-round) |
+| --- | --- | --- | --- |
+| Standard cells / core util | ~47k cells, ~54% | 52,251 cells post-CTS | 54,756 std cells (3,420 flops, 1,974 latches), 61.95% / 62.24% util |
+| Power at 60 MHz typ (1.20 V, 25 C) | not extracted | not extracted | 16.42 mW idle / 19.86 mW active 1-eng / 25.97 mW active TMR (`scripts/sta_power.sh`, vectorless OpenSTA; fast 20.43/24.77/32.47 mW, slow 13.04/15.74/20.54 mW) |
+| Setup at 60 MHz, fast and typ | met | met | met (0.000 ns slack, 0 vio); hold met across all 3 corners (+0.106 / +0.285 / +0.603 ns, 0 vio) |
+| Setup at 60 MHz, slow (1.08 V, 125 C) | -1.72 ns CI (~54 MHz); -1.05 ns 2-round (~56 MHz) | -4.25 ns single pass (`eng20d`) | -7.363 ns single pass (41.6 MHz); -5.755 ns 1-round `eng22e` (44.6 MHz) |
+| TDC taps, fast / typ / slow | 92 / ~140 / 221 ps | 92 / 139 / 221 ps | 92.3-94.3 / 138.3-142.1 / 221.3-227.2 ps (`eng22e` SDF); 0 out-of-order taps; PEX `94.6/143.5/227.6 ps` rise |
+| Output DTC (uo[2]) | none | 7-bit x 6-inv host-only (16.7/24.2/37.8 ns) | 8-bit x 4-inv host + auto-deadline: OpenSTA 21.93/31.65/49.42 ns; PEX 21.79/32.77/51.81 ns, 0.03-0.07% r/f asym |
+| Gate-level SEU campaign (TMR seu wrong / silent) | none | 7,216 runs (`eng20`): 0.55% wrong, 0.41% silent (`pins`: 6/8 silent) | 7,200 runs (`eng22`): 0.50% wrong, **0.10% silent** (`pins`: **0/14**; `engines`: 0/2,103) |
 
 ## Sources
 

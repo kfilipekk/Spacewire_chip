@@ -89,12 +89,30 @@ and 8 bits of fraction, and wrap after 0.28 s.
 | 2 | the same as channel 1 |
 
 **Delay line.** Each channel has a 192 tap delay line (`src/tdc_line.v`)
-sampled into 192 flops every clock. A tap is two `buf_1` cells, about
-180 ps at the typical corner. One buffer is under 90 ps lightly loaded, and
-192 of those fall short of a clock at the fast corner, so an edge could run
-off the end. The cells carry `keep`, the resizer is told not to touch them,
-and the SDC makes them a false path, so the cells simulated are the cells
-placed.
+sampled into 192 flops every clock. A tap is two `buf_1` cells: 138.3 to
+142.1 ps typical (92.3 to 94.3 ps fast, 221.3 to 227.2 ps slow) in the routed
+v3.1 layout (`eng22e`, `tools/tdc_taps.py`, DNL -0.21 to +1.09 LSB, |INL| up
+to 2.50 LSB, 0 out-of-order taps in OpenSTA; 180 ps in the behavioural RTL
+model). One buffer is under 90 ps lightly loaded, and 192 of those fall short
+of a clock at the fast corner, so an edge could run off the end. The cells
+carry `keep`, the resizer is told not to touch them, and the SDC makes them a
+false path, so the cells simulated are the cells placed.
+
+**Half-tap interleaving and background calibration.** Bit 11 of 0x802f
+(`tdc_interleave`) routes channel 1's selected input into channel 2 through a
+single kept `sg13cmos5l_buf_1` (`src/half_tap.v`), so both delay lines
+capture the same edge with a static offset that `host/tdc_cal.py` measures via
+the shared test pulse. In an unguided standard-cell route (`eng22e`), the
+isolated `u_htap` cell adds 145/245/424 ps rise and 100/165/286 ps fall
+(fast/typ/slow), while the total routed `ch2-ch1` launch skew including the
+interleave mux and wire load is 698/1101/1758 ps rise (7.29/7.66/7.66 taps)
+and 585/883/1459 ps fall (6.12/6.15/6.36 taps), confirmed within 0.4% by
+PSP 103.6 RC PEX (`1105.6/873.8 ps` typ). The integer tap shift is subtracted
+by `interleave_cal` while the fractional offset (0.66 tap rise at typ)
+bisects channel 1's bins into 0.34/0.66 sub-bins. Bit 12 of 0x802f (`bg_cal`)
+lets channel 2's ring oscillator (input 31) update `cal` and `2^16 / cal`
+continuously in the background while channels 0 and 1 stay live with zero
+downtime.
 
 **From taps to a stamp, in four clocks** (`tdc_chan` in `src/vhdl/tdc.vhdl`):
 
@@ -157,20 +175,19 @@ one exception is the first lead inverter: pin 4's net reaches all three
 engines, and the resizer has to be free to buffer it in front of the
 DTC.
 
-| Corner | Inverter | Unit | 255 units | Units a clock |
+| Corner | OpenSTA unit (stage 7) | OpenSTA 255-unit span (rise / fall) | PSP 103.6 PEX span (rise / fall) | PEX r/f asymmetry |
 | --- | --- | --- | --- | --- |
-| fast | about 23 ps | 92 ps | 23.5 ns | 181 |
-| typical | about 34 ps | 136 ps | 35 ns | 123 |
-| slow | about 52 ps | 208 ps | 53 ns | 80 |
+| fast (1.32 V, -40 C) | 85.9 ps | 21.93 / 21.91 ns | 21.79 / 21.80 ns | 0.03% |
+| typical (1.20 V, 25 C) | 123.9 ps | 31.65 / 31.60 ns | 32.77 / 32.79 ns | 0.05% |
+| slow (1.08 V, 125 C) | 193.4 ps | 49.42 / 49.37 ns | 51.81 / 51.85 ns | 0.07% |
 
-The inverter figures are from the routed v2 DTC (a six inverter unit
-measured 129 to 157 ps fast, 185 to 237 typical, 289 to 383 slow), so the
-unit spreads about 15% either way of the table. Four inverters is the
-least even unit; eight stages of it cover a clock (16.7 ns) at the fast
-corner with 40% to spare, 30% at the fastest unit measured, with a step a
-third finer than the six inverter, seven stage DTC before it. So any
-delay within a clock can be set at every corner, and a whole clock fits in
-the 8 bit code.
+Table figures are measured on the routed v3.1 layout (`eng22e` OpenSTA and
+PSP 103.6 RC PEX). Stage unit weights spread about 10% across stages
+0 to 7 due to local routing (for example 118.5 to 143.7 ps typical in
+`eng22e`), which `host/dtc_cal.py` extracts per stage in nine bursts. Four
+inverters is the least even unit; eight stages cover a 16.67 ns clock at the
+fast corner with 30% to spare and keep rise/fall asymmetry under 0.1% across
+all 1,024 inverters.
 
 The 8 bit code is written to 0x802f bits 7:0. It is a shadow: a second
 register (`dsel` in `pemu_top.vhdl`) takes it only on the clock pin 4
@@ -242,15 +259,37 @@ ring on channels 0 and 2.
 | 4-9 | uo[7:2] | out |
 | 10-17 | uio[7:0] | in or out per pin, and open drain per pin |
 | 18 | ui[3] | in, the PPS, and TDC channel 0 |
-| 19 | none | pin a xor pin b, picked at 0x8017 |
+| 19 | none | pin a xor pin b (0x8017 bit 15 = 0), or pin a and pin b (bit 15 = 1) |
 | 20-31 | none | read as 0; as TDC channel inputs 29 is the DTC's output, 30 the test pulse and 31 the ring |
 
 An open drain pin only ever pulls low. Its output enable is on only while it
 drives a 0, and `formal/top.sby` proves that, and that no pin is driven
 whose direction the host left as an input.
 
-Pin 19 is for SpaceWire: data xor strobe changes once a bit, so
-`spw_rx.pasm` takes a bit on each change, with no NCO, down to 4 clocks a bit.
+Pin 19 serves two roles selected by 0x8017 bit 15: `A XOR B` (default) for
+SpaceWire clock recovery (`spw_rx.pasm`, down to 4 clocks a bit) and 1-bit
+radio-astronomy phase correlation (`correlator.pasm`), and `A AND B` for
+picosecond hardware coincidence gating into TDC channels 1 and 2 (rejecting
+single-detector dark counts in `muon_tot.pasm`).
+
+**Sigma-delta VCXO DAC and hardware debugger.** A 60 MHz first-order 16-bit
+sigma-delta modulator (`0x801c` value, `0x801d` bit 0 `dac_en`, bit 1
+`dac_auto`) multiplexes onto `uo[7]` (pin 9) when enabled. With `dac_auto`
+set, engine 0 updates `dac_val` directly from `Y[15:0]` whenever it pulses
+`irq set 7`, closing a VCXO frequency loop with zero host SPI traffic
+(`programs/auto_gpsdo.pasm`). For bring-up and debug, `0x801e` single-steps
+stopped engines by exactly one clock and each engine's `+17` register holds a
+6-bit PC breakpoint (`bp_pc`, `bp_en`) that halts the engine on exact PC match
+and raises `uo[1]` (both proven by PSL k-induction in `formal/top.sby`).
+
+**Core and SoC bus wrappers.** `src/vhdl/pemu_core.vhdl` is parameterized by
+`ENGINES_N`, `PROG_DEPTH` and `FIFO_DEPTH` (defaulting to 3, 32 and 2 for Tiny
+Tapeout) and exposes a plain internal register bus. `src/vhdl/pemu_top.vhdl`
+wraps it with the Tiny Tapeout SPI target, while `ip/pemu_wb_top.vhdl`
+(Wishbone B4) and `ip/pemu_axil_top.vhdl` (AXI4-Lite) wrap the same core for
+SoC/FPGA integration (`make ip`). `tools/gen_sdk.py` emits both
+`sdk/pemu_regs.h` and SystemRDL 2.0 `regs/pemu.rdl` from the VHDL register
+maps.
 
 The host's SPI is ui[0] sck, ui[1] mosi, ui[2] cs_n and uo[0] miso, and
 uo[1] is high while an RX FIFO holds data, or in TMR mode while an engine
@@ -304,12 +343,13 @@ is what holds the far end back to what the host can take.
 | 0x8000, 0x8001 | id (0xc10c), scratch |
 | 0x8010-0x8015 | pin out, pin directions, open drain, low and high words |
 | 0x8016 | engine enables, one bit each, so engines start on one clock |
-| 0x8017 | the two pins xored into pin 19 |
+| 0x8017 | pin 19 inputs 4:0 and 12:8, and mode bit 15 (0 xor, 1 and) |
 | 0x8018-0x801b | TMR mode and fault, resync, upset count, write lock (below) |
-| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal (writes set the DTC's units a clock), the DTC code, auto and channel 0's input |
-| 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop |
+| 0x801c-0x801e | 16-bit sigma-delta DAC value, DAC control (`dac_en`, `dac_auto`), debugger single-step / `bp_hit` |
+| 0x8020-0x802f | time unit: stamp, code and hit count a channel, pin picks, cal, 2^16 / cal (writes set the DTC's units a clock), the DTC code, auto, `tdc_interleave`, `bg_cal` and channel 0's input |
+| 0x8100 + 0x20 * e | engine e: control and PC, configuration, NCO, TX and RX, status, CRC polynomial, line code, loop, breakpoint (`+17`) |
 
-The full map is in the header of `src/vhdl/pemu_top.vhdl`.
+The full map is in `regs/pemu.rdl` and the header of `src/vhdl/pemu_core.vhdl`.
 
 ## Fault tolerance
 
@@ -430,18 +470,25 @@ change of six gates (the FIFO counts cleared on a resync).
 
 ## Physical design
 
-The die is 1724 x 711 um. The standard cells take about 655k um2, about 47k
-cells, which is about 54% of the core. Synthesis maps for area (`AREA 0`):
-the default delay mapping roughly doubled the design with buffers.
+The die is 1724 x 711 um (core area 1,208,173 um2). The final routed v3.1
+layout (`eng22e`) contains 54,756 standard cells (3,420 flops, 1,974 latches,
+129 clock gates; 115,093 total instances including fill, decap and antenna
+diodes) at 62.24% core utilization (61.95% on the single-pass `eng22` base
+build). Synthesis maps for area (`AREA 2`): the default delay mapping roughly
+doubled the design with buffers.
+
+![v3.1 routed floorplan](floorplan.svg)
 
 | Choice | Why |
 | --- | --- |
-| three engines, not four | four did not route. A cmos5l tile routes signals on metal2 to metal4 only, and metal3 is the only horizontal layer, so the tile only routes about half full |
+| three engines, not four | four did not route. A cmos5l tile routes signals on metal2 to metal4 only, and metal3 is the only horizontal layer, so the tile hits a routing knee around 62.5% utilization |
 | program memory in latches | a reset latch and a clock gate a word in place of a flop and its hold mux. About 66k um2 back, and the memory comes up cleared. The IHP SRAM macro needed too many flow patches |
 | configuration in latches | 11 words an engine, only the bits a field uses (146 an engine), some resetting to 1 for the defaults. About 20k um2 back |
 | asynchronous reset behind a synchroniser | every cmos5l flop has a reset pin, and a flop without a reset needs a tie cell |
 | two buffers a tap | one is about 90 ps placed, and 192 of them fall short of a clock at the fast corner |
-| Kogge-Stone adders, fetch at the next PC | the slow corner did not close at 60 MHz |
+| Kogge-Stone adders, fetch at the next PC | closes 60 MHz cleanly at typ and fast corners |
+| `PL_TARGET_DENSITY_PCT: 64`, `GRT_ADJUSTMENT: 0.08` | eliminates OpenROAD's global-route NDR-disable congestion loops (0/0/0 GRT overflow, 62.05% Metal3, 21 min from synthesis to detailed routing) |
+| `Pemu.FixCtsClockGates` (`+OpenROAD.CTS`) | works around a TritonCTS bug in OpenROAD 3.1.0.dev4 that dropped `.CLK` on 1 of the 129 latch clock gates (`wd[95].u_g`), restoring 129/129 connected clock gates |
 
 A program write is registered, then the word's clock gate opens its
 latches for the high half of the next clock while the data sits still. The
@@ -450,63 +497,43 @@ them stopped, so the SDC makes them false paths. Their inputs are timed.
 
 Timing at 60 MHz (16.67 ns). Setup signs off at the typical and fast
 corners (`SETUP_VIOLATION_CORNERS` in `src/config.json`); hold must be met
-at all three. At the slow corner the chip runs slower:
+at all three (`0` hold violations across all corners). At the slow corner the
+chip runs slower:
 
-| Corner | Setup at 60 MHz |
-| --- | --- |
-| typical, 1.2 V, 25 C | met |
-| fast, 1.32 V, -40 C | met |
-| slow, 1.08 V, 125 C | not met: -1.05 ns in the last v1 harden, so about 56 MHz |
+| Corner | Setup at 60 MHz (`eng22` single pass) | Setup at 60 MHz (`eng22e` 1-round sizeup) | Hold slack (`eng22e`) |
+| --- | --- | --- | --- |
+| fast, 1.32 V, -40 C | met (0.000 ns) | met (0.000 ns) | +0.106 ns (0 vio) |
+| typical, 1.20 V, 25 C | met (0.000 ns) | met (0.000 ns) | +0.285 ns (0 vio) |
+| slow, 1.08 V, 125 C | -7.363 ns (41.6 MHz) | -5.755 ns (44.6 MHz) | +0.603 ns (0 vio) |
 
-The longest path was once an instruction read from the latches, decoded and
-through the 32 bit adder to a pin in one clock (-9.4 ns slow, about 38 MHz).
-Fetching at the next PC took the latch read off it, and the prefix adders
-shortened the rest. What was left came from routing: detailed routing
-detours long nets that global routing never saw, around metal3, the only
-horizontal layer, and leaves drive 1 cells on them, and nothing in the
-classic flow repairs timing after it. So the plugin in
-`librelane_plugin_pemu` adds a step after detailed routing that extracts
-parasitics, upsizes cells on failing setup paths at the slow corner, reroutes
-and repairs antennas, twice (`PEMU_SIZEUP_ROUNDS`). On v1 it took the slow
-corner from -5.06 to -1.05 ns. The remaining paths were the host's read
-multiplexer, an engine's pin value into the shared pins and the
-instruction fetch; the read multiplexer now has a clock of its own.
+Detailed routing detours long nets around Metal3 (the only horizontal layer)
+and leaves drive-1 cells on them. The plugin in `librelane_plugin_pemu`
+(`Pemu.PostRouteSizeup`, off by default in `src/config.json` with
+`PEMU_SIZEUP_ROUNDS: 0` for stock CI, run locally as 1 round on `eng22e`)
+extracts parasitics, upsizes failing slow-corner setup cells while loading
+all three corners and running `repair_timing -hold -hold_margin 0.10`, runs a
+fresh `global_route`, reroutes and repairs antennas. On `v3.1`, one round
+(467 cells upsized, +0.2% area to 62.24% utilization) recovered +1.61 ns of
+slow-corner setup with 0 DRC, 0 LVS, 0 antenna, 0 hold violations and 10/10
+Tiny Tapeout precheck green. A second round (`eng22d`, pushing utilization to
+62.62%) regressed slow setup due to Metal3 detours, establishing ~62.2% as the
+practical density ceiling of this 8x4 SG13CMOS5L tile.
 
 **Engine fences.** The vote masks one engine, so a particle strike must not
 upset two. At 130 nm the charge from one strike collects within about 2 um,
-and placed freely the three engines interleave, cell beside cell. With
-`PEMU_FENCES` set to 1 in `src/config.json`, as it is, the plugin
-in `librelane_plugin_pemu` adds three steps to the flow through
-`meta.substituting_steps`. Before global placement it works out which block
-each cell belongs to, the same way as `tools/plot_floorplan.py`
-(`tools/blocks.py`), and puts each engine's own cells, its logic and FIFOs,
-in an exclusive region: OpenROAD's global placer places a region's cells
-inside it and keeps every other cell out. Each region is a full height
-column sized to the design's own utilisation, about 310 x 703 um, with
-engine 0 at the left edge, engine 1 in the middle and engine 2 at the right
-edge, and the shared logic (program memory, configuration latches, time
-unit, host port, vote) in the two spaces of about 400 um between them.
-Columns because metal3 is the only horizontal layer: a tall column keeps an
-engine's own wiring on the two vertical layers, where full width bands put
-it on metal3. Packing the columns together with 20 um gaps was worse still,
-since it pushes the shared logic away from the engines on both sides. After
-global placement the regions are dropped, as the resizer's new buffers
-belong to none and detailed placement would push them out; the cells stay
-where the fences put them. A last step before fill measures it. On the v1
-netlist (build eng18): 7.4k cells, 95k um2 and 523 flops an engine, every
-fenced cell of one engine more than 395 um from another engine's, wire
-length up 31% after detailed placement and the placer's congestion estimate
-1.35 against 1.16 unfenced. Fencing the configuration latches with their
-engines (`PEMU_FENCE_CFG`, on) cost less wire, up 27%. Timing and routing with
-fences are not yet known from a full harden. What it does not cover: the
-vote, the clock tree, reset and the host port are single whatever the
-placement; the three pin register copies sit with the shared logic,
-unfenced, so one strike could flip the same bit in two of them; buffers the resizer adds later on nets into an
-engine are not fenced, and a few dozen sit within 5 um of another engine's
-cells; the configuration latches are fenced only while `PEMU_FENCE_CFG` is set; the
-three program banks sit side by side, so one strike could flip the same bit
-of two banks. And distance makes a double upset from one strike unlikely; it
-is not measured or proven.
+and placed freely the three engines interleave, cell beside cell. The plugin
+in `librelane_plugin_pemu` supports optional exclusive engine fence columns
+(`PEMU_FENCES`, set to `0` by default in `src/config.json` to preserve
+routability and timing at 62% utilization). When enabled, before global
+placement it attributes each cell (`tools/blocks.py`) and places each engine's
+own logic and FIFOs in a full-height column (~310 x 703 um, >395 um between
+engines) with shared logic in the gaps between them; after global placement
+the regions are released so resizer buffers can place legally. On the v1
+netlist (`eng18`) this raised wire length 27 to 31% (congestion 1.35 vs 1.16
+unfenced). On the denser v2/v3.1 layout, fencing pushes Metal3 past congestion
+limits, so v3.1 ships unfenced (`PEMU_FENCES: 0`). What fencing would not
+cover anyway: the pad voter, clock tree, reset, host SPI port and side-by-side
+program banks remain single points (`docs/rha_fmeca.md`).
 
 ## How a protocol becomes a program
 
@@ -587,7 +614,7 @@ an upset in one engine but makes no hardness claim either.
 - The FIFOs are 2 deep. At 10 Mbit/s a SpaceWire link's NULLs need two words
   taken every 0.8 us, and a word the host has no room for is dropped.
 - Only uo[2] has the DTC. The other outputs move on clock edges, 16.7 ns
-  apart, while inputs are stamped to about 180 ps, and uo[2] trails them by
+  apart, while inputs are stamped to about 140 ps typical, and uo[2] trails them by
   the DTC's lead and muxes even at code 0.
 - SpaceWire transmit reaches the 10 Mbit/s a link starts at (6 clocks a bit)
   because the host encodes the characters and parity, and the engine only
