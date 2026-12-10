@@ -98,6 +98,7 @@ begin
             tx_push => tx_push, tx_data => tx_data, tx_level => tx_level,
             rx_pop => rx_pop, rx_data => rx_data, rx_level => rx_level,
             tdc_hit => tdc_hit, tdc_rise => tdc_rise, tdc_stamp => tdc_stamp,
+            y_lo => open,
             pc_dbg => pc_dbg, f_dbg => f_dbg, st_dbg => st_v, ir_dbg => ir
         );
 

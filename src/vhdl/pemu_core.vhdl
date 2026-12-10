@@ -1,11 +1,12 @@
 --core: parameterized engines on shared pins, synchronous host bus and time unit.
 --
 --pins 0-3 are ui[7:4] (in), 4-9 uo[7:2] (out), 10-17 uio[7:0] (both),
---18 the pps on ui[3] (in), 19 two pins xored, for spacewire's data and strobe.
+--18 the pps on ui[3] (in), 19 two pins xored or anded (spacewire / coinc).
 --ui[2:0] and uo[0] are reserved for a wrapper's host bus, ui[3] the pps,
 --host_irq (also uo[1]) is high while any engine has something in its rx fifo,
---or in tmr mode an engine is named in the fault register. pin 4 leaves on uo[2]
---through the time unit's dtc, a delay of a fraction of a clock.
+--in tmr mode an engine is named in the fault register, or a breakpoint hit.
+--pin 4 leaves on uo[2] through the time unit's dtc, a delay of a fraction of
+--a clock; pin 9 leaves on uo[7], or the 1-bit sigma-delta dac when enabled.
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
@@ -13,7 +14,7 @@
 --  0x8020-0x802f time unit, see tdc.vhdl
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
---  0x8017 pin 19 is pin 4:0 xor pin 12:8
+--  0x8017 pin 19 is pin 4:0 xor (bit 15=0) or and (bit 15=1) pin 12:8
 --  0x8018 tmr: 0 tmr mode. reads 6:4 the engines named off the vote,
 --         8 the write lock open
 --  0x8019 resync: all three restart on one clock at pc 13:8, fifos
@@ -21,6 +22,9 @@
 --  0x801a seu count, engines newly named off the vote, saturating
 --  0x801b write lock: 0xa5 then 0x5a, on consecutive writes, opens it
 --         for program and configuration writes until an engine runs
+--  0x801c dac_val: 16 bit sigma-delta vcxo dac target
+--  0x801d dac_ctrl: 0 dac_en (drives uo[7]), 1 dac_auto (latches e0 y_lo on irq 7)
+--  0x801e dbg_step: write bit k to step stopped engine k 1 clock; reads bp_hit
 --  0x8100 + 0x20 * e, engine e (all three at once in tmr mode, reads
 --  from e):
 --    +0 ctrl: 0 enable, 1 restart, 13:8 start pc (reads 15:10 pc)
@@ -38,6 +42,7 @@
 --    +15 line code: msb first 0, on out 1, on in 2, nrzi 3, diff 4,
 --        ones only 5, stuff after 8:6
 --    +16 nco loop: p shift 3:0, i shift 7:4 (0 off), on 8
+--    +17 breakpoint: 5:0 bp_pc, 8 bp_en, reads 9 bp_hit
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -83,6 +88,7 @@ architecture rtl of pemu_core is
     --the pins as the pads have them, the vote of the copies below
     signal pin_out, pin_dir, pin_od : u32;
     signal xa, xb        : unsigned(4 downto 0);
+    signal x_and         : std_logic;
     signal pad, s1, s2, s3 : u32;
     signal rst_q         : std_logic_vector(1 downto 0);
     signal rst           : std_logic;
@@ -103,6 +109,16 @@ architecture rtl of pemu_core is
     --to the shared pin register gets a clock of its own
     signal omq, ovq, dmq, dvq : u32_arr(0 to ENGINES_N - 1);
     signal en_q          : std_logic_vector(ENGINES_N - 1 downto 0);
+    --hardware debugger: per-engine pc breakpoint and gated enable
+    signal bp_pc         : pc6_arr(0 to ENGINES_N - 1);
+    signal bp_en, bp_hit : std_logic_vector(ENGINES_N - 1 downto 0);
+    signal bp_match      : std_logic_vector(ENGINES_N - 1 downto 0);
+    signal eng_en        : std_logic_vector(ENGINES_N - 1 downto 0);
+    --16-bit sigma-delta vcxo dac on uo[7]
+    type u16_arr is array (natural range <>) of unsigned(15 downto 0);
+    signal y_lo          : u16_arr(0 to ENGINES_N - 1);
+    signal dac_val, dac_acc : unsigned(15 downto 0);
+    signal dac_en, dac_auto, dac_out : std_logic;
     --a host read of a bank, its address and bank a clock after the strobe
     signal hr_addr       : paddr_t;
     signal hr_sel        : std_logic_vector(ENGINES_N - 1 downto 0);
@@ -278,18 +294,25 @@ begin
         p(9 downto 4)   := pin_out(9 downto 4);
         p(17 downto 10) := unsigned(uio_in);
         p(18)           := ui_in(3);
-        p(19)           := p(to_integer(xa)) xor p(to_integer(xb));
+        if x_and = '1' then
+            p(19) := p(to_integer(xa)) and p(to_integer(xb));
+        else
+            p(19) := p(to_integer(xa)) xor p(to_integer(xb));
+        end if;
         pad <= p;
     end process;
 
     tb24 <= tb(23 downto 0) & x"00";
 
     eng_g : for e in 0 to ENGINES_N - 1 generate
+        bp_match(e) <= '1' when enable(e) = '1' and en_q(e) = '1' and bp_en(e) = '1'
+                                and pc_dbg(e) = bp_pc(e) and rst_eng(e) = '0' else '0';
+        eng_en(e)   <= en_q(e) and not bp_match(e);
         u_eng : entity work.engine
             generic map (FIFO_DEPTH => FIFO_DEPTH)
             port map (
                 clk => clk, rst_n => rst, cfg => cfg(e),
-                enable => en_q(e), restart => rst_eng(e), flush => flush, start_pc => start_pc(e),
+                enable => eng_en(e), restart => rst_eng(e), flush => flush, start_pc => start_pc(e),
                 pc_out => pc_arr(e), instr => instr_arr(e),
                 vis => s2, prev => s3, pins_now => pin_out, tb24 => tb24,
                 irq_in => irq,
@@ -297,7 +320,8 @@ begin
                 irq_set => iset(e), irq_clr => iclr(e),
                 tx_push => tx_push(e), tx_data => tx_word, tx_level => tx_lvl(e),
                 rx_pop => rx_pop(e), rx_data => rx_data(e), rx_level => rx_lvl(e),
-                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp, t_frac => t_lo(e),
+                tdc_hit => t_hit, tdc_rise => t_rise, tdc_stamp => t_stamp,
+                t_frac => t_lo(e), y_lo => y_lo(e),
                 pc_dbg => pc_dbg(e), f_dbg => f_dbg(e), st_dbg => open, ir_dbg => open
             );
     end generate;
@@ -460,11 +484,13 @@ begin
         variable irqv : std_logic_vector(7 downto 0);
         variable e : integer;
         variable w : unsigned(15 downto 0);
+        variable dsum : unsigned(16 downto 0);
     begin
         if rst = '0' then
             scratch <= (others => '0');
             xa      <= (others => '0');
             xb      <= (others => '0');
+            x_and   <= '0';
             t_rd    <= '0';
             out_x   <= (others => '0');
             dir_x   <= (others => '0');
@@ -473,6 +499,14 @@ begin
             tb      <= (others => '0');
             enable  <= (others => '0');
             en_q    <= (others => '0');
+            bp_pc   <= (others => (others => '0'));
+            bp_en   <= (others => '0');
+            bp_hit  <= (others => '0');
+            dac_val <= (others => '0');
+            dac_acc <= (others => '0');
+            dac_en  <= '0';
+            dac_auto <= '0';
+            dac_out <= '0';
             rst_eng <= (others => '0');
             flush   <= '0';
             tmr     <= '0';
@@ -493,6 +527,24 @@ begin
             tb <= tb + 1;
             s1 <= pad; s2 <= s1; s3 <= s2;
             en_q <= enable;
+            for k in 0 to ENGINES_N - 1 loop
+                if bp_match(k) = '1' then
+                    enable(k) <= '0';
+                    en_q(k)   <= '0';
+                    bp_hit(k) <= '1';
+                end if;
+            end loop;
+            if dac_en = '1' then
+                dsum := ('0' & dac_acc) + ('0' & dac_val);
+                dac_acc <= dsum(15 downto 0);
+                dac_out <= dsum(16);
+            else
+                dac_acc <= (others => '0');
+                dac_out <= '0';
+            end if;
+            if dac_auto = '1' and iset(0)(7) = '1' then
+                dac_val <= y_lo(0);
+            end if;
             rst_eng <= restart or (rst_eng'range => rs_w);
             flush   <= rs_w;
             omq <= om; ovq <= ov; dmq <= dm; dvq <= dv;
@@ -548,14 +600,29 @@ begin
             if we = '1' then
                 case to_integer(addr) is
                     when 16#8001# => scratch <= wdat;
-                    when 16#8016# => enable <= wdat(ENGINES_N - 1 downto 0);
+                    when 16#8016# =>
+                        enable <= wdat(ENGINES_N - 1 downto 0);
+                        bp_hit <= (others => '0');
                     when 16#8017# =>
-                        xa <= w(4 downto 0);
-                        xb <= w(12 downto 8);
+                        xa    <= w(4 downto 0);
+                        xb    <= w(12 downto 8);
+                        x_and <= wdat(15);
                     when 16#8018# => tmr <= wdat(0);
                     when 16#8019# =>
                         enable   <= (others => wdat(0));
                         start_pc <= (others => w(13 downto 8));
+                        bp_hit   <= (others => '0');
+                    when 16#801c# => dac_val <= w;
+                    when 16#801d# =>
+                        dac_en   <= wdat(0);
+                        dac_auto <= wdat(1);
+                    when 16#801e# =>
+                        for k in 0 to ENGINES_N - 1 loop
+                            if wdat(k) = '1' and enable(k) = '0' then
+                                en_q(k)   <= '1';
+                                bp_hit(k) <= '0';
+                            end if;
+                        end loop;
                     when others => null;
                 end case;
                 for k in 0 to ENGINES_N - 1 loop
@@ -564,7 +631,12 @@ begin
                             when 0 =>
                                 enable(k)   <= wdat(0);
                                 start_pc(k) <= w(13 downto 8);
+                                bp_hit(k)   <= '0';
                             when 8 => tx_lo(k) <= wdat;
+                            when 17 =>
+                                bp_pc(k)  <= w(5 downto 0);
+                                bp_en(k)  <= wdat(8);
+                                bp_hit(k) <= '0';
                             when others => null;
                         end case;
                     end if;
@@ -589,9 +661,12 @@ begin
                     when 16#8012# => reg_dat <= std_logic_vector(pin_dir(15 downto 0));
                     when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
                     when 16#8016# => reg_dat <= std_logic_vector(resize(unsigned(enable), 16));
-                    when 16#8017# => reg_dat <= "000" & std_logic_vector(xb) & "000" & std_logic_vector(xa);
+                    when 16#8017# => reg_dat <= x_and & "00" & std_logic_vector(xb) & "000" & std_logic_vector(xa);
                     when 16#8018# => reg_dat <= "0000000" & lk_open & "0" & std_logic_vector(resize(unsigned(tmr_fault), 3)) & "000" & tmr;
                     when 16#801a# => reg_dat <= std_logic_vector(seu_cnt);
+                    when 16#801c# => reg_dat <= std_logic_vector(dac_val);
+                    when 16#801d# => reg_dat <= "00000000000000" & dac_auto & dac_en;
+                    when 16#801e# => reg_dat <= std_logic_vector(resize(unsigned(bp_hit), 16));
                     when others => null;
                 end case;
                 for k in 0 to ENGINES_N - 1 loop
@@ -604,6 +679,8 @@ begin
                             ew(k) <= std_logic_vector(pc_dbg(k)) & "0" & f_dbg(k)
                                    & "0" & std_logic_vector(rx_lvl(k)) & "0"
                                    & std_logic_vector(tx_lvl(k));
+                        when 17 =>
+                            ew(k) <= "000000" & bp_hit(k) & bp_en(k) & "00" & std_logic_vector(bp_pc(k));
                         when others => ew(k) <= (others => '0');
                     end case;
                 end loop;
@@ -644,6 +721,9 @@ begin
         if tmr = '1' and (or tmr_fault) = '1' then
             any := '1';
         end if;
+        if (or bp_hit) = '1' then
+            any := '1';
+        end if;
         irq_any <= any;
     end process;
     host_irq <= irq_any;
@@ -655,7 +735,8 @@ begin
     pin_out <= (maj3(out_c) and VOTE_O) or (out_c(0) and not VOTE_O);
     pin_dir <= (maj3(dir_c) and VOTE_D) or (dir_c(0) and not VOTE_D);
     pin_od  <= (maj3(od_c) and VOTE_D) or (od_c(0) and not VOTE_D);
-    uo_out(7 downto 3) <= std_logic_vector(pin_out(9 downto 5));
+    uo_out(6 downto 3) <= std_logic_vector(pin_out(8 downto 5));
+    uo_out(7) <= dac_out when dac_en = '1' else pin_out(9);
     uio_out <= pad_out(pin_out, pin_od);
     uio_oe  <= pad_oe(pin_out, pin_dir, pin_od);
 
@@ -664,6 +745,11 @@ begin
     --psl default clock is rising_edge(clk);
     --psl od_only_pulls_low : assert always (uio_oe and uio_out and std_logic_vector(pin_od(17 downto 10))) = x"00";
     --psl oe_needs_dir : assert always (uio_oe and not std_logic_vector(pin_dir(17 downto 10))) = x"00";
+    --v3.1 properties: dac mux, pin 19 coincidence, debugger step and breakpoint
+    --psl dac_off_is_pin9 : assert always dac_en = '0' -> uo_out(7) = pin_out(9);
+    --psl pin19_coinc : assert always (xa /= 19 and xb /= 19) -> ((x_and = '1' and pad(19) = (pad(to_integer(xa)) and pad(to_integer(xb)))) or (x_and = '0' and pad(19) = (pad(to_integer(xa)) xor pad(to_integer(xb)))));
+    --psl dbg_step_one_clk : assert always (rst = '1' and enable(0) = '0' and we = '1' and addr = x"801e" and wdat(0) = '1') -> next (rst = '0' or (en_q(0) = '1' and ((we = '1' and addr = x"801e" and wdat(0) = '1') or next (rst = '0' or en_q(0) = '0'))));
+    --psl dbg_bp_halts : assert always (enable(0) = '1' and en_q(0) = '1' and bp_en(0) = '1' and pc_dbg(0) = bp_pc(0) and rst_eng(0) = '0' and we = '0') -> (eng_en(0) = '0' and next (rst = '0' or (enable(0) = '0' and en_q(0) = '0' and bp_hit(0) = '1' and host_irq = '1')));
 
     --tmr, also formal/top.sby: two engines that agree, with their copies,
     --set the pins that reach a pad whatever the third does, and the fault
@@ -680,9 +766,9 @@ begin
         --the copies: two that agree are the pads whatever the third holds, in
         --either mode. in tmr mode a copy off the vote names its engine, and
         --with tmr off copies that agree stay together
-        --psl pad_pair_01 : assert always (((out_c(0) xor out_c(1)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(1)) and VOTE_D) = 0 and ((od_c(0) xor od_c(1)) and VOTE_D) = 0) -> (uo_out(7 downto 3) = std_logic_vector(out_c(0)(9 downto 5)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
-        --psl pad_pair_02 : assert always (((out_c(0) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(0) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(7 downto 3) = std_logic_vector(out_c(0)(9 downto 5)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
-        --psl pad_pair_12 : assert always (((out_c(1) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(1) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(1) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(7 downto 3) = std_logic_vector(out_c(1)(9 downto 5)) and pin_out(9 downto 4) = out_c(1)(9 downto 4) and uio_out = pad_out(out_c(1), od_c(1)) and uio_oe = pad_oe(out_c(1), dir_c(1), od_c(1)));
+        --psl pad_pair_01 : assert always (((out_c(0) xor out_c(1)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(1)) and VOTE_D) = 0 and ((od_c(0) xor od_c(1)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(0)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
+        --psl pad_pair_02 : assert always (((out_c(0) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(0) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(0)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
+        --psl pad_pair_12 : assert always (((out_c(1) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(1) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(1) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(1)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(1)(9)) and pin_out(9 downto 4) = out_c(1)(9 downto 4) and uio_out = pad_out(out_c(1), od_c(1)) and uio_oe = pad_oe(out_c(1), dir_c(1), od_c(1)));
         --psl copy_names_0 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(0) xor pin_out) and VOTE_O) /= 0 or ((dir_c(0) xor pin_dir) and VOTE_D) /= 0 or ((od_c(0) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(0) = '1');
         --psl copy_names_1 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(1) xor pin_out) and VOTE_O) /= 0 or ((dir_c(1) xor pin_dir) and VOTE_D) /= 0 or ((od_c(1) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(1) = '1');
         --psl copy_names_2 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(2) xor pin_out) and VOTE_O) /= 0 or ((dir_c(2) xor pin_dir) and VOTE_D) /= 0 or ((od_c(2) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(2) = '1');

@@ -39,6 +39,7 @@ entity engine is
         tdc_hit, tdc_rise : in std_logic_vector(NCH - 1 downto 0);
         tdc_stamp : in u32_arr(0 to NCH - 1);
         t_frac   : out unsigned(7 downto 0);   --t's fraction, for the dtc
+        y_lo     : out unsigned(15 downto 0);  --y low word, for the dac
         pc_dbg   : out unsigned(5 downto 0);
         f_dbg    : out std_logic;
         --the state and the instruction in flight for formal/engine_eq, left
@@ -128,6 +129,7 @@ begin
               r.rx(1) & r.tx_n & r.rx_n));
     tx_level <= r.tx_n;
     t_frac   <= r.t(7 downto 0);
+    y_lo     <= r.y(15 downto 0);
     rx_level <= r.rx_n;
     rx_data  <= r.rx(0);
 
