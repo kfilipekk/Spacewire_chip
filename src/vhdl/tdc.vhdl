@@ -110,11 +110,13 @@ end architecture;
 --  +4k ch k: +0 stamp lo (holds hi), +1 stamp hi, +2 code 7:0 rise 8, +3 hits
 --  +12 taps a clock, the ring overwrites it every window while it runs
 --  +13 ch1 pin 4:0, ch2 pin 12:8. 29 the dtc's output, 30 the test pulse,
---      31 the ring (only on ch1 does it calibrate)
+--      31 the ring (calibrates on ch1, or on ch2 when bg_cal is set)
 --  +14 2^16 over the taps a clock. writing it sets the dtc's units a
 --      clock 7:0, for auto
 --  +15 dtc code 7:0. ch0 input 9:8: 0 pps, 1 ring, 2 test pulse. writing
---      15 set flips the test pulse, read back on 15. auto 10
+--      15 set flips the test pulse, read back on 15. auto 10,
+--      tdc_interleave 11 (ch2 takes ch1 delayed by half a tap),
+--      bg_cal 12 (ch2 ring calibrates when ch1 is not on the ring)
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -162,6 +164,13 @@ architecture rtl of time_unit is
         );
     end component;
 
+    component half_tap is
+        port (
+            din  : in  std_logic;
+            dout : out std_logic
+        );
+    end component;
+
     type snap_arr is array (0 to NCH - 1) of std_logic_vector(TAPS - 1 downto 0);
     type code_arr is array (0 to NCH - 1) of unsigned(7 downto 0);
     type sel_arr is array (1 to NCH - 1) of unsigned(4 downto 0);
@@ -175,6 +184,13 @@ architecture rtl of time_unit is
     signal sel      : sel_arr;
     signal ring_on, ring_q : std_logic;
     signal ring1    : std_logic;            --the ring on ch1, which calibrates
+    signal ring2    : std_logic;            --the ring on ch2 for background cal
+    signal cal_en   : std_logic;
+    signal cal_hit  : std_logic;
+    signal cal_code : unsigned(7 downto 0);
+    signal d1_half  : std_logic;            --ch1 delayed by half a tap
+    signal interleave : std_logic;          --ch2 takes d1_half
+    signal bg_cal   : std_logic;            --ch2 ring calibrates in background
     signal src      : u32;                  --what ch1 and ch2 pick from
     signal dq       : std_logic;
     signal pulse    : std_logic;
@@ -200,13 +216,18 @@ begin
         mask(i) <= '1' when i <= to_integer(cal) + 1 else '0';
     end generate;
 
-    ring1   <= '1' when sel(1) = 31 else '0';
-    ring_on <= '1' when ring1 = '1' or sel(2) = 31 or c0 = 1 else '0';
+    ring1    <= '1' when sel(1) = 31 else '0';
+    ring2    <= '1' when bg_cal = '1' and interleave = '0' and sel(2) = 31 and ring1 = '0' else '0';
+    cal_en   <= ring1 or ring2;
+    cal_hit  <= hit_v(1) when ring1 = '1' else hit_v(2);
+    cal_code <= code(1) when ring1 = '1' else code(2);
+    ring_on  <= '1' when ring1 = '1' or (interleave = '0' and sel(2) = 31) or c0 = 1 else '0';
     u_ring : ring port map (rst_n => rst_n, en => ring_on, q => ring_q);
     src    <= ring_q & pulse & dq & pad(28 downto 0);
     din(0) <= ring_q when c0 = 1 else pulse when c0 = 2 else pad(18);
     din(1) <= src(to_integer(sel(1)));
-    din(2) <= src(to_integer(sel(2)));
+    u_htap : half_tap port map (din => din(1), dout => d1_half);
+    din(2) <= d1_half when interleave = '1' else src(to_integer(sel(2)));
 
     u_dtc : dtc port map (din => p4, sel => std_logic_vector(dsel), dout => dq);
     dout <= dq;
@@ -220,7 +241,7 @@ begin
     --the ring has one edge in the line at a time, so it needs no mask
     cmask(0) <= mask;
     cmask(1) <= (others => '1') when ring1 = '1' else mask;
-    cmask(2) <= mask;
+    cmask(2) <= (others => '1') when ring2 = '1' else mask;
 
     ch_g : for k in 0 to NCH - 1 generate
         u_ch : entity work.tdc_chan
@@ -254,9 +275,11 @@ begin
             hits    <= (others => (others => '0'));
             hold    <= (others => '0');
             rdat    <= (others => '0');
-            dval    <= (others => '0');
-            dauto   <= '0';
-            dcal    <= to_unsigned(93, 8);  --180 ps units, as the taps
+            dval       <= (others => '0');
+            dauto      <= '0';
+            interleave <= '0';
+            bg_cal     <= '0';
+            dcal       <= to_unsigned(93, 8);  --180 ps units, as the taps
             dfq     <= (others => '0');
             c0      <= (others => '0');
             pulse   <= '0';
@@ -280,11 +303,11 @@ begin
 
             --calibration: the longest ring count in each window
             win <= win + 1;
-            if ring1 = '1' and hit_v(1) = '1' and code(1) > mx then
-                mx <= code(1);
+            if cal_en = '1' and cal_hit = '1' and cal_code > mx then
+                mx <= cal_code;
             end if;
             if win = 0 then
-                if ring1 = '1' and mx >= 32 then
+                if cal_en = '1' and mx >= 32 then
                     cal <= mx;
                 end if;
                 mx <= (others => '0');
@@ -328,9 +351,11 @@ begin
                         sel(2) <= unsigned(wdat(12 downto 8));
                     when 14 => dcal <= unsigned(wdat(7 downto 0));
                     when 15 =>
-                        dval  <= unsigned(wdat(7 downto 0));
-                        dauto <= wdat(10);
-                        c0    <= unsigned(wdat(9 downto 8));
+                        dval       <= unsigned(wdat(7 downto 0));
+                        dauto      <= wdat(10);
+                        interleave <= wdat(11);
+                        bg_cal     <= wdat(12);
+                        c0         <= unsigned(wdat(9 downto 8));
                         --the test pulse, one edge a write, a flop's delay
                         --after the clock on every line it is picked on
                         pulse <= pulse xor wdat(15);
@@ -356,8 +381,8 @@ begin
                         when 13 => rdat <= "000" & std_logic_vector(sel(2)) & "000"
                                            & std_logic_vector(sel(1));
                         when 14 => rdat <= "00000" & std_logic_vector(recip);
-                        when 15 => rdat <= pulse & "0000" & dauto & std_logic_vector(c0)
-                                           & std_logic_vector(dval);
+                        when 15 => rdat <= pulse & "00" & bg_cal & interleave & dauto
+                                           & std_logic_vector(c0) & std_logic_vector(dval);
                         when others => null;
                     end case;
                 end if;

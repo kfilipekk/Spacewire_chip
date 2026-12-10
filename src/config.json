@@ -39,7 +39,7 @@
   "//": "first lead inverter, which the resizer can buffer in front of on pin 4's long net",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
-  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\.(?!lead\\W+0\\W).*",
+  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_htap.*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\.(?!lead\\W+0\\W).*",
 
   "//": "librelane_plugin_pemu steps: engine fences around global placement (PEMU_FENCES, each",
   "//": "engine in a column of its own, see docs/architecture.md), their check before fill, and",

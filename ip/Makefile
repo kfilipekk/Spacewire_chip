@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ENV   := . ../scripts/env.sh >/dev/null &&
 B     := build
 CORE_VHDL := ../src/vhdl/pemu_pkg.vhdl ../src/vhdl/prog_mem.vhdl ../src/vhdl/engine.vhdl ../src/vhdl/tdc.vhdl ../src/vhdl/pemu_core.vhdl
-CELL_V    := ../src/tdc_line.v ../src/dtc.v ../src/ring.v ../src/latch_mem.v ../src/latch_regs.v ../src/pin_copies.v ../test/cells.v
+CELL_V    := ../src/tdc_line.v ../src/half_tap.v ../src/dtc.v ../src/ring.v ../src/latch_mem.v ../src/latch_regs.v ../src/pin_copies.v ../test/cells.v
 
 .PHONY: all wb_unit wb axil param clean
 

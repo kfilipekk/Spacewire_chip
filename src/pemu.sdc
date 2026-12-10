@@ -82,6 +82,7 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
 #the tdc delay line is sampled asynchronously on purpose, it is the
 #measurement and not a timing path
 set_false_path -through [get_pins -hierarchical *u_dly*/X]
+set_false_path -through [get_pins -hierarchical *u_htap/X]
 
 #so is the dtc in front of uo[2]: its delay is the point, and its code only
 #changes on the clock the pin does. every path through it ends in its muxes
