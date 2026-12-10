@@ -5,9 +5,9 @@ try:
 except:
     import ujson as _json
 try:
-    from tdc_cal import TdcCal, collect
+    from tdc_cal import TdcCal, collect, combine_interleaved
 except:
-    from host.tdc_cal import TdcCal, collect
+    from host.tdc_cal import TdcCal, collect, combine_interleaved
 try:
     from dtc_cal import measure as _dtcm, skew as _dtcs
 except:
@@ -37,6 +37,11 @@ _DTC = 0x802f
 _TMR = 0x8018
 _RS = 0x8019
 _SEU = 0x801a
+_PIN_XOR = 0x8017
+_DAC_VAL = 0x801c
+_DAC_CTRL = 0x801d
+_DBG_STEP = 0x801e
+_ENG0_BP = 0x8111
 _RING = 31
 _LOOP = 29
 _PULSE = 30
@@ -478,6 +483,251 @@ def _step_health(chip, hz, nc, nb):
     h.set_base(s)
     return True, s
 
+#v3.1: interleaved tdc half-tap capture (ch1 -> half_tap -> ch2 via 0x802f bit 11)
+def _step_interleave(read, write, hz):
+    s0 = read(_SEL, 1)[0]
+    d0 = read(_DTC, 1)[0]
+    try:
+        cal = read(_CAL, 1)[0] & 0xff
+        #route ch1 to test pulse, ch2 to pin 0 so ch2 only fires via interleave
+        write(_SEL, [_PULSE])
+        #enable interleave, masking bit 15 so test pulse does not toggle
+        p0 = (d0 >> 15) & 1
+        ctrl = (d0 & 0x7fff) | (1 << 11)
+        write(_DTC, [ctrl])
+        rd = read(_DTC, 1)[0]
+        bit_ok = bool((rd >> 11) & 1) and (((rd >> 15) & 1) == p0)
+        h1_0 = read(0x8027, 1)[0]
+        h2_0 = read(0x802b, 1)[0]
+        n = 4
+        c1, c2 = 0, 0
+        for _ in range(n):
+            write(_DTC, [ctrl | (1 << 15)])
+            c1 = read(0x8026, 1)[0] & 0xff
+            c2 = read(0x802a, 1)[0] & 0xff
+        dh1 = (read(0x8027, 1)[0] - h1_0) & 0xffff
+        dh2 = (read(0x802b, 1)[0] - h2_0) & 0xffff
+        ps = combine_interleaved(c1, c2, max(cal, 1), clock_hz=hz)
+        #clear interleave and confirm bit 11 drops without toggling pulse
+        p1 = (read(_DTC, 1)[0] >> 15) & 1
+        write(_DTC, [ctrl & ~(1 << 11)])
+        rd2 = read(_DTC, 1)[0]
+        clr_ok = (not ((rd2 >> 11) & 1)) and (((rd2 >> 15) & 1) == p1)
+        ok = bit_ok and clr_ok and dh1 >= n and dh2 >= n and abs(c1 - c2) <= 2
+        return ok, {"mode": "reg", "dh1": dh1, "dh2": dh2, "c1": c1, "c2": c2, "ps": ps}
+    finally:
+        try:
+            write(_SEL, [s0])
+        except:
+            pass
+        try:
+            write(_DTC, [d0 & 0x7fff])
+        except:
+            pass
+
+#v3.1: background ch2 ring calibration while ch1 stays off the ring
+def _step_bg_cal(chip, read, write, ismodel, hz, n):
+    s0 = read(_SEL, 1)[0]
+    d0 = read(_DTC, 1)[0]
+    c0 = read(_CAL, 1)[0]
+    try:
+        #ch1 on pin 0 (live), ch2 on ring, bg_cal=1, interleave=0
+        write(_SEL, [_RING << 8])
+        ctrl = ((d0 & 0x7fff) & ~(1 << 11)) | (1 << 12)
+        write(_DTC, [ctrl])
+        sel_rd = read(_SEL, 1)[0]
+        dtc_rd = read(_DTC, 1)[0]
+        reg_ok = ((sel_rd & 0x1f) == 0 and ((sel_rd >> 8) & 0x1f) == _RING
+                  and bool((dtc_rd >> 12) & 1) and not bool((dtc_rd >> 11) & 1))
+        r, f = collect(read, min(n, 128), 2)
+        tc = TdcCal(r + f, clock_hz=hz)
+        top = int(tc.top)
+        ok = reg_ok and (30 <= top <= 200)
+        info = {"mode": "model" if ismodel else "reg", "ch2_top": top, "codes": len(r) + len(f)}
+        if ismodel:
+            #perturb cal and verify one full 16384-clock window restores cal and recip
+            write(_CAL, [40])
+            need = ((16384 - getattr(chip, "cal_win", 0)) & 0x3fff) + 16384 + 32
+            chip.run(need)
+            cal_bg = read(_CAL, 1)[0] & 0xff
+            rec_bg = read(_REC, 1)[0]
+            want_rec = (1 << 16) // cal_bg if cal_bg else 0
+            ok = ok and (abs(cal_bg - top) <= 4) and (rec_bg == want_rec)
+            info["cal"] = cal_bg
+            info["recip"] = rec_bg
+        #disable bg_cal and confirm bit 12 clears
+        write(_DTC, [ctrl & ~(1 << 12)])
+        ok = ok and not bool((read(_DTC, 1)[0] >> 12) & 1)
+        return ok, info
+    finally:
+        try:
+            write(_SEL, [s0])
+        except:
+            pass
+        try:
+            write(_DTC, [d0 & 0x7fff])
+        except:
+            pass
+        try:
+            write(_CAL, [c0 & 0xff])
+        except:
+            pass
+
+#v3.1: sigma-delta vcxo dac manual and auto mode
+def _step_dac(chip, read, write, ismodel):
+    v0 = read(_DAC_VAL, 1)[0]
+    c0 = read(_DAC_CTRL, 1)[0]
+    try:
+        #register check on any backend
+        write(_DAC_VAL, [0x8000])
+        write(_DAC_CTRL, [1])
+        reg_ok = (read(_DAC_VAL, 1)[0] == 0x8000 and (read(_DAC_CTRL, 1)[0] & 3) == 1)
+        write(_DAC_CTRL, [3])
+        reg_ok = reg_ok and ((read(_DAC_CTRL, 1)[0] & 3) == 3)
+        write(_DAC_CTRL, [0])
+        reg_ok = reg_ok and ((read(_DAC_CTRL, 1)[0] & 3) == 0)
+        info = {"mode": "model" if ismodel else "reg", "reg_ok": reg_ok}
+        if not ismodel:
+            return reg_ok, info
+        #model-only: verify 1st-order density on uo[7] and auto-latch on irq 7
+        _stop(chip)
+        write(_DAC_VAL, [0x4000])
+        write(_DAC_CTRL, [1])
+        ones = 0
+        for _ in range(256):
+            chip.step()
+            ones += chip.uo7()
+        write(_DAC_CTRL, [0])
+        chip.step()
+        mux_ok = (chip.uo7() == ((chip.out >> 9) & 1))
+        auto_ok = True
+        latched = None
+        if assemble is not None:
+            prog = assemble(".program dac_auto\npull block\nmov y, osr\nirq set 7\nhalt:\njmp halt\n")
+            chip.tmr = False
+            chip.load(0, prog.words)
+            chip.config(0, **prog.config())
+            chip.resync(0, False)
+            chip.run(2)
+            chip.push_tx(0, 0xabcd)
+            write(_DAC_VAL, [0])
+            write(_DAC_CTRL, [3])
+            chip.start(0)
+            chip.run(16)
+            latched = read(_DAC_VAL, 1)[0]
+            auto_ok = (latched == 0xabcd)
+            _stop(chip)
+        ok = reg_ok and (ones == 64) and mux_ok and auto_ok
+        info["density_256"] = ones
+        info["auto_latch"] = latched
+        return ok, info
+    finally:
+        if ismodel:
+            _stop(chip)
+        try:
+            write(_DAC_CTRL, [c0 & 3])
+        except:
+            pass
+        try:
+            write(_DAC_VAL, [v0])
+        except:
+            pass
+
+#v3.1: hardware debugger single-step and 6-bit pc breakpoint
+def _step_debug(chip, read, write, ismodel):
+    bp0 = read(_ENG0_BP, 1)[0]
+    try:
+        #register check on any backend
+        write(_ENG0_BP, [5 | (1 << 8)])
+        rd = read(_ENG0_BP, 1)[0]
+        reg_ok = ((rd & 0x3f) == 5 and ((rd >> 8) & 1) == 1)
+        write(_ENG0_BP, [0])
+        rd0 = read(_ENG0_BP, 1)[0]
+        reg_ok = reg_ok and ((rd0 & 0x13f) == 0)
+        info = {"mode": "model" if ismodel else "reg", "reg_ok": reg_ok}
+        if not ismodel or assemble is None:
+            return reg_ok, info
+        #model-only: single-step stopped engine 0, then halt on pc breakpoint
+        _stop(chip)
+        prog = assemble(".program dbg\nnop\nnop\nnop\nnop\njmp 0\n")
+        chip.tmr = False
+        chip.load(0, prog.words)
+        chip.config(0, **prog.config())
+        chip.resync(0, False)
+        chip.run(2)
+        #single-step twice while engine 0 stays stopped
+        chip.host_write(_DBG_STEP, 1)
+        chip.run(2)
+        pc1 = chip.eng[0].pc
+        st1 = not chip.eng[0].enabled
+        chip.host_write(_DBG_STEP, 1)
+        chip.run(2)
+        pc2 = chip.eng[0].pc
+        st2 = not chip.eng[0].enabled
+        step_ok = (pc1 == 1 and pc2 == 2 and st1 and st2)
+        #run to breakpoint at pc=3
+        write(_ENG0_BP, [3 | (1 << 8)])
+        chip.start(0)
+        chip.run(10)
+        hits = read(_DBG_STEP, 1)[0] & 7
+        bp_rd = read(_ENG0_BP, 1)[0]
+        bp_ok = (chip.eng[0].pc == 3 and (not chip.eng[0].enabled)
+                 and (hits & 1) == 1 and ((bp_rd >> 9) & 1) == 1 and chip.host_irq())
+        ok = reg_ok and step_ok and bp_ok
+        info["step_pcs"] = [pc1, pc2]
+        info["bp_pc"] = chip.eng[0].pc
+        info["bp_hits"] = hits
+        return ok, info
+    finally:
+        if ismodel:
+            _stop(chip)
+        try:
+            write(_ENG0_BP, [bp0 & 0x13f])
+        except:
+            pass
+
+#v3.1: pin 19 xor vs and coincidence
+def _step_pin19(chip, read, write, ismodel):
+    x0 = read(_PIN_XOR, 1)[0]
+    out0 = getattr(chip, "out", 0) if ismodel else 0
+    try:
+        #register check on any backend
+        write(_PIN_XOR, [5 | (6 << 8)])
+        rx = read(_PIN_XOR, 1)[0]
+        write(_PIN_XOR, [5 | (6 << 8) | (1 << 15)])
+        ra = read(_PIN_XOR, 1)[0]
+        reg_ok = (rx == (5 | (6 << 8)) and ra == (5 | (6 << 8) | (1 << 15)))
+        info = {"mode": "model" if ismodel else "reg", "reg_ok": reg_ok}
+        if not ismodel:
+            return reg_ok, info
+        #model-only: truth table on pins 5 and 6 for both xor and and modes
+        xor_ok, and_ok = True, True
+        for mode_and in (0, 1):
+            write(_PIN_XOR, [5 | (6 << 8) | (mode_and << 15)])
+            for a in (0, 1):
+                for b in (0, 1):
+                    chip.out = (out0 & ~((1 << 5) | (1 << 6))) | (a << 5) | (b << 6)
+                    got = (chip.pad(0) >> 19) & 1
+                    want = (a & b) if mode_and else (a ^ b)
+                    if got != want:
+                        if mode_and:
+                            and_ok = False
+                        else:
+                            xor_ok = False
+        info["xor_ok"] = xor_ok
+        info["and_ok"] = and_ok
+        return (reg_ok and xor_ok and and_ok), info
+    finally:
+        if ismodel:
+            try:
+                chip.out = out0
+            except:
+                pass
+        try:
+            write(_PIN_XOR, [x0])
+        except:
+            pass
+
 #run every step, never stopping on one failure
 def run(chip, report=None, clock_hz=_CLOCK, ncodes=200, nburst=2):
     if report is None or report is dict:
@@ -543,7 +793,47 @@ def run(chip, report=None, clock_hz=_CLOCK, ncodes=200, nburst=2):
             steps["proto"] = d
     except Exception as e:
         steps["proto"] = {"result": "fail", "error": str(e)}
-    #8 health
+    #8 v3.1 interleave
+    try:
+        ok, info = _step_interleave(read, write, clock_hz)
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["interleave"] = d
+    except Exception as e:
+        steps["interleave"] = {"result": "fail", "error": str(e)}
+    #9 v3.1 background ch2 ring cal
+    try:
+        ok, info = _step_bg_cal(chip, read, write, ismodel, clock_hz, min(ncodes, 300))
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["bg_cal"] = d
+    except Exception as e:
+        steps["bg_cal"] = {"result": "fail", "error": str(e)}
+    #10 v3.1 sigma-delta dac
+    try:
+        ok, info = _step_dac(chip, read, write, ismodel)
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["dac"] = d
+    except Exception as e:
+        steps["dac"] = {"result": "fail", "error": str(e)}
+    #11 v3.1 debugger single-step and breakpoint
+    try:
+        ok, info = _step_debug(chip, read, write, ismodel)
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["debug"] = d
+    except Exception as e:
+        steps["debug"] = {"result": "fail", "error": str(e)}
+    #12 v3.1 pin 19 xor/and coincidence
+    try:
+        ok, info = _step_pin19(chip, read, write, ismodel)
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["pin19"] = d
+    except Exception as e:
+        steps["pin19"] = {"result": "fail", "error": str(e)}
+    #13 health
     try:
         r = _step_health(chip, clock_hz, 150, nburst)
         if r[0] is None:
@@ -571,7 +861,8 @@ def to_json(report):
 def to_markdown(report):
     steps = report.get("steps", {})
     out = ["| step | result | key numbers |", "| --- | --- | --- |"]
-    order = ["id", "spi", "ring", "tdc", "skew", "dtc", "proto", "health"]
+    order = ["id", "spi", "ring", "tdc", "skew", "dtc", "proto",
+             "interleave", "bg_cal", "dac", "debug", "pin19", "health"]
     #fixed order, anything extra after
     keys = [k for k in order if k in steps] + [k for k in steps if k not in order]
     for k in keys:
@@ -595,6 +886,18 @@ def to_markdown(report):
                 det = str(s.get("reason", "skip"))
             else:
                 det = "uart=%s tmr=%s resync=%s fault=%s" % (str(s.get("uart", "?")), str(s.get("tmr", "?")), str(s.get("resync", "?")), str(s.get("fault", "?")))
+        elif k == "interleave":
+            det = "dh=%s/%s c=%s/%s ps=%.0f" % (str(s.get("dh1", "?")), str(s.get("dh2", "?")), str(s.get("c1", "?")), str(s.get("c2", "?")), float(s.get("ps", 0)))
+        elif k == "bg_cal":
+            det = "mode=%s top=%s cal=%s" % (str(s.get("mode", "?")), str(s.get("ch2_top", "?")), str(s.get("cal", "-")))
+        elif k == "dac":
+            al = s.get("auto_latch")
+            als = ("0x%04x" % al) if isinstance(al, int) else "-"
+            det = "mode=%s d256=%s auto=%s" % (str(s.get("mode", "?")), str(s.get("density_256", "-")), als)
+        elif k == "debug":
+            det = "mode=%s step=%s bp=%s" % (str(s.get("mode", "?")), str(s.get("step_pcs", "-")), str(s.get("bp_pc", "-")))
+        elif k == "pin19":
+            det = "mode=%s xor=%s and=%s" % (str(s.get("mode", "?")), str(s.get("xor_ok", "-")), str(s.get("and_ok", "-")))
         elif k == "health":
             if r == "skip":
                 det = str(s.get("reason", "skip"))
