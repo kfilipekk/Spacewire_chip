@@ -184,6 +184,12 @@ class Lockstep:
         self.chip.push_tx(e, v)
         await self.h.write(ENG_BASE + 0x20 * e + 8, [v & 0xFFFF, v >> 16])
 
+    async def restart(self, e, pc=0):
+        #set start pc and pulse restart while disabled, so run() starts there
+        self.chip.eng[e].pc = pc
+        await self.h.write(ENG_BASE + 0x20 * e, [pc << 8])
+        await self.h.write(ENG_BASE + 0x20 * e, [2 | (pc << 8)])
+
     def _drive_inputs(self):
         #ui[7:4] are pins 0-3, ui[3] the pps is pin 18, the host keeps
         #ui[2:0]. built from the shadow the spi driver writes, the signal
@@ -244,7 +250,7 @@ class Lockstep:
                 int(t.rx_pop.value), int(t.rst_eng.value), int(t.flush.value),
                 [(pc >> (6 * (NENG - 1 - e))) & 63 for e in range(NENG)])
 
-    async def run(self, clocks, check_pins=True, drain=None, host=None, at=None, start=True):
+    async def run(self, clocks, check_pins=True, drain=None, host=None, at=None, start=True, until=None):
         #with drain, an engine or a list of them, the rtl's words are read
         #over spi and the model pops on the clock the rtl does, so an engine
         #that waits on a full fifo waits on both. the model's words come
@@ -256,6 +262,29 @@ class Lockstep:
         at = at or {}
         self.open = False
         self.ext = self.wave.init
+        chip = self.chip
+        devs = list(chip.devices)
+        cur = []
+        if devs:
+            #sync devices drive both rtl and model from the same trace word:
+            #prime clock 0 before t0, then n+1 after chip.step() so s1 samples
+            #it on the exact rising edge the model expects
+            def prime(k, last):
+                for i, d in enumerate(devs):
+                    m, v = d.drive(k, last)
+                    cur[i] = (m, v)
+                    self.ext = (self.ext & ~m) | (v & m)
+
+            class _SyncDev:
+                def __init__(self, idx):
+                    self.idx = idx
+
+                def drive(self, n, pad):
+                    return cur[self.idx]
+
+            cur = [None] * len(devs)
+            prime(0, 0)
+            chip.devices = [_SyncDev(i) for i in range(len(devs))]
         tasks = [cocotb.start_soon(self._pads())]
         await ClockCycles(self.dut.clk, 3)
         #the write returns a few clocks after enable is set, so watch for it
@@ -273,7 +302,6 @@ class Lockstep:
             await RisingEdge(self.dut.clk)
             await Timer(1, unit="ps")
         #enable is set for this clock: it is the model's clock 0
-        chip = self.chip
         chip.tb0 = int(self.top.tb.value)
         tu = self.top.u_time
         chip.cal_win = int(tu.win.value)
@@ -288,7 +316,7 @@ class Lockstep:
         if start:
             for e in range(NENG):
                 if self.used >> e & 1:
-                    chip.start(e)
+                    chip.start(e, chip.eng[e].pc)
         t0 = cocotb.utils.get_sim_time("ps") - 1  #the clock edge itself
         self.t0 = t0
         if self.ring_t is not None:
@@ -309,77 +337,86 @@ class Lockstep:
                     await en_w
                 await host()
             tasks.append(cocotb.start_soon(after()))
-        for n in range(clocks):
-            #the host's strobes for this clock, set by the last
-            en, push, word, pop, rs, flush, pcs = self._strobes()
-            for e in range(NENG):
-                chip.eng[e].enabled = bool(en >> e & 1)
-            restarts = [e for e in range(NENG) if rs >> e & 1]
-            if restarts:
-                assert len(set(pcs[e] for e in restarts)) == 1, pcs
-                chip.restart(rs, pcs[restarts[0]], bool(flush))
-            if int(self.top.we.value):
-                a = int(self.top.addr.value)
-                w = int(self.top.wdat.value)
-                if a in (0x8016, 0x8017, 0x8019, 0x801C, 0x801D, 0x801E, 0x802C, 0x802D, 0x802E, 0x802F) or \
-                   ((a >> 8) == 0x81 and not (a >> 7 & 1) and ((a >> 5) & 3) < NENG and (a & 31) in (0, 17)):
-                    chip.host_write(a, w)
-            chip.step()
-            for e in range(NENG):
-                q = chip.eng[e]
-                if pop >> e & 1 and q.rx:
-                    v = q.rx.pop(0)
-                    if e in engines:
-                        model_rx[e].append(v)
-                if push >> e & 1 and len(q.tx) < chip.FIFO:
-                    q.tx.append(word)
-            await RisingEdge(self.dut.clk)
-            await Timer(1, unit="ps")
-            #what the engines saw this clock, the synchroniser's output
-            seen = int(self.top.s3.value) & MASK
-            want_seen = chip.hist[max(0, n - 1)] & MASK
-            assert seen == want_seen, f"clock {n}: pins seen rtl {seen:05x} model {want_seen:05x}"
-            for e in range(NENG):
-                if not self.used >> e & 1:
-                    continue
-                rtl = unpack(int(self.top[f"eng_g[{e}]_u_eng"].r.value))
-                mod = model_state(chip.eng[e])
-                bad = {k: (hex(rtl[k]), hex(mod[k])) for k in mod if rtl[k] != mod[k]}
-                assert not bad, f"clock {n}: engine {e} state rtl/model {bad}"
-            pcs = self._rtl_pcs()
-            want = [chip.eng[e].pc for e in range(NENG)]
-            used = [e for e in range(NENG) if self.used >> e & 1]
-            assert [pcs[e] for e in used] == [want[e] for e in used], \
-                f"clock {n}: pc rtl {pcs} model {want}"
-            if check_pins:
-                out = int(self.top.pin_out.value) & MASK
-                dirs = int(self.top.pin_dir.value) & MASK
-                assert out == chip.out & MASK, f"clock {n}: out rtl {out:05x} model {chip.out & MASK:05x}"
-                assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
-                uo7 = int(self.dut.uo_out.value) >> 7 & 1
-                assert uo7 == chip.uo7(), f"clock {n}: uo[7] rtl {uo7} model {chip.uo7()}"
-                dsel = int(self.top.dsel.value)
-                assert dsel == chip.dsel, f"clock {n}: dtc code rtl {dsel} model {chip.dsel}"
-                cal, recip = int(tu.cal.value), int(tu.recip.value)
-                assert (cal, recip) == (chip.cal, chip.recip), \
-                    f"clock {n}: cal/recip rtl {(cal, recip)} model {(chip.cal, chip.recip)}"
-                for reg, m in (("out", VOTE_O), ("dir", VOTE_D), ("od", VOTE_D)):
-                    rtl = [c & m for c in self.copies(reg)]
-                    mod = [c & m for c in getattr(chip, reg + "_c")]
-                    assert rtl == mod, f"clock {n}: {reg} copies rtl {rtl} model {mod}"
-            assert int(self.top.dac_val.value) == chip.dac_val, \
-                f"clock {n}: dac_val rtl {int(self.top.dac_val.value):04x} model {chip.dac_val:04x}"
-            assert int(self.top.bp_hit.value) == chip.bp_hits(), \
-                f"clock {n}: bp_hit rtl {int(self.top.bp_hit.value):03b} model {chip.bp_hits():03b}"
-            irq = int(self.top.irq.value)
-            assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
-            fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)
-            assert (fault, seu) == (chip.fault, chip.seu), \
-                f"clock {n}: fault, seu rtl {fault:03b} {seu} model {chip.fault:03b} {chip.seu}"
-            if n in at:
-                at[n]()
-        for t in tasks:
-            t.cancel()
+        try:
+            for n in range(clocks):
+                #the host's strobes for this clock, set by the last
+                en, push, word, pop, rs, flush, pcs = self._strobes()
+                for e in range(NENG):
+                    chip.eng[e].enabled = bool(en >> e & 1)
+                restarts = [e for e in range(NENG) if rs >> e & 1]
+                if restarts:
+                    assert len(set(pcs[e] for e in restarts)) == 1, pcs
+                    chip.restart(rs, pcs[restarts[0]], bool(flush))
+                if int(self.top.we.value):
+                    a = int(self.top.addr.value)
+                    w = int(self.top.wdat.value)
+                    if a in (0x8016, 0x8017, 0x8019, 0x801C, 0x801D, 0x801E, 0x802C, 0x802D, 0x802E, 0x802F) or \
+                       ((a >> 8) == 0x81 and not (a >> 7 & 1) and ((a >> 5) & 3) < NENG and (a & 31) in (0, 17)):
+                        chip.host_write(a, w)
+                chip.step()
+                for e in range(NENG):
+                    q = chip.eng[e]
+                    if pop >> e & 1 and q.rx:
+                        v = q.rx.pop(0)
+                        if e in engines:
+                            model_rx[e].append(v)
+                    if push >> e & 1 and len(q.tx) < chip.FIFO:
+                        q.tx.append(word)
+                if devs:
+                    prime(n + 1, chip.trace[-1])
+                    self._drive_inputs()
+                await RisingEdge(self.dut.clk)
+                await Timer(1, unit="ps")
+                #what the engines saw this clock, the synchroniser's output
+                seen = int(self.top.s3.value) & MASK
+                want_seen = chip.hist[max(0, n - 1)] & MASK
+                assert seen == want_seen, f"clock {n}: pins seen rtl {seen:05x} model {want_seen:05x}"
+                for e in range(NENG):
+                    if not self.used >> e & 1:
+                        continue
+                    rtl = unpack(int(self.top[f"eng_g[{e}]_u_eng"].r.value))
+                    mod = model_state(chip.eng[e])
+                    bad = {k: (hex(rtl[k]), hex(mod[k])) for k in mod if rtl[k] != mod[k]}
+                    assert not bad, f"clock {n}: engine {e} state rtl/model {bad}"
+                pcs = self._rtl_pcs()
+                want = [chip.eng[e].pc for e in range(NENG)]
+                used = [e for e in range(NENG) if self.used >> e & 1]
+                assert [pcs[e] for e in used] == [want[e] for e in used], \
+                    f"clock {n}: pc rtl {pcs} model {want}"
+                if check_pins:
+                    out = int(self.top.pin_out.value) & MASK
+                    dirs = int(self.top.pin_dir.value) & MASK
+                    assert out == chip.out & MASK, f"clock {n}: out rtl {out:05x} model {chip.out & MASK:05x}"
+                    assert dirs == chip.dirs & MASK, f"clock {n}: dirs rtl {dirs:05x} model {chip.dirs & MASK:05x}"
+                    uo7 = int(self.dut.uo_out.value) >> 7 & 1
+                    assert uo7 == chip.uo7(), f"clock {n}: uo[7] rtl {uo7} model {chip.uo7()}"
+                    dsel = int(self.top.dsel.value)
+                    assert dsel == chip.dsel, f"clock {n}: dtc code rtl {dsel} model {chip.dsel}"
+                    cal, recip = int(tu.cal.value), int(tu.recip.value)
+                    assert (cal, recip) == (chip.cal, chip.recip), \
+                        f"clock {n}: cal/recip rtl {(cal, recip)} model {(chip.cal, chip.recip)}"
+                    for reg, m in (("out", VOTE_O), ("dir", VOTE_D), ("od", VOTE_D)):
+                        rtl = [c & m for c in self.copies(reg)]
+                        mod = [c & m for c in getattr(chip, reg + "_c")]
+                        assert rtl == mod, f"clock {n}: {reg} copies rtl {rtl} model {mod}"
+                assert int(self.top.dac_val.value) == chip.dac_val, \
+                    f"clock {n}: dac_val rtl {int(self.top.dac_val.value):04x} model {chip.dac_val:04x}"
+                assert int(self.top.bp_hit.value) == chip.bp_hits(), \
+                    f"clock {n}: bp_hit rtl {int(self.top.bp_hit.value):03b} model {chip.bp_hits():03b}"
+                irq = int(self.top.irq.value)
+                assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
+                fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)
+                assert (fault, seu) == (chip.fault, chip.seu), \
+                    f"clock {n}: fault, seu rtl {fault:03b} {seu} model {chip.fault:03b} {chip.seu}"
+                if n in at:
+                    at[n]()
+                if until and until():
+                    break
+        finally:
+            if devs:
+                chip.devices = devs
+            for t in tasks:
+                t.cancel()
         for e in engines:
             assert rtl_rx[e] == model_rx[e][:len(rtl_rx[e])] and len(model_rx[e]) - len(rtl_rx[e]) <= 1, \
                 (e, rtl_rx[e], model_rx[e])

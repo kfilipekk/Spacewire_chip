@@ -874,3 +874,157 @@ async def tdc_bg_cal_ch2_while_ch1_live(dut):
     assert whole <= cal <= whole + 1, cal
     assert recip == (1 << 16) // cal
     assert (cal, recip) == (ls.chip.cal, ls.chip.recip)
+
+
+@cocotb.test(skip=GL)
+async def spw_link_startup_and_disconnect(dut):
+    #ecss-e-st-50-12c clause 8 link layer (spw_link paired on engines 0+1,
+    #spw_ltx on engine 2) against spw_ref in rtl lockstep: startup to run
+    #with null/fct/credit exchange, bidirectional packet exchange over spi,
+    #disconnect detection within 727-1000 ns, and clean re-initialization
+    from host import FLIP
+    from spw_link import LINK_RESET, NULL_WORD, SpwLinkHost
+    from spw_ref import SpwRef
+
+    nco = (1 << 32) // 6 + 1
+    attn = 6
+    tx_base = 10  #uio[0:1] avoids pin 4's 256-tap dtc delay line in icarus
+    ns = T_PS / 1000.0
+    ls = await setup(dut)
+    await ls.tdc(3, 3)  #keep tdc delay lines quiet during ds traffic
+    await ls.xor(0, 1)
+    await ls.program(0, prog("spw_link"), pair=True, in_base=0, jmp_pin=0,
+                     in_right=False, lc_in=True, lc_poly=1, side_base=attn, nco_inc=nco)
+    await ls.program(2, prog("spw_ltx"), out_base=tx_base, out_count=2, lc_out=True,
+                     lc_diff=True, jmp_pin=attn, nco_inc=nco)
+    await ls.pins(dirs=3 << tx_base)
+    await ls.push(2, NULL_WORD)
+    await ls.restart(0, LINK_RESET)
+
+    ref = SpwRef(tx=(0, 1), rx=(tx_base, tx_base + 1), rx_space=16)
+    ls.chip.devices.append(ref)
+    spw_host = SpwLinkHost(rx_space=16)
+
+    log = []
+    resets = []
+    prev_pc = [LINK_RESET]
+    done = [False]
+    info = {}
+
+    def chip_state():
+        pad = ls.chip.trace[-1]
+        pins = (pad >> attn) & 3
+        pc = ls.chip.eng[0].pc
+        if pins == 3:
+            return "ErrorReset" if LINK_RESET <= pc <= 58 else "ErrorWait"
+        return {0: "Started", 1: "Connecting", 2: "Run"}[pins]
+
+    def last_edge(before):
+        tr = ls.chip.trace
+        for k in range(before - 1, 0, -1):
+            if (tr[k] ^ tr[k - 1]) & 3:
+                return k
+        return 0
+
+    def track():
+        pc = ls.chip.eng[0].pc
+        if pc == LINK_RESET and prev_pc[0] != LINK_RESET:
+            resets.append(ls.chip.n)
+        prev_pc[0] = pc
+        st = chip_state()
+        if ls.chip.n > 6 and (not log or log[-1][1] != st):
+            log.append((ls.chip.n, st))
+        return done[0]
+
+    async def host():
+        #wait for both ends to complete clause 8 initialization into run
+        while not (log and log[-1][1] == "Run" and ref.state == "Run"):
+            await RisingEdge(dut.clk)
+        info["init_log"] = [st for _, st in log]
+        info["init_ref_log"] = [st for _, st in ref.log]
+        info["init_clk"] = ls.chip.n
+        info["init_ref_err"] = list(ref.errors)
+
+        out_pkt = [0x5A, 0xC3, "eop"]
+        in_pkt = [0xA5, "eop"]
+        tx_words = []
+
+        async def poll_once():
+            pins = (int(dut.uo_out.value) >> (attn - 2)) & 3
+            rx_buf = []
+            if int(dut.uo_out.value) >> 1 & 1:
+                st0 = (await ls.h.read(ENG_BASE + 12, 1))[0]
+                n = (st0 >> 4) & 7
+                if n:
+                    raw = await ls.h.read(ENG_BASE + 10, 2 * n, FLIP)
+                    for i in range(n):
+                        rx_buf.append(raw[2 * i] | (raw[2 * i + 1] << 16))
+            spw_host.poll(pins,
+                          lambda: rx_buf.pop(0) if rx_buf else None,
+                          lambda w: (tx_words.append(w), True)[1],
+                          lambda: None)
+            if tx_words:
+                #stream up to 2 words in one flip frame; engine 2 drains a word
+                #in ~60 clocks, faster than one spi frame
+                chunk = tx_words[:2]
+                del tx_words[:2]
+                body = [x for w in chunk for x in (w & 0xFFFF, w >> 16)]
+                await ls.h.write(ENG_BASE + 0x40 + 8, body, FLIP)
+
+        #drain the run fct first so credit reaches 16 and rx fifo is empty
+        while spw_host.tx_credit < 16:
+            await poll_once()
+            await ClockCycles(dut.clk, 10)
+
+        #exchange bidirectional n-char + eop packets in run
+        spw_host.queue = list(out_pkt)
+        ref.queue = list(in_pkt)
+        while not (ref.got == out_pkt and spw_host.got == in_pkt):
+            await poll_once()
+            await ClockCycles(dut.clk, 10)
+
+        info["credit_host"] = spw_host.tx_credit
+        info["credit_ref"] = ref.tx_credit
+        info["got_ref"] = list(ref.got)
+        info["got_host"] = list(spw_host.got)
+        info["pre_disc_ref_err"] = list(ref.errors)
+        info["pre_disc_host_err"] = list(spw_host.errors)
+
+        #cut d/s from far end and measure disconnect detection latency
+        before = len(resets)
+        cut = ls.chip.n
+        ref.cut = cut
+        while len(resets) == before:
+            await RisingEdge(dut.clk)
+        info["disc_clks"] = resets[-1] - last_edge(cut + 1)
+        info["disc_ns"] = info["disc_clks"] * ns
+        #wait for errorreset to be logged and ref to drop, then restore cable
+        while not (log and log[-1][1] == "ErrorReset"):
+            await RisingEdge(dut.clk)
+        relink_idx = len(log) - 1
+        while ref.state != "ErrorReset":
+            await RisingEdge(dut.clk)
+        ref.cut = None
+
+        #re-initialize cleanly back to run at both ends
+        while not (len(log) > relink_idx and log[-1][1] == "Run" and ref.state == "Run"):
+            await RisingEdge(dut.clk)
+        info["relink_log"] = [st for _, st in log[relink_idx:]]
+        await ClockCycles(dut.clk, 120)
+        info["end_run"] = (chip_state() == "Run" and ref.state == "Run")
+        info["end_ref_err"] = list(ref.errors)
+        done[0] = True
+
+    await ls.run(7000, host=host, until=track)
+    assert done[0], (chip_state(), ref.state, log)
+    assert info["init_log"] == ["ErrorReset", "ErrorWait", "Started", "Connecting", "Run"], info["init_log"]
+    assert info["init_ref_log"] == ["ErrorReset", "ErrorWait", "Ready", "Started", "Connecting", "Run"], info["init_ref_log"]
+    assert not info["init_ref_err"] and not info["pre_disc_ref_err"] and not info["pre_disc_host_err"], info
+    assert info["got_ref"] == [0x5A, 0xC3, "eop"], info["got_ref"]
+    assert info["got_host"] == [0xA5, "eop"], info["got_host"]
+    assert 727.0 <= info["disc_ns"] <= 1000.0, info["disc_ns"]
+    assert info["relink_log"] == ["ErrorReset", "ErrorWait", "Started", "Connecting", "Run"], info["relink_log"]
+    assert info["end_run"], info
+    assert all(why == "disconnect" for _, why, _ in info["end_ref_err"]), info["end_ref_err"]
+    dut._log.info(f"spw_link: init {info['init_clk']} clks, disc {info['disc_ns']:.0f} ns, "
+                  f"relinked in {ls.chip.n} total clks")
