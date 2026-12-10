@@ -65,6 +65,7 @@ for {set l 0} {$l < 3} {incr l} {
     close $fh
     puts [format "line %d: %d taps, last rise %.3f ns fall %.3f ns, %d out of order as the flops see them" \
         $l $taps $r $f $bad]
+    if {$l == 1} { set l1_r $r; set l1_f $f }
     #snap flops into the encoder, at the system clock
     set worst ""
     foreach pe [find_timing_paths -from [get_cells $ff_list] -path_delay max -group_path_count 1 -endpoint_path_count 1] {
@@ -87,4 +88,18 @@ if {[llength [get_pins -quiet "${pfx}u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
         puts [format "dtc stage %d: %3d units, rise %.3f ns fall %.3f ns, %.1f/%.1f ps a unit" $k $u $dr $df [expr {$dr * 1000 / $u}] [expr {$df * 1000 / $u}]]
     }
     close $fh
+}
+#the half-tap buffer in front of channel 2 when interleaved with channel 1
+set htap_a "${pfx}u_time.u_htap.u_htap/A"
+set htap_x "${pfx}u_time.u_htap.u_htap/X"
+if {[llength [get_pins -quiet $htap_a]]} {
+    create_clock -name th -period 1000 [get_pins $htap_a]
+    lassign [arr $htap_x] hr hf
+    if {$hf > 250.0} { set hf [expr {$hf - 500.0}] }
+    set hr_ps [expr {$hr * 1000.0}]
+    set hf_ps [expr {$hf * 1000.0}]
+    set l1_mean [expr {($l1_r + $l1_f) * 500.0 / $taps}]
+    set ratio [expr {($hr_ps + $hf_ps) / 2.0 / $l1_mean}]
+    puts [format "htap: rise %.1f ps fall %.1f ps (ratio %.3f of line 1 mean tap %.1f ps)" \
+        $hr_ps $hf_ps $ratio $l1_mean]
 }
