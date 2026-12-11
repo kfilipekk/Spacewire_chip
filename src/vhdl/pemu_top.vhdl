@@ -26,6 +26,7 @@ architecture rtl of tt_um_kfilipekk_pemu is
     signal we, re, take : std_logic;
     signal miso     : std_logic;
     signal host_irq : std_logic;
+    signal crc_en, crc_bad : std_logic;
     signal core_uo  : std_logic_vector(7 downto 0);
 begin
     --reset synchroniser for host_spi, matches pemu_core's release edge
@@ -43,6 +44,7 @@ begin
         port map (
             clk => clk, rst_n => rst,
             sck => ui_in(0), mosi => ui_in(1), cs_n => ui_in(2), miso => miso,
+            crc_en => crc_en, crc_bad => crc_bad,
             bus_addr => addr, bus_wdat => wdat, bus_we => we, bus_re => re,
             bus_take => take, bus_rdat => rdat
         );
@@ -58,7 +60,8 @@ begin
             ui_in => ui_in, uo_out => core_uo,
             uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe,
             bus_addr => addr, bus_wdat => wdat, bus_we => we, bus_re => re,
-            bus_take => take, bus_rdat => rdat, host_irq => host_irq
+            bus_take => take, bus_rdat => rdat, host_irq => host_irq,
+            crc_en => crc_en, crc_bad => crc_bad
         );
 
     uo_out(0) <= miso;

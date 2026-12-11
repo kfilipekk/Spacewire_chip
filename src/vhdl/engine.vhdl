@@ -89,6 +89,8 @@ architecture rtl of engine is
         tx => (others => (others => '0')), rx => (others => (others => '0')),
         tx_n => (others => '0'), rx_n => (others => '0'));
 
+    constant JOIN_MAX : natural := minimum(2 * FIFO_DEPTH, 7);
+
     signal r, rin : st_t;
     signal ir     : word_t;  --the instruction at r.pc, fetched a clock early
 
@@ -176,6 +178,8 @@ begin
         variable err     : signed(31 downto 0);
         variable lc_in_on : boolean;
         variable lcb     : std_logic;
+        variable join_tx, join_rx : boolean;
+        variable tx_cap, rx_cap : natural range 0 to 7;
 
         --an instruction writes pins or dirs at most once, so it only asks
         --here and the one rotation happens after the decode
@@ -275,6 +279,15 @@ begin
         popped := false; pushed := false; push_v := (others => '0');
         wr_on := false; wr_dir := false; wr_base := (others => '0');
         wr_cnt := 0; wr_val := (others => '0');
+        join_tx := cfg.fjoin_tx = '1' and cfg.fjoin_rx = '0';
+        join_rx := cfg.fjoin_rx = '1' and cfg.fjoin_tx = '0';
+        if join_tx then
+            tx_cap := JOIN_MAX; rx_cap := 0;
+        elsif join_rx then
+            tx_cap := 0; rx_cap := JOIN_MAX;
+        else
+            tx_cap := FIFO_DEPTH; rx_cap := FIFO_DEPTH;
+        end if;
 
         --stamp unit, a pin edge, ready the same clock it is seen, or a tdc
         --channel's stamp as it comes out. armed only while the engine runs,
@@ -399,8 +412,8 @@ begin
                                         sxd := signed(ks_add(tb24, not r.t, '1')(31 downto 0));
                                         ok  := sxd >= 0;
                                     when 2 => ok := st_now = '1';
-                                    when 3 => ok := r.tx_n /= 0;
-                                    when 4 => ok := r.rx_n < FIFO_DEPTH;
+                                    when 3 => ok := r.tx_n /= 0 and not join_rx;
+                                    when 4 => ok := r.rx_n < rx_cap;
                                     when others => ok := true;
                                 end case;
                         end case;
@@ -455,7 +468,7 @@ begin
                         case to_integer(arg(8 downto 7)) is
                             when 0 =>
                                 if not (arg(6) = '1' and r.isr_cnt < cfg.push_thresh) then
-                                    if r.rx_n >= FIFO_DEPTH then
+                                    if r.rx_n >= rx_cap then
                                         if arg(5) = '1' then
                                             stall := true;
                                         else
@@ -472,7 +485,7 @@ begin
                                 end if;
                             when 1 =>
                                 if not (arg(6) = '1' and r.osr_cnt < cfg.pull_thresh) then
-                                    if r.tx_n = 0 then
+                                    if r.tx_n = 0 or join_rx then
                                         if arg(5) = '1' then
                                             stall := true;
                                         else
@@ -630,25 +643,46 @@ begin
         end if;
 
         --fifos: the engine sees them as they were at the start of the clock,
-        --the host's push lands after the engine's pull
+        --the host's push lands after the engine's pull. in fjoin mode the
+        --inactive direction's slots extend the active fifo to join_max
         if popped then
             for i in 0 to FIFO_DEPTH - 2 loop
                 v.tx(i) := r.tx(i + 1);
             end loop;
+            if join_tx then
+                v.tx(FIFO_DEPTH - 1) := r.rx(0);
+                for i in 0 to FIFO_DEPTH - 2 loop
+                    v.rx(i) := r.rx(i + 1);
+                end loop;
+            end if;
             v.tx_n := r.tx_n - 1;
         end if;
-        if tx_push = '1' and v.tx_n < FIFO_DEPTH then
-            v.tx(to_integer(v.tx_n)) := tx_data;
+        if tx_push = '1' and v.tx_n < tx_cap then
+            if v.tx_n < FIFO_DEPTH then
+                v.tx(to_integer(v.tx_n)) := tx_data;
+            else
+                v.rx(to_integer(v.tx_n) - FIFO_DEPTH) := tx_data;
+            end if;
             v.tx_n := v.tx_n + 1;
         end if;
-        if rx_pop = '1' and r.rx_n /= 0 then
+        if rx_pop = '1' and r.rx_n /= 0 and not join_tx then
             for i in 0 to FIFO_DEPTH - 2 loop
                 v.rx(i) := r.rx(i + 1);
             end loop;
+            if join_rx then
+                v.rx(FIFO_DEPTH - 1) := r.tx(0);
+                for i in 0 to FIFO_DEPTH - 2 loop
+                    v.tx(i) := r.tx(i + 1);
+                end loop;
+            end if;
             v.rx_n := r.rx_n - 1;
         end if;
         if pushed then
-            v.rx(to_integer(v.rx_n)) := push_v;
+            if v.rx_n < FIFO_DEPTH then
+                v.rx(to_integer(v.rx_n)) := push_v;
+            else
+                v.tx(to_integer(v.rx_n) - FIFO_DEPTH) := push_v;
+            end if;
             v.rx_n := v.rx_n + 1;
         end if;
 
@@ -672,7 +706,9 @@ begin
     --proved by formal/engine.sby, synthesis reads these as comments
     --psl default clock is rising_edge(clk);
     --psl reset_first : assume rst_n = '0';
-    --psl fifo_levels : assert always r.tx_n <= FIFO_DEPTH and r.rx_n <= FIFO_DEPTH;
+    --psl fifo_levels : assert always r.tx_n <= JOIN_MAX and r.rx_n <= JOIN_MAX;
+    --psl fjoin_tx_no_rx : assert always (cfg.fjoin_tx = '1' and cfg.fjoin_rx = '0' and r.rx_n = 0) -> next (rst_n = '0' or r.rx_n = 0);
+    --psl fjoin_rx_no_tx : assert always (cfg.fjoin_rx = '1' and cfg.fjoin_tx = '0' and r.tx_n = 0) -> next (rst_n = '0' or r.tx_n = 0);
     --psl shift_counts : assert always r.isr_cnt <= 32 and r.osr_cnt <= 32;
     --psl timeout_count : assert always r.to_cnt = 0 or r.to_cnt < r.to_r;
     --psl quiet_when_off : assert always enable = '0' -> (out_mask = 0 and dir_mask = 0 and irq_set = x"00" and irq_clr = x"00");

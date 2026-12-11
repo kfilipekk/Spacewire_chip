@@ -57,6 +57,6 @@ begin
             ui_in => ui_in, uo_out => uo_out,
             uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe,
             bus_addr => addr, bus_wdat => wdat, bus_we => we, bus_re => re,
-            bus_take => take, bus_rdat => rdat, host_irq => irq_o
+            bus_take => take, bus_rdat => rdat, host_irq => irq_o, crc_en => open
         );
 end architecture;

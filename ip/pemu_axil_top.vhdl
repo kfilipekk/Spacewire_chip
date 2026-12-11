@@ -160,6 +160,6 @@ begin
             ui_in => ui_in, uo_out => uo_out,
             uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe,
             bus_addr => baddr, bus_wdat => bwdat, bus_we => bwe, bus_re => bre,
-            bus_take => btake, bus_rdat => brdat, host_irq => irq_o
+            bus_take => btake, bus_rdat => brdat, host_irq => irq_o, crc_en => open
         );
 end architecture;

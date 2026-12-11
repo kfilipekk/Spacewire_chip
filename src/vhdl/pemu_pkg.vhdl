@@ -29,6 +29,8 @@ package pemu_pkg is
         in_right    : std_logic;
         out_right   : std_logic;
         pair        : std_logic;
+        fjoin_tx    : std_logic;
+        fjoin_rx    : std_logic;
         wrap_top    : unsigned(5 downto 0);
         wrap_bottom : unsigned(5 downto 0);
         push_thresh : unsigned(5 downto 0);
@@ -48,6 +50,7 @@ package pemu_pkg is
         jmp_pin => (others => '0'), out_count => to_unsigned(1, 6),
         set_count => to_unsigned(1, 3), side_n => (others => '0'),
         side_opt => '0', in_right => '1', out_right => '1', pair => '0',
+        fjoin_tx => '0', fjoin_rx => '0',
         wrap_top => to_unsigned(31, 6), wrap_bottom => (others => '0'),
         push_thresh => to_unsigned(32, 6), pull_thresh => to_unsigned(32, 6),
         nco_inc => (others => '0'), lc_poly => (others => '0'),
@@ -66,6 +69,8 @@ package pemu_pkg is
     function ks_add(a, b : u32; cin : std_logic) return unsigned;
     constant SYNC       : natural := 1;
     constant ST_DBG_BITS : natural := 500;  --an engine's state flattened
+    constant HW_REV     : std_logic_vector(15 downto 0) := x"0320";
+    constant CAP_MASK   : std_logic_vector(11 downto 0) := x"7ff";
 end package;
 
 package body pemu_pkg is

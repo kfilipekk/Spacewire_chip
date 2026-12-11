@@ -2,7 +2,7 @@
 //word, any inputs. the first state is free, so a depth 2 bmc covers every
 //state: outputs are checked in both steps, the state after the clock in
 //the second
-module engine_eq (input clk, input [409:0] stim);
+module engine_eq (input clk, input [411:0] stim);
     wire inv_ok;
     wire [27:0] st_eq;
     wire [11:0] out_eq;

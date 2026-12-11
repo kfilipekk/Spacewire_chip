@@ -11,7 +11,7 @@ use work.spec_pkg.all;
 entity engine_eq_core is
     port (
         clk    : in  std_logic;
-        stim   : in  std_logic_vector(409 downto 0);
+        stim   : in  std_logic_vector(411 downto 0);
         inv_ok : out std_logic;                      --proved invariants hold
         st_eq  : out std_logic_vector(27 downto 0);  --state against the spec a clock ago
         out_eq : out std_logic_vector(11 downto 0)   --outputs against the spec now
@@ -40,6 +40,7 @@ architecture rtl of engine_eq_core is
 
     signal want    : sst_t;   --the spec's next state, a clock on
     signal want_ir : word_t;  --the word fed for the next pc
+    signal want_jtx, want_jrx : std_logic;
 
     function eqb(c : boolean) return std_logic is
     begin
@@ -60,10 +61,11 @@ begin
             p := p - 1;
         end procedure;
     begin
-        p := 410;
+        p := 412;
         take(c.in_base); take(c.out_base); take(c.set_base); take(c.side_base);
         take(c.jmp_pin); take(c.out_count); take(c.set_count); take(c.side_n);
         take_b(c.side_opt); take_b(c.in_right); take_b(c.out_right); take_b(c.pair);
+        take_b(c.fjoin_tx); take_b(c.fjoin_rx);
         take(c.wrap_top); take(c.wrap_bottom); take(c.push_thresh); take(c.pull_thresh);
         take(c.nco_inc); take(c.lc_poly);
         take_b(c.lc_msb); take_b(c.lc_out); take_b(c.lc_in); take_b(c.lc_nrzi);
@@ -117,8 +119,10 @@ begin
     hold : process (clk)
     begin
         if rising_edge(clk) then
-            want    <= unpack(nx_v);
-            want_ir <= instr;
+            want     <= unpack(nx_v);
+            want_ir  <= instr;
+            want_jtx <= cfg.fjoin_tx and not cfg.fjoin_rx;
+            want_jrx <= cfg.fjoin_rx and not cfg.fjoin_tx;
         end if;
     end process;
 
@@ -127,9 +131,8 @@ begin
     begin
         g := unpack(st_v);
         w := want;
-        --timeout_count in engine.vhdl. without it a count of 2**20 - 1 wraps
-        --in the rtl where the model's count goes on to time out
-        inv_ok <= eqb(g.to_cnt = 0 or g.to_cnt < g.to_v);
+        --invariants proved by engine.sby
+        inv_ok <= eqb((g.to_cnt = 0 or g.to_cnt < g.to_v) and g.tx_n <= 4 and g.rx_n <= 4);
 
         st_eq(0)  <= eqb(g.pc = w.pc);
         st_eq(1)  <= eqb(g.x = w.x);
@@ -156,9 +159,13 @@ begin
         st_eq(22) <= eqb(g.line = w.line);
         st_eq(23) <= eqb(g.tx_n = w.tx_n);
         st_eq(24) <= eqb(g.rx_n = w.rx_n);
-        --only the entries below the level are state
-        st_eq(25) <= eqb((w.tx_n < 1 or g.tx(0) = w.tx(0)) and (w.tx_n < 2 or g.tx(1) = w.tx(1)));
-        st_eq(26) <= eqb((w.rx_n < 1 or g.rx(0) = w.rx(0)) and (w.rx_n < 2 or g.rx(1) = w.rx(1)));
+        --only the entries below the level are state (including joined slots)
+        st_eq(25) <= eqb((w.tx_n < 1 or g.tx(0) = w.tx(0)) and (w.tx_n < 2 or g.tx(1) = w.tx(1))
+                         and (want_jtx = '0' or w.tx_n < 3 or g.rx(0) = w.rx(0))
+                         and (want_jtx = '0' or w.tx_n < 4 or g.rx(1) = w.rx(1)));
+        st_eq(26) <= eqb((w.rx_n < 1 or g.rx(0) = w.rx(0)) and (w.rx_n < 2 or g.rx(1) = w.rx(1))
+                         and (want_jrx = '0' or w.rx_n < 3 or g.tx(0) = w.tx(0))
+                         and (want_jrx = '0' or w.rx_n < 4 or g.tx(1) = w.tx(1)));
         --the early fetch: the word in flight is the one fed for pc_out
         st_eq(27) <= eqb(ir = want_ir);
 

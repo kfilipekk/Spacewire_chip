@@ -7,7 +7,7 @@ FAMILY := GW1N-9C
 B      := build
 ENGINES ?= 2
 VHDL   := $(addprefix ../src/vhdl/,pemu_pkg.vhdl prog_mem.vhdl host_spi.vhdl engine.vhdl tdc.vhdl pemu_core.vhdl pemu_top.vhdl)
-SRC    := $(B)/pemu2.v tdc_line.v half_tap.v ring.v dtc.v latch_mem.v latch_regs.v pin_copies.v bridge.v top.v
+SRC    := $(B)/pemu2.v tdc_line.v vernier_trim.v ring.v dtc.v latch_mem.v latch_regs.v pin_copies.v bridge.v top.v
 
 all: $(B)/pemu.fs
 

@@ -126,6 +126,9 @@ begin
         variable pushed, popped : boolean;
         variable push_v : u32;
         variable hit_k : boolean;
+        variable join_tx, join_rx : boolean;
+        variable tx_cap, rx_cap : natural range 0 to 4;
+        variable tq, rq : u32_arr(0 to 3);
 
         --Chip._pins_field: count pins up from base, wrapping at 32. pin p
         --takes bit (p - base) mod 32 of the value when that is below count
@@ -279,6 +282,15 @@ begin
         iset := (others => '0'); iclr := (others => '0');
         pushed := false; popped := false; push_v := (others => '0');
         tick := false;
+        join_tx := cfg.fjoin_tx = '1' and cfg.fjoin_rx = '0';
+        join_rx := cfg.fjoin_rx = '1' and cfg.fjoin_tx = '0';
+        if join_tx then
+            tx_cap := 4; rx_cap := 0;
+        elsif join_rx then
+            tx_cap := 0; rx_cap := 4;
+        else
+            tx_cap := 2; rx_cap := 2;
+        end if;
 
         if enable = '1' then
             --Chip._stamp
@@ -378,8 +390,8 @@ begin
                                     when 0 => ok := tick;
                                     when 1 => ok := signed(tb24 - e.t) >= 0;
                                     when 2 => ok := e.st_ready = '1';
-                                    when 3 => ok := e.tx_n /= 0;
-                                    when 4 => ok := e.rx_n < 2;
+                                    when 3 => ok := e.tx_n /= 0 and not join_rx;
+                                    when 4 => ok := e.rx_n < rx_cap;
                                     when others => ok := true;
                                 end case;
                         end case;
@@ -440,7 +452,7 @@ begin
                         case to_integer(arg(8 downto 7)) is
                             when 0 =>
                                 if not (arg(6) = '1' and e.isr_cnt < cfg.push_thresh) then
-                                    if e.rx_n >= 2 then
+                                    if e.rx_n >= rx_cap then
                                         if arg(5) = '1' then
                                             stall := true;
                                         else
@@ -457,7 +469,7 @@ begin
                                 end if;
                             when 1 =>
                                 if not (arg(6) = '1' and e.osr_cnt < cfg.pull_thresh) then
-                                    if e.tx_n = 0 then
+                                    if e.tx_n = 0 or join_rx then
                                         if arg(5) = '1' then
                                             stall := true;
                                         else
@@ -586,24 +598,44 @@ begin
             end if;
         end if;
 
-        --fifos. the engine saw the levels the clock started with: a host pop
-        --takes the head that was there then, the engine's push lands after
-        --it, and a host push lands after the engine's pull if there is room
+        --fifos. model joined fifos as 4-word queues mapped onto (tx, rx)
+        tq := (0 => e.tx(0), 1 => e.tx(1), 2 => e.rx(0), 3 => e.rx(1));
+        rq := (0 => e.rx(0), 1 => e.rx(1), 2 => e.tx(0), 3 => e.tx(1));
         if popped then
-            e.tx(0) := e.tx(1);
+            if join_tx then
+                tq := (0 => tq(1), 1 => tq(2), 2 => tq(3), 3 => tq(3));
+            else
+                tq(0) := tq(1);
+            end if;
             e.tx_n := e.tx_n - 1;
         end if;
-        if tx_push = '1' and e.tx_n < 2 then
-            e.tx(to_integer(e.tx_n(0 downto 0))) := tx_data;
+        if tx_push = '1' and e.tx_n < tx_cap then
+            tq(to_integer(e.tx_n(1 downto 0))) := tx_data;
             e.tx_n := e.tx_n + 1;
         end if;
-        if rx_pop = '1' and s.rx_n /= 0 then
-            e.rx(0) := e.rx(1);
+        if join_tx then
+            e.tx(0) := tq(0); e.tx(1) := tq(1);
+            e.rx(0) := tq(2); e.rx(1) := tq(3);
+        else
+            e.tx(0) := tq(0); e.tx(1) := tq(1);
+        end if;
+        if rx_pop = '1' and s.rx_n /= 0 and not join_tx then
+            if join_rx then
+                rq := (0 => rq(1), 1 => rq(2), 2 => rq(3), 3 => rq(3));
+            else
+                rq(0) := rq(1);
+            end if;
             e.rx_n := e.rx_n - 1;
         end if;
         if pushed then
-            e.rx(to_integer(e.rx_n(0 downto 0))) := push_v;
+            rq(to_integer(e.rx_n(1 downto 0))) := push_v;
             e.rx_n := e.rx_n + 1;
+        end if;
+        if join_rx then
+            e.rx(0) := rq(0); e.rx(1) := rq(1);
+            e.tx(0) := rq(2); e.tx(1) := rq(3);
+        elsif not join_tx then
+            e.rx(0) := rq(0); e.rx(1) := rq(1);
         end if;
 
         --restart: Engine.reset with the pc from the host, the fifos as they

@@ -129,6 +129,7 @@ entity time_unit is
         tb24  : in  u32;
         p4    : in  std_logic;              --pin 4 as registered, into the dtc
         dsel  : in  unsigned(7 downto 0);   --the dtc code, held from the last edge
+        ch2_trim : in unsigned(3 downto 0); --4-bit symmetric vernier trim on ch2
         fw    : in  std_logic;              --engine 0 moves pin 4 this clock
         tf    : in  unsigned(7 downto 0);   --engine 0's fraction of t
         dnext : out unsigned(7 downto 0);   --the code the next edge takes
@@ -164,9 +165,10 @@ architecture rtl of time_unit is
         );
     end component;
 
-    component half_tap is
+    component vernier_trim is
         port (
             din  : in  std_logic;
+            sel  : in  std_logic_vector(3 downto 0);
             dout : out std_logic
         );
     end component;
@@ -226,7 +228,7 @@ begin
     src    <= ring_q & pulse & dq & pad(28 downto 0);
     din(0) <= ring_q when c0 = 1 else pulse when c0 = 2 else pad(18);
     din(1) <= src(to_integer(sel(1)));
-    u_htap : half_tap port map (din => din(1), dout => d1_half);
+    u_vtrim : vernier_trim port map (din => din(1), sel => std_logic_vector(ch2_trim), dout => d1_half);
     din(2) <= d1_half when interleave = '1' else src(to_integer(sel(2)));
 
     u_dtc : dtc port map (din => p4, sel => std_logic_vector(dsel), dout => dq);

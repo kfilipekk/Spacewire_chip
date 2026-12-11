@@ -82,11 +82,24 @@ if { [info exists ::env(OPENLANE_SDC_IDEAL_CLOCKS)] && $::env(OPENLANE_SDC_IDEAL
 #the tdc delay line is sampled asynchronously on purpose, it is the
 #measurement and not a timing path
 set_false_path -through [get_pins -hierarchical *u_dly*/X]
-set_false_path -through [get_pins -hierarchical *u_htap/X]
 
-#so is the dtc in front of uo[2]: its delay is the point, and its code only
-#changes on the clock the pin does. every path through it ends in its muxes
+#so are the dtc on uo[2] and the 4-bit vernier trimmers (ch2 and uo[3]):
+#their delay is the point, and every path through them ends in their muxes
 set_false_path -through [get_pins -hierarchical *u_dmux*/X]
+set_false_path -through [get_pins -hierarchical *u_vmux*/X]
+
+#u_time.cal updates at most once per 16384 clocks (or a host spi write),
+#so the 192-tap mask decode from cal into each channel's code1 flop is
+#multi-cycle
+set cal_nets [get_nets -quiet *u_time.cal*]
+set code1_nets [get_nets -quiet *u_time.ch_g*code1*]
+if { [llength $cal_nets] > 0 && [llength $code1_nets] > 0 } {
+    set code1_cells [get_cells -quiet -of_objects [get_pins -quiet -of_objects $code1_nets -filter "direction==output"]]
+    if { [llength $code1_cells] > 0 } {
+        set_multicycle_path 2 -setup -through $cal_nets -to $code1_cells
+        set_multicycle_path 1 -hold  -through $cal_nets -to $code1_cells
+    }
+}
 
 #the program memory and engine configuration latches only change while the
 #host writes them, with the engines that read them stopped, so what comes

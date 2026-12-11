@@ -17,6 +17,8 @@ entity host_spi is
         mosi     : in  std_logic;
         cs_n     : in  std_logic;
         miso     : out std_logic;
+        crc_en   : in  std_logic := '0';  --optional ecss 0x07 crc-8 on write frames
+        crc_bad  : out std_logic;         --1 clock pulse when a write word fails crc
         bus_addr : out unsigned(15 downto 0);
         bus_wdat : out std_logic_vector(15 downto 0);
         bus_we   : out std_logic;
@@ -38,6 +40,8 @@ architecture rtl of host_spi is
     signal word   : std_logic_vector(15 downto 0);
     signal we, re : std_logic;
     signal take   : std_logic;
+    signal crc    : std_logic_vector(7 downto 0);  --running ecss 0x07 crc-8
+    signal cbad   : std_logic;
     signal nxt    : unsigned(15 downto 0);
 
     function step(a : unsigned(15 downto 0); m : std_logic_vector(1 downto 0)) return unsigned is
@@ -49,23 +53,37 @@ architecture rtl of host_spi is
         end if;
         return a + 1;
     end function;
+
+    function crc8_bit(c : std_logic_vector(7 downto 0); b : std_logic) return std_logic_vector is
+        variable s : std_logic_vector(7 downto 0);
+    begin
+        s := c(6 downto 0) & '0';
+        if (c(7) xor b) = '1' then
+            s := s xor x"07";
+        end if;
+        return s;
+    end function;
 begin
     bus_addr <= addr;
     bus_we   <= we;
     bus_re   <= re;
     bus_take <= take;
+    crc_bad  <= cbad;
     nxt      <= step(addr, md);
     miso     <= sh_out(15);
 
     --proved by formal/host.sby: letting go of cs drops a frame part way,
-    --nothing gets written after it
+    --nothing gets written after it, and bad crc-8 blocks writes
     --psl default clock is rising_edge(clk);
     --psl reset_first : assume rst_n = '0';
     --psl deselect_drops_frame : assert always cs_s(1) = '1' -> next (we = '0' and bits = 0);
+    --psl crc_bad_blocks_write : assert always (rst_n = '1' and cs_s(1) = '0' and sck_s(2) = '0' and sck_s(1) = '1' and rd = '0' and crc_en = '1' and bits = 47 and crc8_bit(crc, mosi_s(1)) /= x"00") -> next (we = '0' and cbad = '1');
+    --psl crc_good_commits_write : assert always (rst_n = '1' and cs_s(1) = '0' and sck_s(2) = '0' and sck_s(1) = '1' and rd = '0' and crc_en = '1' and bits = 47 and crc8_bit(crc, mosi_s(1)) = x"00") -> next (we = '1' and cbad = '0');
 
     process (clk)
         variable rise, fall : boolean;
-        variable din : std_logic_vector(15 downto 0);
+        variable din  : std_logic_vector(15 downto 0);
+        variable cnxt : std_logic_vector(7 downto 0);
     begin
         if rising_edge(clk) then
             sck_s  <= sck_s(1 downto 0) & sck;
@@ -74,6 +92,7 @@ begin
             we     <= '0';
             re     <= '0';
             take   <= '0';
+            cbad   <= '0';
             fetch  <= fetch(1 downto 0) & re;
             --read data is there a couple of clocks after the strobe
             if fetch(1) = '1' then
@@ -91,9 +110,12 @@ begin
                 bits   <= (others => '0');
                 sh_out <= (others => '0');
                 rd     <= '0';
+                crc    <= (others => '0');
             elsif rise then
                 din   := sh_in(14 downto 0) & mosi_s(1);
+                cnxt  := crc8_bit(crc, mosi_s(1));
                 sh_in <= din;
+                crc   <= cnxt;
                 bits  <= bits + 1;
                 case to_integer(bits) is
                     when 7 =>
@@ -107,13 +129,26 @@ begin
                     when 39 =>
                         if rd = '0' then
                             bus_wdat <= din;
-                            we       <= '1';
-                            bits     <= to_unsigned(24, 6);
+                            if crc_en = '0' then
+                                we   <= '1';
+                                bits <= to_unsigned(24, 6);
+                                crc  <= (others => '0');
+                            end if;
                         end if;
                     when 32 =>
                         take <= rd;
                     when 47 =>
-                        bits <= to_unsigned(32, 6);
+                        if rd = '1' then
+                            bits <= to_unsigned(32, 6);
+                        else
+                            if cnxt = x"00" then
+                                we <= '1';
+                            else
+                                cbad <= '1';
+                            end if;
+                            crc  <= (others => '0');
+                            bits <= to_unsigned(24, 6);
+                        end if;
                     when others =>
                         null;
                 end case;

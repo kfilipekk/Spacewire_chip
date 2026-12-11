@@ -10,7 +10,7 @@ module latch_regs #(
     parameter WORDS = 11,
     parameter ABITS = 4,
     parameter [16*WORDS-1:0] USED = {16'h01ff, 16'h01ff, 16'hffff, 16'hffff, 16'hffff,
-                                     16'hffff, 16'h3f3f, 16'h3f3f, 16'h01ff, 16'h7fff, 16'hffff},
+                                     16'hffff, 16'h3f3f, 16'h3f3f, 16'h07ff, 16'h7fff, 16'hffff},
     parameter [16*WORDS-1:0] INV  = {16'h0000, 16'h0000, 16'h0000, 16'h0000, 16'h0000,
                                      16'h0000, 16'h2020, 16'h1f00, 16'h0006, 16'h0020, 16'h0400}
 ) (

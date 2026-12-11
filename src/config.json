@@ -19,9 +19,10 @@
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 16.667,
 
-  "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
+  "//": "Hold slack margin and fanout limit - tuned to reclaim pnr buffer bloat",
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.04,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "MAX_FANOUT_CONSTRAINT": 24,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,
@@ -39,7 +40,7 @@
   "//": "first lead inverter, which the resizer can buffer in front of on pin 4's long net",
   "PNR_SDC_FILE": "dir::pemu.sdc",
   "SIGNOFF_SDC_FILE": "dir::pemu.sdc",
-  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_htap.*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\.(?!lead\\W+0\\W).*",
+  "RSZ_DONT_TOUCH_RX": "u_time\\.u_line.\\.(g|tap).*|u_time\\.u_vtrim.*|u_uo3_trim.*|u_time\\.u_ring\\.(g|r)\\..*|u_time\\.u_dtc\\.(?!lead\\W+0\\W).*",
 
   "//": "librelane_plugin_pemu steps: engine fences around global placement (PEMU_FENCES, each",
   "//": "engine in a column of its own, see docs/architecture.md), their check before fill, and",
