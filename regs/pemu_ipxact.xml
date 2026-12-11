@@ -106,15 +106,15 @@
         </ipxact:register>
         <ipxact:register>
           <ipxact:name>wdt_load</ipxact:name>
-          <ipxact:description>wdt reload/cnt</ipxact:description>
+          <ipxact:description>wdt 8-bit reload/cnt</ipxact:description>
           <ipxact:addressOffset>0xa</ipxact:addressOffset>
           <ipxact:size>16</ipxact:size>
           <ipxact:access>read-write</ipxact:access>
-          <ipxact:reset><ipxact:value>0xffff</ipxact:value></ipxact:reset>
+          <ipxact:reset><ipxact:value>0x00ff</ipxact:value></ipxact:reset>
           <ipxact:field>
             <ipxact:name>val</ipxact:name>
             <ipxact:bitOffset>0</ipxact:bitOffset>
-            <ipxact:bitWidth>16</ipxact:bitWidth>
+            <ipxact:bitWidth>8</ipxact:bitWidth>
             <ipxact:access>read-write</ipxact:access>
           </ipxact:field>
         </ipxact:register>

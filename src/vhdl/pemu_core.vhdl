@@ -122,10 +122,10 @@ architecture rtl of pemu_core is
     signal bp_en, bp_hit : std_logic_vector(ENGINES_N - 1 downto 0);
     signal bp_eq, bp_match : std_logic_vector(ENGINES_N - 1 downto 0);
     signal eng_en        : std_logic_vector(ENGINES_N - 1 downto 0);
-    --spi write crc-8 config/status and host-kicked watchdog
+    --spi write crc-8 config/status and 8-bit host-kicked watchdog
     signal spi_crc_en, spi_crc_err : std_logic;
     signal spi_crc_cnt   : unsigned(7 downto 0);
-    signal wdt_load, wdt_cnt : unsigned(15 downto 0);
+    signal wdt_load, wdt_cnt : unsigned(7 downto 0);
     signal wdt_en, wdt_mode, wdt_auto : std_logic;
     signal wdt_presc     : unsigned(1 downto 0);
     signal wdt_fired, wdt_safe : std_logic;
@@ -441,11 +441,11 @@ begin
             end if;
         end loop;
     end process;
-    --watchdog prescaler tick from tb low bits (zero extra counter flops)
+    --watchdog prescaler tick from tb low bits (/16, /1024, /65536, /4194304 -> 267 ns..17.8 s)
     wdt_tick <= '1' when (wdt_presc = "00" and tb(3 downto 0) = x"f")
-                      or (wdt_presc = "01" and tb(7 downto 0) = x"ff")
-                      or (wdt_presc = "10" and tb(11 downto 0) = x"fff")
-                      or (wdt_presc = "11" and tb(15 downto 0) = x"ffff") else '0';
+                      or (wdt_presc = "01" and tb(9 downto 0) = "1111111111")
+                      or (wdt_presc = "10" and tb(15 downto 0) = x"ffff")
+                      or (wdt_presc = "11" and tb(21 downto 0) = "1111111111111111111111") else '0';
     wdt_kick <= '1' when (we = '1' and addr = x"8006" and wdat(15) = '1')
                       or (we = '1' and addr = x"8005")
                       or (wdt_auto = '1' and (we = '1' or re = '1')) else '0';
@@ -701,8 +701,8 @@ begin
                             spi_crc_cnt <= (others => '0');
                         end if;
                     when 16#8005# =>
-                        wdt_load <= w;
-                        wdt_cnt  <= w;
+                        wdt_load <= w(7 downto 0);
+                        wdt_cnt  <= w(7 downto 0);
                     when 16#8006# =>
                         wdt_en    <= wdat(0);
                         wdt_mode  <= wdat(1);
@@ -781,7 +781,7 @@ begin
                     when 16#8002# => reg_dat <= HW_REV;
                     when 16#8003# => reg_dat <= std_logic_vector(to_unsigned(ENGINES_N, 4)) & CAP_MASK;
                     when 16#8004# => reg_dat <= std_logic_vector(spi_crc_cnt) & "000000" & spi_crc_err & spi_crc_en;
-                    when 16#8005# => reg_dat <= std_logic_vector(wdt_cnt);
+                    when 16#8005# => reg_dat <= x"00" & std_logic_vector(wdt_cnt);
                     when 16#8006# => reg_dat <= "000000" & wdt_safe & wdt_fired & "00" & std_logic_vector(wdt_presc) & "0" & wdt_auto & wdt_mode & wdt_en;
                     when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
                     when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));

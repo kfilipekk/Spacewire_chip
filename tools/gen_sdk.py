@@ -239,10 +239,10 @@ def collect():
     p = pemu.Pemu(bus.xfer)
     p.spi_crc(True, True)
     p.crc_en = False
-    p.wdt_config(0x1234, en=True, mode_resync=True, auto_kick=True, presc=2)
+    p.wdt_config(0x34, en=True, mode_resync=True, auto_kick=True, presc=2)
     p.set_trim(5, 9)
     agree("spi_cfg write", bus.writes[0], (addr["SPI_CFG"], [3]))
-    agree("wdt_load write", bus.writes[1], (addr["WDT_LOAD"], [0x1234]))
+    agree("wdt_load write", bus.writes[1], (addr["WDT_LOAD"], [0x34]))
     agree("wdt_ctrl write", bus.writes[2], (addr["WDT_CTRL"], [1 | 2 | 4 | (2 << 4)]))
     agree("trim write", bus.writes[3], (addr["TRIM"], [5 | (9 << 4)]))
     spi_cfg_bits = {"en": 0, "err": 1, "cnt": (8, 15)}
@@ -665,8 +665,8 @@ def build_rdl(spec=None):
         ("crc_cnt", 8, 15, "r", 0),
     ], "spi 0x%04x spi write crc-8 control and status" % addr["SPI_CFG"])
     _rdl_reg(out, 4, "wdt_load", 2 * addr["WDT_LOAD"],
-             [("val", 0, 15, "rw", 0xFFFF)],
-             "spi 0x%04x watchdog reload (writes load+cnt, reads cnt)" % addr["WDT_LOAD"])
+             [("val", 0, 7, "rw", 0xFF)],
+             "spi 0x%04x watchdog 8-bit reload (writes load+cnt, reads cnt)" % addr["WDT_LOAD"])
     _rdl_reg(out, 4, "wdt_ctrl", 2 * addr["WDT_CTRL"], [
         ("en", 0, 0, "rw", 0),
         ("mode", 1, 1, "rw", 0),
@@ -893,7 +893,7 @@ def build_ipxact(spec=None):
         ("rev", addr["REV"], [("val", 0, 15, "r", s["rev_val"])], "silicon rev", s["rev_val"]),
         ("cap", addr["CAP"], [("val", 0, 15, "r", s["cap_val"])], "engines and cap mask", s["cap_val"]),
         ("spi_cfg", addr["SPI_CFG"], [("crc_en", 0, 0, "rw", 0), ("crc_err", 1, 1, "rw", 0), ("crc_cnt", 8, 15, "r", 0)], "spi crc-8", 0),
-        ("wdt_load", addr["WDT_LOAD"], [("val", 0, 15, "rw", 0xFFFF)], "wdt reload/cnt", 0xFFFF),
+        ("wdt_load", addr["WDT_LOAD"], [("val", 0, 7, "rw", 0xFF)], "wdt 8-bit reload/cnt", 0xFF),
         ("wdt_ctrl", addr["WDT_CTRL"], [("en", 0, 0, "rw", 0), ("mode", 1, 1, "rw", 0), ("auto_kick", 2, 2, "rw", 0),
                                         ("presc", 4, 5, "rw", 0), ("fired", 8, 8, "rw", 0), ("safe", 9, 9, "r", 0), ("kick", 15, 15, "w", 0)], "wdt ctrl", 0),
         ("pin_out_lo", addr["PIN_OUT"], [("pins", 0, 15, "rw", 0)], "pin out 15:0", 0),

@@ -175,8 +175,8 @@ class Chip:
         self.spi_crc_en = False
         self.spi_crc_err = False
         self.spi_crc_cnt = 0
-        self.wdt_load = 0xFFFF
-        self.wdt_cnt = 0xFFFF
+        self.wdt_load = 0xFF
+        self.wdt_cnt = 0xFF
         self.wdt_en = False
         self.wdt_mode = False
         self.wdt_auto = False
@@ -405,8 +405,8 @@ class Chip:
                 self.spi_crc_err = False
                 self.spi_crc_cnt = 0
         elif addr == 0x8005:
-            self.wdt_load = w & 0xFFFF
-            self.wdt_cnt = w & 0xFFFF
+            self.wdt_load = w & 0xFF
+            self.wdt_cnt = w & 0xFF
         elif addr == 0x8006:
             self.wdt_en = bool(w & 1)
             self.wdt_mode = bool(w >> 1 & 1)
@@ -607,11 +607,11 @@ class Chip:
             self.dac_out = 0
         if self.dac_auto and (iset0 >> 7 & 1):
             self.dac_val = y0_lo
-        #host-kicked watchdog: prescaled from tb low bits
+        #host-kicked 8-bit watchdog: prescaled from tb low bits (/16, /1024, /65536, /4194304)
         wdt_rs = False
         if self.wdt_en:
-            tb_now = (n + self.tb0) & 0xFFFF
-            pmask = (1 << (4 * (self.wdt_presc + 1))) - 1
+            tb_now = (n + self.tb0) & 0x3FFFFF
+            pmask = (1 << (4 + 6 * self.wdt_presc)) - 1
             wdt_tick = (tb_now & pmask) == pmask
             wdt_kick = any((a == 0x8006 and (w >> 15 & 1)) or a == 0x8005
                            or self.wdt_auto for a, w in self.hw)

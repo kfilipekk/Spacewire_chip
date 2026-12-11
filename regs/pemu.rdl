@@ -41,8 +41,8 @@ addrmap pemu {
         field { sw = r; } crc_cnt[15:8] = 0;
     } spi_cfg @ 0x10008;
     reg {
-        desc = "spi 0x8005 watchdog reload (writes load+cnt, reads cnt)";
-        field { sw = rw; } val[15:0] = 0xffff;
+        desc = "spi 0x8005 watchdog 8-bit reload (writes load+cnt, reads cnt)";
+        field { sw = rw; } val[7:0] = 0xff;
     } wdt_load @ 0x1000a;
     reg {
         desc = "spi 0x8006 host-kicked watchdog control";

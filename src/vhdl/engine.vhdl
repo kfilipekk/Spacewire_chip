@@ -180,6 +180,9 @@ begin
         variable lcb     : std_logic;
         variable join_tx, join_rx : boolean;
         variable tx_cap, rx_cap : natural range 0 to 7;
+        variable tx_w_v, rx_w_v : u32;
+        variable rx_pop_go, tx_wr_en : boolean;
+        variable tx_pos, rx_pos : unsigned(2 downto 0);
 
         --an instruction writes pins or dirs at most once, so it only asks
         --here and the one rotation happens after the decode
@@ -642,48 +645,56 @@ begin
             end if;
         end if;
 
-        --fifos: the engine sees them as they were at the start of the clock,
-        --the host's push lands after the engine's pull. in fjoin mode the
-        --inactive direction's slots extend the active fifo to join_max
+        --fifos: unified write bus and shift enables keep fjoin muxing small
+        tx_w_v    := push_v when join_rx else tx_data;
+        rx_w_v    := tx_data when join_tx else push_v;
+        rx_pop_go := rx_pop = '1' and r.rx_n /= 0 and not join_tx;
         if popped then
+            tx_pos := r.tx_n - 1;
+        else
+            tx_pos := r.tx_n;
+        end if;
+        if rx_pop_go then
+            rx_pos := r.rx_n - 1;
+        else
+            rx_pos := r.rx_n;
+        end if;
+        tx_wr_en := tx_push = '1' and tx_pos < tx_cap;
+        if popped or (rx_pop_go and join_rx) then
             for i in 0 to FIFO_DEPTH - 2 loop
                 v.tx(i) := r.tx(i + 1);
             end loop;
-            if join_tx then
+            if popped and join_tx then
                 v.tx(FIFO_DEPTH - 1) := r.rx(0);
-                for i in 0 to FIFO_DEPTH - 2 loop
-                    v.rx(i) := r.rx(i + 1);
-                end loop;
             end if;
-            v.tx_n := r.tx_n - 1;
         end if;
-        if tx_push = '1' and v.tx_n < tx_cap then
-            if v.tx_n < FIFO_DEPTH then
-                v.tx(to_integer(v.tx_n)) := tx_data;
-            else
-                v.rx(to_integer(v.tx_n) - FIFO_DEPTH) := tx_data;
-            end if;
-            v.tx_n := v.tx_n + 1;
-        end if;
-        if rx_pop = '1' and r.rx_n /= 0 and not join_tx then
+        if rx_pop_go or (popped and join_tx) then
             for i in 0 to FIFO_DEPTH - 2 loop
                 v.rx(i) := r.rx(i + 1);
             end loop;
-            if join_rx then
+            if rx_pop_go and join_rx then
                 v.rx(FIFO_DEPTH - 1) := r.tx(0);
-                for i in 0 to FIFO_DEPTH - 2 loop
-                    v.tx(i) := r.tx(i + 1);
-                end loop;
             end if;
-            v.rx_n := r.rx_n - 1;
+        end if;
+        for i in 0 to FIFO_DEPTH - 1 loop
+            if (tx_wr_en and not join_rx and tx_pos = i)
+               or (pushed and join_rx and rx_pos = i + FIFO_DEPTH) then
+                v.tx(i) := tx_w_v;
+            end if;
+            if (pushed and not join_tx and rx_pos = i)
+               or (tx_wr_en and join_tx and tx_pos = i + FIFO_DEPTH) then
+                v.rx(i) := rx_w_v;
+            end if;
+        end loop;
+        if tx_wr_en then
+            v.tx_n := tx_pos + 1;
+        else
+            v.tx_n := tx_pos;
         end if;
         if pushed then
-            if v.rx_n < FIFO_DEPTH then
-                v.rx(to_integer(v.rx_n)) := push_v;
-            else
-                v.tx(to_integer(v.rx_n) - FIFO_DEPTH) := push_v;
-            end if;
-            v.rx_n := v.rx_n + 1;
+            v.rx_n := rx_pos + 1;
+        else
+            v.rx_n := rx_pos;
         end if;
 
         if restart = '1' then

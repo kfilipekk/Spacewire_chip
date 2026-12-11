@@ -109,9 +109,9 @@ class Pemu:
         v = self.read(SPI_CFG, 1)[0]
         return dict(en=v & 1, err=(v >> 1) & 1, cnt=v >> 8)
 
-    #host-kicked watchdog timer
+    #host-kicked 8-bit watchdog timer (presc 0..3 -> /16, /1024, /65536, /4194304)
     def wdt_config(self, load, en=True, mode_resync=False, auto_kick=False, presc=0):
-        self.write(WDT_LOAD, [load & 0xFFFF])
+        self.write(WDT_LOAD, [load & 0xFF])
         v = (int(bool(en)) | (int(bool(mode_resync)) << 1)
              | (int(bool(auto_kick)) << 2) | ((presc & 3) << 4))
         self.write(WDT_CTRL, [v])
