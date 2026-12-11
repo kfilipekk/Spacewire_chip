@@ -25,6 +25,11 @@
 #define PEMU_BANK_STRIDE                  64
 #define PEMU_ID                           0x8000
 #define PEMU_SCRATCH                      0x8001
+#define PEMU_REV                          0x8002
+#define PEMU_CAP                          0x8003
+#define PEMU_SPI_CFG                      0x8004
+#define PEMU_WDT_LOAD                     0x8005
+#define PEMU_WDT_CTRL                     0x8006
 #define PEMU_PIN_OUT                      0x8010
 #define PEMU_PIN_DIR                      0x8012
 #define PEMU_OPEN_DRAIN                   0x8014
@@ -38,8 +43,29 @@
 #define PEMU_DAC_VAL                      0x801c
 #define PEMU_DAC_CTRL                     0x801d
 #define PEMU_DBG_STEP                     0x801e
+#define PEMU_TRIM                         0x801f
 #define PEMU_TIME                         0x8020
 #define PEMU_ID_VALUE                     0xc10c
+#define PEMU_REV_VALUE                    0x0320
+#define PEMU_CAP_VALUE                    0x37ff
+
+//0x8004 spi_cfg, 0x8005 wdt_load, 0x8006 wdt_ctrl, 0x801f trim
+#define PEMU_SPI_CRC_EN_BIT               0
+#define PEMU_SPI_CRC_ERR_BIT              1
+#define PEMU_SPI_CRC_CNT_SHIFT            8
+#define PEMU_SPI_CRC_CNT_MASK             0x00ff
+#define PEMU_WDT_EN_BIT                   0
+#define PEMU_WDT_MODE_BIT                 1
+#define PEMU_WDT_AUTO_BIT                 2
+#define PEMU_WDT_PRESC_SHIFT              4
+#define PEMU_WDT_PRESC_MASK               0x0003
+#define PEMU_WDT_FIRED_BIT                8
+#define PEMU_WDT_SAFE_BIT                 9
+#define PEMU_WDT_KICK_BIT                 15
+#define PEMU_TRIM_CH2_SHIFT               0
+#define PEMU_TRIM_CH2_MASK                0x000f
+#define PEMU_TRIM_UO3_SHIFT               4
+#define PEMU_TRIM_UO3_MASK                0x000f
 
 //0x8017 pin 19 xor or and
 #define PEMU_PIN19_A_SHIFT                0
@@ -128,6 +154,12 @@
 #define PEMU_JMP_PIN_REG                  3
 #define PEMU_JMP_PIN_SHIFT                4
 #define PEMU_JMP_PIN_MASK                 0x001f
+#define PEMU_FJOIN_TX_REG                 3
+#define PEMU_FJOIN_TX_SHIFT               9
+#define PEMU_FJOIN_TX_MASK                0x0001
+#define PEMU_FJOIN_RX_REG                 3
+#define PEMU_FJOIN_RX_SHIFT               10
+#define PEMU_FJOIN_RX_MASK                0x0001
 #define PEMU_WRAP_BOTTOM_REG              4
 #define PEMU_WRAP_BOTTOM_SHIFT            0
 #define PEMU_WRAP_BOTTOM_MASK             0x003f

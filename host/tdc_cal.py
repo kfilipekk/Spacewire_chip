@@ -24,8 +24,10 @@
 TIME_BASE = 0x8020
 SEL_REG = TIME_BASE + 13
 CTRL_REG = TIME_BASE + 15
+TRIM_REG = 0x801F
 INTERLEAVE_BIT = 1 << 11
 BG_CAL_BIT = 1 << 12
+PULSE_PIN = 30
 RING = 31
 
 
@@ -69,10 +71,67 @@ def background_cal(pemu, on=True, ch2_pin=0):
     return ctrl
 
 
+def set_trim(pemu, ch2_trim=None, uo3_trim=None):
+    #set the 4-bit ch2 vernier phase trim (bits 3:0) and uo[3] skew trim (bits 7:4)
+    read, write = _rw(pemu)
+    cur = read(TRIM_REG, 1)[0]
+    c2 = (cur & 0xF) if ch2_trim is None else (ch2_trim & 0xF)
+    u3 = ((cur >> 4) & 0xF) if uo3_trim is None else (uo3_trim & 0xF)
+    val = c2 | (u3 << 4)
+    write(TRIM_REG, [val])
+    return val
+
+
+def interleave_cal(pemu, codes=range(16), n=4, clock_hz=60_000_000):
+    #sweep ch2's 4-bit vernier trimmer using the shared test pulse (pin 30)
+    #and pick the trim code whose ch2-ch1 delay lands closest to an odd half
+    #tap (fractional part 0.50) on both rising and falling edges
+    read, write = _rw(pemu)
+    cal = read(TIME_BASE + 12, 1)[0] or 92
+    tap_ps = 1e12 / clock_hz / cal
+    saved_sel = read(SEL_REG, 1)[0]
+    saved_ctrl = read(CTRL_REG, 1)[0] & 0x7FFF
+    saved_trim = read(TRIM_REG, 1)[0]
+    u3 = (saved_trim >> 4) & 0xF
+    write(SEL_REG, [PULSE_PIN | (PULSE_PIN << 8)])
+    base_ctrl = (saved_ctrl | INTERLEAVE_BIT) & ~BG_CAL_BIT
+    write(CTRL_REG, [base_ctrl])
+    best = None
+    for code in codes:
+        write(TRIM_REG, [(code & 0xF) | (u3 << 4)])
+        rs, fs = [], []
+        for _ in range(max(2, n)):
+            write(CTRL_REG, [base_ctrl | 0x8000])
+            c1 = read(TIME_BASE + 4 + 2, 1)[0]
+            c2 = read(TIME_BASE + 8 + 2, 1)[0]
+            rise1 = (c1 >> 8) & 1
+            d = (c1 & 0xFF) - (c2 & 0xFF)
+            if d < -cal / 2.0:
+                d += cal
+            elif d > cal / 2.0:
+                d -= cal
+            (rs if rise1 else fs).append(d)
+        mr = sum(rs) / len(rs) if rs else 0.5
+        mf = sum(fs) / len(fs) if fs else mr
+        er = abs((mr % 1.0) - 0.5)
+        ef = abs((mf % 1.0) - 0.5)
+        score = (er * er + ef * ef) ** 0.5
+        cand = (score, code & 0xF, mr, mf, mr * tap_ps, mf * tap_ps)
+        if best is None or cand[0] < best[0]:
+            best = cand
+    _, best_code, mr, mf, pr, pf = best
+    write(TRIM_REG, [best_code | (u3 << 4)])
+    write(SEL_REG, [saved_sel])
+    write(CTRL_REG, [saved_ctrl])
+    return dict(trim=best_code, skew_rise_taps=mr, skew_fall_taps=mf,
+                skew_rise_ps=pr, skew_fall_ps=pf, cal=cal)
+
+
 def combine_interleaved(code1, code2, cal, clock_hz=60_000_000, half_offset=0.5):
-    #combine ch1 and half-tap delayed ch2 raw codes into ps before ch1's
-    #sampling edge. unwraps ch2 if it landed on the clock after ch1
-    c2 = code2 - cal if code2 > code1 + 2 else code2
+    #combine ch1 and vernier-delayed ch2 raw codes into ps before ch1's
+    #sampling edge. unwraps ch2 for any multi-tap half_offset when ch2 wraps
+    #onto the clock after ch1
+    c2 = code2 - cal if (code2 - code1 + half_offset) > cal / 2.0 else code2
     tap_ps = 1e12 / clock_hz / cal
     return ((code1 + c2) / 2.0 + 0.5 + half_offset / 2.0) * tap_ps
 

@@ -27,6 +27,34 @@ addrmap pemu {
         field { sw = rw; } val[15:0] = 0;
     } scratch @ 0x10002;
     reg {
+        desc = "spi 0x8002 silicon revision";
+        field { sw = r; } val[15:0] = 0x320;
+    } rev @ 0x10004;
+    reg {
+        desc = "spi 0x8003 engine count and capability bitmask";
+        field { sw = r; } val[15:0] = 0x37ff;
+    } cap @ 0x10006;
+    reg {
+        desc = "spi 0x8004 spi write crc-8 control and status";
+        field { sw = rw; } crc_en[0:0] = 0;
+        field { sw = rw; } crc_err[1:1] = 0;
+        field { sw = r; } crc_cnt[15:8] = 0;
+    } spi_cfg @ 0x10008;
+    reg {
+        desc = "spi 0x8005 watchdog reload (writes load+cnt, reads cnt)";
+        field { sw = rw; } val[15:0] = 0xffff;
+    } wdt_load @ 0x1000a;
+    reg {
+        desc = "spi 0x8006 host-kicked watchdog control";
+        field { sw = rw; } en[0:0] = 0;
+        field { sw = rw; } mode[1:1] = 0;
+        field { sw = rw; } auto_kick[2:2] = 0;
+        field { sw = rw; } presc[5:4] = 0;
+        field { sw = rw; } fired[8:8] = 0;
+        field { sw = r; } safe[9:9] = 0;
+        field { sw = w; } kick[15:15] = 0;
+    } wdt_ctrl @ 0x1000c;
+    reg {
         desc = "spi 0x8010 host pin out 15:0";
         field { sw = rw; } pins[15:0] = 0;
     } pin_out_lo @ 0x10020;
@@ -96,6 +124,11 @@ addrmap pemu {
         desc = "spi 0x801e engine breakpoint hit flags";
         field { sw = r; } bp_hit[2:0] = 0;
     } dbg_bp_hit @ 0x1003c;
+    reg {
+        desc = "spi 0x801f ch2 vernier phase trim and uo[3] skew trim";
+        field { sw = rw; } ch2_trim[3:0] = 1;
+        field { sw = rw; } uo3_trim[7:4] = 0;
+    } trim @ 0x1003e;
 
     //time unit, spi 0x8020-0x802f
     regfile {
@@ -179,6 +212,8 @@ addrmap pemu {
             field { sw = w; } out_right[2:2] = 1;
             field { sw = w; } pair[3:3] = 0;
             field { sw = w; } jmp_pin[8:4] = 0;
+            field { sw = w; } fjoin_tx[9:9] = 0;
+            field { sw = w; } fjoin_rx[10:10] = 0;
         } cfg3 @ 0x6;
         reg {
             desc = "spi +4 cfg4";

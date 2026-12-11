@@ -17,6 +17,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "sdk", "pemu_regs.h")
 RDL_OUT = os.path.join(ROOT, "regs", "pemu.rdl")
+IPXACT_OUT = os.path.join(ROOT, "regs", "pemu_ipxact.xml")
 sys.path.insert(0, os.path.join(ROOT, "host"))
 sys.path.insert(0, os.path.join(ROOT, "isa"))
 import isa  # noqa: E402
@@ -155,21 +156,31 @@ def collect():
     prog = {"base": int(m.group(1), 16), "end": int(m.group(2), 16), "stride": int(m.group(3))}
 
     named = [("ID", r"(0x[0-9a-f]+) id\b"), ("SCRATCH", r"(0x[0-9a-f]+) scratch"),
+             ("REV", r"(0x[0-9a-f]+) rev\b"), ("CAP", r"(0x[0-9a-f]+) cap\b"),
+             ("SPI_CFG", r"(0x[0-9a-f]+) spi_cfg:"), ("WDT_LOAD", r"(0x[0-9a-f]+) wdt_load"),
+             ("WDT_CTRL", r"(0x[0-9a-f]+) wdt_ctrl:"),
              ("PIN_OUT", r"(0x[0-9a-f]+)/\w+ pin out"), ("PIN_DIR", r"(0x[0-9a-f]+)/\w+ pin dirs"),
              ("OPEN_DRAIN", r"(0x[0-9a-f]+)/\w+ open drain"), ("ENABLE", r"(0x[0-9a-f]+) engine enables"),
              ("XOR", r"(0x[0-9a-f]+) pin 19 is"), ("TMR", r"(0x[0-9a-f]+) tmr:"),
              ("RESYNC", r"(0x[0-9a-f]+) resync:"), ("SEU", r"(0x[0-9a-f]+) seu count"),
              ("LOCK", r"(0x[0-9a-f]+) write lock:"), ("DAC_VAL", r"(0x[0-9a-f]+) dac_val:"),
              ("DAC_CTRL", r"(0x[0-9a-f]+) dac_ctrl:"), ("DBG_STEP", r"(0x[0-9a-f]+) dbg_step:"),
+             ("TRIM", r"(0x[0-9a-f]+) trim:"),
              ("TIME", r"(0x[0-9a-f]+)-0x[0-9a-f]+ time unit")]
     addr = {}
     for name, rx in named:
         addr[name] = int(re.search(rx, topt).group(1), 16)
-    for name in ("TMR", "RESYNC", "SEU", "LOCK", "DAC_VAL", "DAC_CTRL", "DBG_STEP"):
+    for name in ("REV", "CAP", "SPI_CFG", "WDT_LOAD", "WDT_CTRL",
+                 "TMR", "RESYNC", "SEU", "LOCK", "DAC_VAL", "DAC_CTRL", "DBG_STEP", "TRIM"):
         agree(name, addr[name], P[name])
+    agree("tdc_cal trim", addr["TRIM"], T["TRIM_REG"])
     agree("time base", addr["TIME"], agree("dtc_cal time base", P["TIME_BASE"], D["TIME_BASE"]))
     agree("tdc_cal time base", addr["TIME"], T["TIME_BASE"])
     id_val = int(re.search(r"when 16#%x# => reg_dat <= x\"([0-9a-f]+)\"" % addr["ID"], core_src).group(1), 16)
+    pkg_src = src("src/vhdl/pemu_pkg.vhdl")
+    rev_val = int(re.search(r'constant HW_REV\s*:[^=]+:=\s*x"([0-9a-fA-F]+)"', pkg_src).group(1), 16)
+    cap_mask = int(re.search(r'constant CAP_MASK\s*:[^=]+:=\s*x"([0-9a-fA-F]+)"', pkg_src).group(1), 16)
+    cap_val = (sizes["ENGINES"] << 12) | cap_mask
 
     #0x8017 pin 19 xor/and
     m = re.search(r"pin 19 is pin (\d+:\d+) xor \(bit (\d+)=0\) or and \(bit (\d+)=1\) pin (\d+:\d+)", topt)
@@ -222,6 +233,21 @@ def collect():
     agree("dac_auto bit", bus.writes[2], (addr["DAC_CTRL"], [1 << dac_auto]))
     agree("dbg_step", bus.writes[3], (addr["DBG_STEP"], [5]))
     agree("bp_hits", pemu.Pemu(Bus(0xfff5).xfer).bp_hits(), 5)
+
+    #v3.2 spi_cfg, wdt_ctrl and trim cross-checks
+    bus = Bus()
+    p = pemu.Pemu(bus.xfer)
+    p.spi_crc(True, True)
+    p.crc_en = False
+    p.wdt_config(0x1234, en=True, mode_resync=True, auto_kick=True, presc=2)
+    p.set_trim(5, 9)
+    agree("spi_cfg write", bus.writes[0], (addr["SPI_CFG"], [3]))
+    agree("wdt_load write", bus.writes[1], (addr["WDT_LOAD"], [0x1234]))
+    agree("wdt_ctrl write", bus.writes[2], (addr["WDT_CTRL"], [1 | 2 | 4 | (2 << 4)]))
+    agree("trim write", bus.writes[3], (addr["TRIM"], [5 | (9 << 4)]))
+    spi_cfg_bits = {"en": 0, "err": 1, "cnt": (8, 15)}
+    wdt_bits = {"en": 0, "mode": 1, "auto": 2, "presc": (4, 5), "fired": 8, "safe": 9, "kick": 15}
+    trim_bits = {"ch2": (0, 3), "uo3": (4, 7)}
 
     #engine registers
     m = re.search(r"(0x[0-9a-f]+) \+ (0x[0-9a-f]+) \* e, engine e", topt)
@@ -379,6 +405,11 @@ def collect():
         "named": named,
         "addr": addr,
         "id_val": id_val,
+        "rev_val": rev_val,
+        "cap_val": cap_val,
+        "spi_cfg": spi_cfg_bits,
+        "wdt": wdt_bits,
+        "trim": trim_bits,
         "pin19": pin19,
         "tmr": {"on": tmr_on, "fault": fault, "open": lock_open[0]},
         "resync": {"run": lowbit(rs & 1), "pc": (pc_lo, pc_hi)},
@@ -430,6 +461,30 @@ def build(spec=None):
         if name == "XOR":
             d("PIN_XOR", addr[name])
     d("ID_VALUE", s["id_val"])
+    d("REV_VALUE", s["rev_val"])
+    d("CAP_VALUE", s["cap_val"])
+    put("")
+
+    #0x8004 spi_cfg, 0x8005/06 wdt, 0x801f trim
+    sc, wb, tb = s["spi_cfg"], s["wdt"], s["trim"]
+    put("//0x%04x spi_cfg, 0x%04x wdt_load, 0x%04x wdt_ctrl, 0x%04x trim" % (
+        addr["SPI_CFG"], addr["WDT_LOAD"], addr["WDT_CTRL"], addr["TRIM"]))
+    n("SPI_CRC_EN_BIT", sc["en"])
+    n("SPI_CRC_ERR_BIT", sc["err"])
+    n("SPI_CRC_CNT_SHIFT", sc["cnt"][0])
+    d("SPI_CRC_CNT_MASK", 0xFF)
+    n("WDT_EN_BIT", wb["en"])
+    n("WDT_MODE_BIT", wb["mode"])
+    n("WDT_AUTO_BIT", wb["auto"])
+    n("WDT_PRESC_SHIFT", wb["presc"][0])
+    d("WDT_PRESC_MASK", 0x3)
+    n("WDT_FIRED_BIT", wb["fired"])
+    n("WDT_SAFE_BIT", wb["safe"])
+    n("WDT_KICK_BIT", wb["kick"])
+    n("TRIM_CH2_SHIFT", tb["ch2"][0])
+    d("TRIM_CH2_MASK", 0xF)
+    n("TRIM_UO3_SHIFT", tb["uo3"][0])
+    d("TRIM_UO3_MASK", 0xF)
     put("")
 
     #0x8017 pin 19 xor/and
@@ -598,6 +653,29 @@ def build_rdl(spec=None):
     _rdl_reg(out, 4, "scratch", 2 * addr["SCRATCH"],
              [("val", 0, 15, "rw", 0)],
              "spi 0x%04x scratch register" % addr["SCRATCH"])
+    _rdl_reg(out, 4, "rev", 2 * addr["REV"],
+             [("val", 0, 15, "r", s["rev_val"])],
+             "spi 0x%04x silicon revision" % addr["REV"])
+    _rdl_reg(out, 4, "cap", 2 * addr["CAP"],
+             [("val", 0, 15, "r", s["cap_val"])],
+             "spi 0x%04x engine count and capability bitmask" % addr["CAP"])
+    _rdl_reg(out, 4, "spi_cfg", 2 * addr["SPI_CFG"], [
+        ("crc_en", 0, 0, "rw", 0),
+        ("crc_err", 1, 1, "rw", 0),
+        ("crc_cnt", 8, 15, "r", 0),
+    ], "spi 0x%04x spi write crc-8 control and status" % addr["SPI_CFG"])
+    _rdl_reg(out, 4, "wdt_load", 2 * addr["WDT_LOAD"],
+             [("val", 0, 15, "rw", 0xFFFF)],
+             "spi 0x%04x watchdog reload (writes load+cnt, reads cnt)" % addr["WDT_LOAD"])
+    _rdl_reg(out, 4, "wdt_ctrl", 2 * addr["WDT_CTRL"], [
+        ("en", 0, 0, "rw", 0),
+        ("mode", 1, 1, "rw", 0),
+        ("auto_kick", 2, 2, "rw", 0),
+        ("presc", 4, 5, "rw", 0),
+        ("fired", 8, 8, "rw", 0),
+        ("safe", 9, 9, "r", 0),
+        ("kick", 15, 15, "w", 0),
+    ], "spi 0x%04x host-kicked watchdog control" % addr["WDT_CTRL"])
     _rdl_reg(out, 4, "pin_out_lo", 2 * addr["PIN_OUT"],
              [("pins", 0, 15, "rw", 0)],
              "spi 0x%04x host pin out 15:0" % addr["PIN_OUT"])
@@ -652,6 +730,10 @@ def build_rdl(spec=None):
     _rdl_reg(out, 4, "dbg_bp_hit", 2 * addr["DBG_STEP"],
              [("bp_hit", 0, neng - 1, "r", 0)],
              "spi 0x%04x engine breakpoint hit flags" % addr["DBG_STEP"])
+    _rdl_reg(out, 4, "trim", 2 * addr["TRIM"], [
+        ("ch2_trim", 0, 3, "rw", 1),
+        ("uo3_trim", 4, 7, "rw", 0),
+    ], "spi 0x%04x ch2 vernier phase trim and uo[3] skew trim" % addr["TRIM"])
     out.append("")
 
     #time unit regfile
@@ -740,12 +822,189 @@ def build_rdl(spec=None):
     return "\n".join(out) + "\n"
 
 
+def _xml_esc(txt):
+    return txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _ipx_reg(lines, name, byte_off, fields_spec, desc="", rst_val=0):
+    acc = "read-only" if all(sw == "r" for *_, sw, _ in fields_spec) else (
+          "write-only" if all(sw == "w" for *_, sw, _ in fields_spec) else "read-write")
+    lines.append("        <ipxact:register>")
+    lines.append("          <ipxact:name>%s</ipxact:name>" % name)
+    if desc:
+        lines.append("          <ipxact:description>%s</ipxact:description>" % _xml_esc(desc))
+    lines.append("          <ipxact:addressOffset>0x%x</ipxact:addressOffset>" % byte_off)
+    lines.append("          <ipxact:size>16</ipxact:size>")
+    lines.append("          <ipxact:access>%s</ipxact:access>" % acc)
+    lines.append("          <ipxact:reset><ipxact:value>0x%04x</ipxact:value></ipxact:reset>" % rst_val)
+    for fname, lo, hi, sw, _ in fields_spec:
+        facc = {"r": "read-only", "w": "write-only", "rw": "read-write"}[sw]
+        lines.append("          <ipxact:field>")
+        lines.append("            <ipxact:name>%s</ipxact:name>" % fname)
+        lines.append("            <ipxact:bitOffset>%d</ipxact:bitOffset>" % lo)
+        lines.append("            <ipxact:bitWidth>%d</ipxact:bitWidth>" % (hi - lo + 1))
+        lines.append("            <ipxact:access>%s</ipxact:access>" % facc)
+        lines.append("          </ipxact:field>")
+    lines.append("        </ipxact:register>")
+
+
+def build_ipxact(spec=None):
+    #ieee 1685-2014 ip-xact component register map (byte offsets = 2 * word addr)
+    import xml.etree.ElementTree as ET
+    s = spec or collect()
+    addr = s["addr"]
+    tu = s["tu"]
+    p19 = s["pin19"]
+    tmr = s["tmr"]
+    rs = s["resync"]
+    bp = s["bp"]
+    neng = s["sizes"]["ENGINES"]
+    nch = s["sizes"]["TDC_CHANNELS"]
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!-- generated by tools/gen_sdk.py; do not edit -->',
+        '<ipxact:component xmlns:ipxact="http://www.accellera.org/XMLSchema/IPXACT/1685-2014">',
+        '  <ipxact:vendor>kfilipekk</ipxact:vendor>',
+        '  <ipxact:library>pemu</ipxact:library>',
+        '  <ipxact:name>tt_pemu</ipxact:name>',
+        '  <ipxact:version>3.2.0</ipxact:version>',
+        '  <ipxact:memoryMaps>',
+        '    <ipxact:memoryMap>',
+        '      <ipxact:name>host_bus</ipxact:name>',
+        '      <ipxact:addressUnitBits>8</ipxact:addressUnitBits>',
+        '      <ipxact:addressBlock>',
+        '        <ipxact:name>prog_mem</ipxact:name>',
+        '        <ipxact:baseAddress>0x%x</ipxact:baseAddress>' % (2 * s["prog"]["base"]),
+        '        <ipxact:range>0x%x</ipxact:range>' % (2 * (s["prog"]["end"] - s["prog"]["base"] + 1)),
+        '        <ipxact:width>16</ipxact:width>',
+        '        <ipxact:usage>memory</ipxact:usage>',
+        '      </ipxact:addressBlock>',
+        '      <ipxact:addressBlock>',
+        '        <ipxact:name>global_regs</ipxact:name>',
+        '        <ipxact:baseAddress>0x%x</ipxact:baseAddress>' % (2 * addr["ID"]),
+        '        <ipxact:range>0x40</ipxact:range>',
+        '        <ipxact:width>16</ipxact:width>',
+        '        <ipxact:usage>register</ipxact:usage>',
+    ]
+    gbase = 2 * addr["ID"]
+    gregs = [
+        ("id", addr["ID"], [("val", 0, 15, "r", s["id_val"])], "chip id", s["id_val"]),
+        ("scratch", addr["SCRATCH"], [("val", 0, 15, "rw", 0)], "scratch", 0),
+        ("rev", addr["REV"], [("val", 0, 15, "r", s["rev_val"])], "silicon rev", s["rev_val"]),
+        ("cap", addr["CAP"], [("val", 0, 15, "r", s["cap_val"])], "engines and cap mask", s["cap_val"]),
+        ("spi_cfg", addr["SPI_CFG"], [("crc_en", 0, 0, "rw", 0), ("crc_err", 1, 1, "rw", 0), ("crc_cnt", 8, 15, "r", 0)], "spi crc-8", 0),
+        ("wdt_load", addr["WDT_LOAD"], [("val", 0, 15, "rw", 0xFFFF)], "wdt reload/cnt", 0xFFFF),
+        ("wdt_ctrl", addr["WDT_CTRL"], [("en", 0, 0, "rw", 0), ("mode", 1, 1, "rw", 0), ("auto_kick", 2, 2, "rw", 0),
+                                        ("presc", 4, 5, "rw", 0), ("fired", 8, 8, "rw", 0), ("safe", 9, 9, "r", 0), ("kick", 15, 15, "w", 0)], "wdt ctrl", 0),
+        ("pin_out_lo", addr["PIN_OUT"], [("pins", 0, 15, "rw", 0)], "pin out 15:0", 0),
+        ("pin_out_hi", addr["PIN_OUT"] + 1, [("pins", 0, 1, "rw", 0)], "pin out 17:16", 0),
+        ("pin_dir_lo", addr["PIN_DIR"], [("pins", 0, 15, "rw", 0)], "pin dir 15:0", 0),
+        ("pin_dir_hi", addr["PIN_DIR"] + 1, [("pins", 0, 1, "rw", 0)], "pin dir 17:16", 0),
+        ("open_drain_lo", addr["OPEN_DRAIN"], [("pins", 0, 15, "w", 0)], "open drain 15:0", 0),
+        ("open_drain_hi", addr["OPEN_DRAIN"] + 1, [("pins", 0, 1, "w", 0)], "open drain 17:16", 0),
+        ("enable", addr["ENABLE"], [("en", 0, neng - 1, "rw", 0)], "engine enables", 0),
+        ("pin_xor", addr["XOR"], [("pin_a", p19["a"][0], p19["a"][1], "rw", 0), ("pin_b", p19["b"][0], p19["b"][1], "rw", 0),
+                                  ("mode_and", p19["and_bit"], p19["and_bit"], "rw", 0)], "pin 19 xor/and", 0),
+        ("tmr", addr["TMR"], [("mode", tmr["on"], tmr["on"], "rw", 0), ("fault", tmr["fault"][0], tmr["fault"][1], "r", 0),
+                              ("lock_open", tmr["open"], tmr["open"], "r", 0)], "tmr control", 0),
+        ("resync", addr["RESYNC"], [("run", rs["run"], rs["run"], "w", 0), ("pc", rs["pc"][0], rs["pc"][1], "w", 0)], "tmr resync", 0),
+        ("seu", addr["SEU"], [("count", 0, 15, "r", 0)], "saturating seu count", 0),
+        ("lock", addr["LOCK"], [("key", 0, 15, "w", 0)], "latch write lock", 0),
+        ("dac_val", addr["DAC_VAL"], [("val", 0, 15, "rw", 0)], "sigma-delta dac value", 0),
+        ("dac_ctrl", addr["DAC_CTRL"], [("en", s["dac"]["en"], s["dac"]["en"], "rw", 0), ("auto", s["dac"]["auto"], s["dac"]["auto"], "rw", 0)], "dac ctrl", 0),
+        ("dbg_step", addr["DBG_STEP"], [("step_or_hit", 0, neng - 1, "rw", 0)], "step write / bp_hit read", 0),
+        ("trim", addr["TRIM"], [("ch2_trim", 0, 3, "rw", 1), ("uo3_trim", 4, 7, "rw", 0)], "ch2 and uo3 vernier trims", 1),
+    ]
+    for name, a, fs, desc, rv in gregs:
+        _ipx_reg(out, name, 2 * a - gbase, fs, desc, rv)
+    out.append('      </ipxact:addressBlock>')
+
+    out += [
+        '      <ipxact:addressBlock>',
+        '        <ipxact:name>time_unit</ipxact:name>',
+        '        <ipxact:baseAddress>0x%x</ipxact:baseAddress>' % (2 * addr["TIME"]),
+        '        <ipxact:range>0x20</ipxact:range>',
+        '        <ipxact:width>16</ipxact:width>',
+        '        <ipxact:usage>register</ipxact:usage>',
+    ]
+    for k in range(nch):
+        cb = 2 * k * tu["CH_STRIDE"]
+        _ipx_reg(out, "ch%d_stamp_lo" % k, cb + 2 * tu["STAMP_LO"], [("lo", 0, 15, "r", 0)], "ch%d stamp lo" % k, 0)
+        _ipx_reg(out, "ch%d_stamp_hi" % k, cb + 2 * tu["STAMP_HI"], [("hi", 0, 15, "r", 0)], "ch%d stamp hi" % k, 0)
+        _ipx_reg(out, "ch%d_code" % k, cb + 2 * tu["CODE"],
+                 [("code", tu["CODE_BITS"][0], tu["CODE_BITS"][1], "r", 0), ("rise", tu["RISE_BIT"], tu["RISE_BIT"], "r", 0)],
+                 "ch%d raw code" % k, 0)
+        _ipx_reg(out, "ch%d_hits" % k, cb + 2 * tu["HITS"], [("count", 0, 15, "r", 0)], "ch%d hit count" % k, 0)
+    _ipx_reg(out, "cal", 2 * tu["CAL"], [("taps", 0, 7, "rw", tu["CAL_RST"])], "taps per clock", tu["CAL_RST"])
+    _ipx_reg(out, "pins", 2 * tu["PINS"],
+             [("ch1", tu["PIN1_BITS"][0], tu["PIN1_BITS"][1], "rw", 0), ("ch2", tu["PIN2_BITS"][0], tu["PIN2_BITS"][1], "rw", 0)],
+             "ch1/ch2 pin mux", 0)
+    _ipx_reg(out, "recip", 2 * tu["RECIP"], [("val", 0, 10, "rw", tu["RECIP_RST"])], "recip read / dtc_cal write", tu["RECIP_RST"])
+    _ipx_reg(out, "dtc", 2 * tu["DTC"], [
+        ("code", tu["DTC_CODE_BITS"][0], tu["DTC_CODE_BITS"][1], "rw", 0),
+        ("ch0", tu["CH0_BITS"][0], tu["CH0_BITS"][1], "rw", 0),
+        ("auto", tu["DTC_AUTO_BIT"], tu["DTC_AUTO_BIT"], "rw", 0),
+        ("tdc_interleave", tu["TDC_INTERLEAVE_BIT"], tu["TDC_INTERLEAVE_BIT"], "rw", 0),
+        ("bg_cal", tu["BG_CAL_BIT"], tu["BG_CAL_BIT"], "rw", 0),
+        ("pulse", tu["PULSE_BIT"], tu["PULSE_BIT"], "rw", 0),
+    ], "dtc and tdc control", 0)
+    out.append('      </ipxact:addressBlock>')
+
+    flds_by_reg = {}
+    for name, lo, hi, cfg_reg, reg_name, key in s["flds"]:
+        flds_by_reg.setdefault(reg_name, []).append((name, lo, hi, cfg_reg, key))
+    def_regs = s["def_regs"]
+    for e in range(neng):
+        out += [
+            '      <ipxact:addressBlock>',
+            '        <ipxact:name>eng%d</ipxact:name>' % e,
+            '        <ipxact:baseAddress>0x%x</ipxact:baseAddress>' % (2 * (s["eng_base"] + e * s["eng_stride"])),
+            '        <ipxact:range>0x%x</ipxact:range>' % (2 * s["eng_stride"]),
+            '        <ipxact:width>16</ipxact:width>',
+            '        <ipxact:usage>register</ipxact:usage>',
+        ]
+        for off, off2, stem, _ in s["eng_defs"]:
+            if off2 is not None:
+                sw = "r" if stem == "RX" else "w"
+                _ipx_reg(out, stem.lower() + "_lo", 2 * off, [("val", 0, 15, sw, 0)], "%s lo" % stem.lower(), 0)
+                _ipx_reg(out, stem.lower() + "_hi", 2 * off2, [("val", 0, 15, sw, 0)], "%s hi" % stem.lower(), 0)
+            elif stem == "BP":
+                _ipx_reg(out, "bp", 2 * off, [
+                    ("bp_pc", bp["pc"][0], bp["pc"][1], "rw", 0),
+                    ("bp_en", bp["en"], bp["en"], "rw", 0),
+                    ("bp_hit", bp["hit"], bp["hit"], "r", 0),
+                ], "pc breakpoint", 0)
+            elif stem == "CTRL":
+                _ipx_reg(out, "ctrl", 2 * off, [
+                    ("enable", 0, 0, "rw", 0), ("restart", 1, 1, "w", 0),
+                    ("start_pc", 8, 13, "w", 0), ("pc", 10, 15, "r", 0),
+                ], "engine ctrl", 0)
+            else:
+                sw = "r" if stem == "STATUS" else "w"
+                r_flds = []
+                for name, lo, hi, _, key in flds_by_reg[stem]:
+                    fn = key if key else name[len(stem) + 1:].lower()
+                    rst = ((def_regs[off] >> lo) & ((1 << (hi - lo + 1)) - 1)) if off in def_regs else 0
+                    r_flds.append((fn, lo, hi, sw, rst))
+                _ipx_reg(out, stem.lower(), 2 * off, r_flds, stem.lower(), def_regs.get(off, 0))
+        out.append('      </ipxact:addressBlock>')
+
+    out += [
+        '    </ipxact:memoryMap>',
+        '  </ipxact:memoryMaps>',
+        '</ipxact:component>',
+    ]
+    xml_text = "\n".join(out) + "\n"
+    ET.fromstring(xml_text)  #fail loudly if malformed xml
+    return xml_text
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="fail if sdk/pemu_regs.h or regs/pemu.rdl is stale")
+    ap.add_argument("--check", action="store_true", help="fail if generated register files are stale")
     a = ap.parse_args()
     spec = collect()
-    targets = [(OUT, build(spec)), (RDL_OUT, build_rdl(spec))]
+    targets = [(OUT, build(spec)), (RDL_OUT, build_rdl(spec)), (IPXACT_OUT, build_ipxact(spec))]
     if a.check:
         stale = []
         for path, text in targets:
@@ -758,7 +1017,7 @@ def main():
                 stale.append(os.path.relpath(path, ROOT))
         if stale:
             sys.exit("%s stale, run tools/gen_sdk.py" % ", ".join(stale))
-        print("sdk/pemu_regs.h and regs/pemu.rdl up to date")
+        print("sdk/pemu_regs.h, regs/pemu.rdl and regs/pemu_ipxact.xml up to date")
         return
     for path, text in targets:
         os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -10,11 +10,22 @@ TIME_BASE = 0x8020
 PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
 ENGINES = 3
+REV, CAP, SPI_CFG, WDT_LOAD, WDT_CTRL = 0x8002, 0x8003, 0x8004, 0x8005, 0x8006
 TMR, RESYNC, SEU, LOCK = 0x8018, 0x8019, 0x801A, 0x801B
-DAC_VAL, DAC_CTRL, DBG_STEP = 0x801C, 0x801D, 0x801E
+DAC_VAL, DAC_CTRL, DBG_STEP, TRIM = 0x801C, 0x801D, 0x801E, 0x801F
 #command byte modes: HOLD keeps the address, FLIP alternates lo and hi of a
 #32 bit register, so a fifo streams in one frame
 HOLD, FLIP = 0x40, 0x20
+
+
+def crc8(data, init=0):
+    #ecss 0x07 crc-8 matching host_spi.vhdl
+    c = init & 0xFF
+    for byte in data:
+        c ^= byte & 0xFF
+        for _ in range(8):
+            c = ((c << 1) ^ 0x07) & 0xFF if (c & 0x80) else ((c << 1) & 0xFF)
+    return c
 
 
 def cfg_regs(c):
@@ -24,7 +35,8 @@ def cfg_regs(c):
         1: c["in_base"] | (c["out_base"] << 5) | (c["out_count"] << 10),
         2: c["set_base"] | (c["set_count"] << 5) | (c["side_base"] << 8) | (c["side_n"] << 13),
         3: b(c["side_opt"]) | (b(c["in_right"]) << 1) | (b(c["out_right"]) << 2)
-           | (b(c["pair"]) << 3) | (c["jmp_pin"] << 4),
+           | (b(c["pair"]) << 3) | (c["jmp_pin"] << 4)
+           | (b(c["fjoin_tx"]) << 9) | (b(c["fjoin_rx"]) << 10),
         4: c["wrap_bottom"] | (c["wrap_top"] << 8),
         5: (c["push_thresh"] & 63) | ((c["pull_thresh"] & 63) << 8),
         6: c["nco_inc"] & 0xFFFF,
@@ -41,7 +53,8 @@ def cfg_regs(c):
 DEFAULTS = dict(in_base=0, out_base=0, out_count=1, set_base=0, set_count=1,
                 side_base=0, side_n=0, side_opt=False, jmp_pin=0, wrap_top=31,
                 wrap_bottom=0, in_right=True, out_right=True, push_thresh=32,
-                pull_thresh=32, pair=False, nco_inc=0, lc_poly=0, lc_msb=False,
+                pull_thresh=32, pair=False, fjoin_tx=False, fjoin_rx=False,
+                nco_inc=0, lc_poly=0, lc_msb=False,
                 lc_out=False, lc_in=False, lc_nrzi=False, lc_diff=False,
                 lc_ones=False, lc_stuff=0, pll_on=False, pll_p=0, pll_i=0)
 
@@ -56,13 +69,18 @@ class Pemu:
         self.xfer = xfer
         self.clock_hz = clock_hz
         self.enabled = 0
+        self.crc_en = False
 
     #bus
     def write(self, addr, words, mode=0):
+        hdr = [mode, addr >> 8, addr & 0xFF]
         body = []
-        for w in words:
-            body += [(w >> 8) & 0xFF, w & 0xFF]
-        self.xfer(bytes([mode, addr >> 8, addr & 0xFF] + body))
+        for i, w in enumerate(words):
+            wb = [(w >> 8) & 0xFF, w & 0xFF]
+            body += wb
+            if self.crc_en:
+                body.append(crc8((hdr + wb) if i == 0 else wb))
+        self.xfer(bytes(hdr + body))
 
     def read(self, addr, n, mode=0):
         got = self.xfer(bytes([0x80 | mode, addr >> 8, addr & 0xFF, 0] + [0] * (2 * n)))[4:]
@@ -75,6 +93,45 @@ class Pemu:
 
     def id(self):
         return self.read(0x8000, 1)[0]
+
+    def rev(self):
+        return self.read(REV, 1)[0]
+
+    def cap(self):
+        return self.read(CAP, 1)[0]
+
+    #spi write crc-8 (ecss 0x07)
+    def spi_crc(self, on=True, clear=False):
+        self.write(SPI_CFG, [int(bool(on)) | (int(bool(clear)) << 1)])
+        self.crc_en = bool(on)
+
+    def spi_crc_status(self):
+        v = self.read(SPI_CFG, 1)[0]
+        return dict(en=v & 1, err=(v >> 1) & 1, cnt=v >> 8)
+
+    #host-kicked watchdog timer
+    def wdt_config(self, load, en=True, mode_resync=False, auto_kick=False, presc=0):
+        self.write(WDT_LOAD, [load & 0xFFFF])
+        v = (int(bool(en)) | (int(bool(mode_resync)) << 1)
+             | (int(bool(auto_kick)) << 2) | ((presc & 3) << 4))
+        self.write(WDT_CTRL, [v])
+
+    def wdt_kick(self):
+        v = self.read(WDT_CTRL, 1)[0] & 0x3F
+        self.write(WDT_CTRL, [v | 0x8000])
+
+    def wdt_status(self):
+        cnt, st = self.read(WDT_LOAD, 2)
+        return dict(cnt=cnt, en=st & 1, mode=(st >> 1) & 1, auto=(st >> 2) & 1,
+                    presc=(st >> 4) & 3, fired=(st >> 8) & 1, safe=(st >> 9) & 1)
+
+    #vernier trims: ch2 phase (bits 3:0), uo[3] skew (bits 7:4)
+    def set_trim(self, ch2=1, uo3=0):
+        self.write(TRIM, [(ch2 & 0xF) | ((uo3 & 0xF) << 4)])
+
+    def get_trim(self):
+        v = self.read(TRIM, 1)[0]
+        return v & 0xF, (v >> 4) & 0xF
 
     #engines
     def program(self, e, words, **cfg):
