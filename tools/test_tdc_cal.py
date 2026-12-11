@@ -123,6 +123,7 @@ def _interleave_sweep(tap_ps, n_edges=200):
 
     c = Chip(w)
     c.tap_ps = tap_ps
+    c.inv_ps = tap_ps // 4
     c.cal = int(PERIOD_PS // tap_ps)
     c.tdc_pin[1] = 0
     interleave(c, True)

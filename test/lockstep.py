@@ -158,6 +158,11 @@ class Lockstep:
         self.chip.breakpoint(e, pc, en)
         await self.h.write(ENG_BASE + 0x20 * e + 17, [(pc & 63) | (int(bool(en)) << 8)])
 
+    async def trim(self, ch2=1, uo3=0):
+        self.chip.ch2_trim = ch2 & 0xF
+        self.chip.uo3_trim = uo3 & 0xF
+        await self.h.write(0x801F, [self.chip.ch2_trim | (self.chip.uo3_trim << 4)])
+
     async def dtc(self, code=0, ch0=0, auto=False, cal=None, interleave=False, bg_cal=False):
         #uo[2]'s dtc code, and what channel 0 takes: 0 the pps, 1 the ring,
         #2 the test pulse. with auto engine 0's fraction of t at cal units
@@ -313,6 +318,16 @@ class Lockstep:
         chip.div_quo = int(tu.quo.value)
         chip.dac_acc = int(self.top.dac_acc.value)
         chip.dac_out = int(self.top.dac_out.value)
+        chip.wdt_load = int(self.top.wdt_load.value)
+        chip.wdt_cnt = int(self.top.wdt_cnt.value)
+        chip.wdt_en = bool(int(self.top.wdt_en.value))
+        chip.wdt_mode = bool(int(self.top.wdt_mode.value))
+        chip.wdt_auto = bool(int(self.top.wdt_auto.value))
+        chip.wdt_presc = int(self.top.wdt_presc.value)
+        chip.wdt_fired = bool(int(self.top.wdt_fired.value))
+        chip.wdt_safe = bool(int(self.top.wdt_safe.value))
+        chip.ch2_trim = int(self.top.ch2_trim.value)
+        chip.uo3_trim = int(self.top.uo3_trim.value)
         if start:
             for e in range(NENG):
                 if self.used >> e & 1:
@@ -350,17 +365,19 @@ class Lockstep:
                 if int(self.top.we.value):
                     a = int(self.top.addr.value)
                     w = int(self.top.wdat.value)
-                    if a in (0x8016, 0x8017, 0x8019, 0x801C, 0x801D, 0x801E, 0x802C, 0x802D, 0x802E, 0x802F) or \
+                    if a in (0x8004, 0x8005, 0x8006, 0x8016, 0x8017, 0x8019, 0x801C, 0x801D, 0x801E, 0x801F,
+                             0x802C, 0x802D, 0x802E, 0x802F) or \
                        ((a >> 8) == 0x81 and not (a >> 7 & 1) and ((a >> 5) & 3) < NENG and (a & 31) in (0, 17)):
                         chip.host_write(a, w)
                 chip.step()
                 for e in range(NENG):
                     q = chip.eng[e]
-                    if pop >> e & 1 and q.rx:
+                    tx_cap, rx_cap = chip._fifo_caps(q)
+                    if pop >> e & 1 and q.rx and rx_cap > 0:
                         v = q.rx.pop(0)
                         if e in engines:
                             model_rx[e].append(v)
-                    if push >> e & 1 and len(q.tx) < chip.FIFO:
+                    if push >> e & 1 and len(q.tx) < tx_cap:
                         q.tx.append(word)
                 if devs:
                     prime(n + 1, chip.trace[-1])
@@ -403,6 +420,10 @@ class Lockstep:
                     f"clock {n}: dac_val rtl {int(self.top.dac_val.value):04x} model {chip.dac_val:04x}"
                 assert int(self.top.bp_hit.value) == chip.bp_hits(), \
                     f"clock {n}: bp_hit rtl {int(self.top.bp_hit.value):03b} model {chip.bp_hits():03b}"
+                assert int(self.top.wdt_cnt.value) == chip.wdt_cnt, \
+                    f"clock {n}: wdt_cnt rtl {int(self.top.wdt_cnt.value)} model {chip.wdt_cnt}"
+                assert (int(self.top.wdt_fired.value), int(self.top.wdt_safe.value)) == (int(chip.wdt_fired), int(chip.wdt_safe)), \
+                    f"clock {n}: wdt state mismatch"
                 irq = int(self.top.irq.value)
                 assert irq == chip.irq, f"clock {n}: irq rtl {irq:02x} model {chip.irq:02x}"
                 fault, seu = int(self.top.tmr_fault.value), int(self.top.seu_cnt.value)

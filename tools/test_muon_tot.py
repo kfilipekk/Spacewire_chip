@@ -30,6 +30,7 @@ def rms(xs):
 def setup_telescope(wave, tap_ps=TAP_PS, use_interleave=True):
     chip = Chip(wave)
     chip.tap_ps = tap_ps
+    chip.inv_ps = tap_ps // 4
     chip.cal = PERIOD_PS // tap_ps
     chip.tdc_pin[1] = DET_A
     chip.ch0 = 0  #tdc ch0 on pin 18 (isa.PPS = DET_B)

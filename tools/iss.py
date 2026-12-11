@@ -38,6 +38,8 @@ DTC_LEAD = 4
 DTC_UNIT = 4
 DTC_BITS = 8
 DTC_PIN = 4
+UO3_PIN = 5
+VERNIER_UNIT = 2
 #the ring's half period, its nand and 30 inverters
 RING_HALF_PS = 14150 + 30 * INV_PS
 #what tdc channels 1 and 2 take as pins 29-31, channel 0 by the host's 9:8
@@ -57,6 +59,11 @@ def maj(a, b, c):
 def dtc_ps(code, inv=INV_PS):
     #uo[2] behind pin 4 for a code, in the sims
     return (DTC_LEAD + DTC_UNIT * code) * inv
+
+
+def vernier_ps(code, inv=INV_PS):
+    #4-bit symmetric vernier trimmer delay (2 inv per unit)
+    return VERNIER_UNIT * (code & 0xF) * inv
 
 
 def dtc_frac(f, cal):
@@ -107,7 +114,7 @@ class Engine:
                         set_count=1, side_base=0, side_n=0, side_opt=False,
                         jmp_pin=0, wrap_top=31, wrap_bottom=0, in_right=True,
                         out_right=True, push_thresh=32, pull_thresh=32,
-                        pair=False, nco_inc=0,
+                        pair=False, fjoin_tx=False, fjoin_rx=False, nco_inc=0,
                         lc_poly=0, lc_msb=False, lc_out=False, lc_in=False,
                         lc_nrzi=False, lc_diff=False, lc_ones=False, lc_stuff=0,
                         pll_on=False, pll_p=0, pll_i=0)
@@ -165,6 +172,20 @@ class Chip:
         self.dac_auto = False
         self.dac_acc = 0
         self.dac_out = 0
+        self.spi_crc_en = False
+        self.spi_crc_err = False
+        self.spi_crc_cnt = 0
+        self.wdt_load = 0xFFFF
+        self.wdt_cnt = 0xFFFF
+        self.wdt_en = False
+        self.wdt_mode = False
+        self.wdt_auto = False
+        self.wdt_presc = 0
+        self.wdt_fired = False
+        self.wdt_safe = False
+        self.ch2_trim = 1
+        self.uo3_trim = 0
+        self.uo3_edges = []
         self.irq = 0
         self.pend = [[] for _ in range(NENG)]  #each engine's pin writes, a clock on the way
         self.tmr = False
@@ -245,26 +266,44 @@ class Chip:
         return sum((1 << e.idx) for e in self.eng if e.bp_hit)
 
     def host_irq(self):
-        return int(any(e.rx for e in self.eng) or (self.tmr and bool(self.fault)) or bool(self.bp_hits()))
+        return int(any(e.rx for e in self.eng) or (self.tmr and bool(self.fault))
+                   or bool(self.bp_hits()) or self.spi_crc_err or self.wdt_fired)
 
     def uo7(self):
+        if self.wdt_safe:
+            return 0
         return self.dac_out if self.dac_en else (self.out >> 9) & 1
+
+    def _fifo_caps(self, e):
+        c = e.cfg
+        jtx = bool(c["fjoin_tx"]) and not bool(c["fjoin_rx"])
+        jrx = bool(c["fjoin_rx"]) and not bool(c["fjoin_tx"])
+        jmax = min(2 * self.FIFO, 7)
+        if jtx:
+            return jmax, 0
+        if jrx:
+            return 0, jmax
+        return self.FIFO, self.FIFO
 
     def push_tx(self, e, v):
         #in tmr mode a push reaches all three
+        tx_cap, _ = self._fifo_caps(self.eng[e])
         q = self.eng[e].tx
-        if len(q) >= self.FIFO:
+        if len(q) >= tx_cap:
             return False
         for k in range(NENG) if self.tmr else [e]:
-            if len(self.eng[k].tx) < self.FIFO:
+            cap_k, _ = self._fifo_caps(self.eng[k])
+            if len(self.eng[k].tx) < cap_k:
                 self.eng[k].tx.append(v & M32)
         return True
 
     def pop_rx(self, e):
+        _, rx_cap = self._fifo_caps(self.eng[e])
         q = self.eng[e].rx
-        v = q.pop(0) if q else None
+        v = q.pop(0) if (q and rx_cap > 0) else None
         for k in range(NENG) if self.tmr else []:
-            if k != e and self.eng[k].rx:
+            _, cap_k = self._fifo_caps(self.eng[k])
+            if k != e and self.eng[k].rx and cap_k > 0:
                 self.eng[k].rx.pop(0)
         return v
 
@@ -360,7 +399,28 @@ class Chip:
                 or self.ch0 == 1)
 
     def _host_land(self, addr, w, en_was=None):
-        if addr == 0x8010:
+        if addr == 0x8004:
+            self.spi_crc_en = bool(w & 1)
+            if w >> 1 & 1:
+                self.spi_crc_err = False
+                self.spi_crc_cnt = 0
+        elif addr == 0x8005:
+            self.wdt_load = w & 0xFFFF
+            self.wdt_cnt = w & 0xFFFF
+        elif addr == 0x8006:
+            self.wdt_en = bool(w & 1)
+            self.wdt_mode = bool(w >> 1 & 1)
+            self.wdt_auto = bool(w >> 2 & 1)
+            self.wdt_presc = (w >> 4) & 3
+            if not self.wdt_en:
+                self.wdt_safe = False
+            if w >> 8 & 1:
+                self.wdt_fired = False
+            if w >> 15 & 1:
+                self.wdt_cnt = self.wdt_load
+                self.wdt_safe = False
+                self.wdt_fired = False
+        elif addr == 0x8010:
             self.out_c = [(o & ~0xFFFF) | w for o in self.out_c]
         elif addr == 0x8016:
             for e in self.eng:
@@ -384,6 +444,9 @@ class Chip:
                 if w >> e.idx & 1 and not was:
                     e.live = True
                     e.bp_hit = False
+        elif addr == 0x801F:
+            self.ch2_trim = w & 0xF
+            self.uo3_trim = (w >> 4) & 0xF
         elif (addr >> 8) == 0x81 and not (addr >> 7 & 1) and ((addr >> 5) & 3) < NENG:
             e = (addr >> 5) & 3
             reg = addr & 31
@@ -415,7 +478,20 @@ class Chip:
                 self.ring_ps = (self.n + 1) * PERIOD_PS
 
     def host_read(self, addr):
-        #pin out, v3.1 control and the time unit's registers as the host reads them
+        #pin out, v3.1/v3.2 control and the time unit's registers as the host reads them
+        if addr == 0x8000:
+            return 0xC10C
+        if addr == 0x8002:
+            return 0x0320
+        if addr == 0x8003:
+            return (NENG << 12) | 0x07FF
+        if addr == 0x8004:
+            return (self.spi_crc_cnt << 8) | (int(self.spi_crc_err) << 1) | int(self.spi_crc_en)
+        if addr == 0x8005:
+            return self.wdt_cnt
+        if addr == 0x8006:
+            return (int(self.wdt_en) | (int(self.wdt_mode) << 1) | (int(self.wdt_auto) << 2)
+                    | (self.wdt_presc << 4) | (int(self.wdt_fired) << 8) | (int(self.wdt_safe) << 9))
         if addr == 0x8010:
             return self.out & 0xFFFF
         if addr == 0x8017:
@@ -426,6 +502,8 @@ class Chip:
             return int(self.dac_en) | (int(self.dac_auto) << 1)
         if addr == 0x801E:
             return self.bp_hits()
+        if addr == 0x801F:
+            return (self.uo3_trim << 4) | self.ch2_trim
         if (addr >> 8) == 0x81 and not (addr >> 7 & 1) and ((addr >> 5) & 3) < NENG and (addr & 31) == 17:
             e = self.eng[(addr >> 5) & 3]
             return e.bp_pc | (int(e.bp_en) << 8) | (int(e.bp_hit) << 9)
@@ -529,7 +607,34 @@ class Chip:
             self.dac_out = 0
         if self.dac_auto and (iset0 >> 7 & 1):
             self.dac_val = y0_lo
+        #host-kicked watchdog: prescaled from tb low bits
+        wdt_rs = False
+        if self.wdt_en:
+            tb_now = (n + self.tb0) & 0xFFFF
+            pmask = (1 << (4 * (self.wdt_presc + 1))) - 1
+            wdt_tick = (tb_now & pmask) == pmask
+            wdt_kick = any((a == 0x8006 and (w >> 15 & 1)) or a == 0x8005
+                           or self.wdt_auto for a, w in self.hw)
+            if wdt_kick:
+                self.wdt_cnt = self.wdt_load
+            elif wdt_tick:
+                if self.wdt_cnt:
+                    self.wdt_cnt -= 1
+                else:
+                    self.wdt_fired = True
+                    self.wdt_cnt = self.wdt_load
+                    if not self.wdt_mode:
+                        self.wdt_safe = True
+                        for e in self.eng:
+                            e.enabled = False
+                            e.live = False
+                    else:
+                        wdt_rs = True
+                        for e in self.eng:
+                            e.enabled = True
+                            e.bp_hit = False
         was = self.out
+        was_safe = self.wdt_safe
         #engine 0 moving pin 4 through its output register
         fw = any(not d and m >> DTC_PIN & 1 for m, v, d in writes[0])
         self._pins(writes, req)
@@ -544,6 +649,12 @@ class Chip:
             self.dsel = code
             self.dtc_edges.append(((self.n + 1) * PERIOD_PS + dtc_ps(code, self.inv_ps),
                                    (self.out >> DTC_PIN) & 1, code))
+        #uo[3] skew trimmer tracks pin 5 edges
+        now_u3 = 0 if self.wdt_safe else ((self.out >> UO3_PIN) & 1)
+        was_u3 = 0 if was_safe else ((was >> UO3_PIN) & 1)
+        if now_u3 != was_u3:
+            self.uo3_edges.append(((self.n + 1) * PERIOD_PS + vernier_ps(self.uo3_trim, self.inv_ps),
+                                   now_u3, self.uo3_trim))
         for addr, w in self.hw:
             if addr != 0x8010:
                 self._host_land(addr, w, en_was)
@@ -554,6 +665,8 @@ class Chip:
             for e in self.eng:
                 if mask >> e.idx & 1:
                     self._restart(e, pc, None if flush else snap[e.idx])
+        if wdt_rs:
+            self.req = ((1 << NENG) - 1, 0, True)
         self.n += 1
 
     def _pins(self, writes, req):
@@ -699,9 +812,9 @@ class Chip:
                     self.div_step += 1
         pins = [CH0_SRC[self.ch0], self.tdc_pin[1],
                 self.tdc_pin[1] if self.tdc_interleave else self.tdc_pin[2]]
-        half_ps = self.tap_ps // 2
+        vtrim_ps = vernier_ps(self.ch2_trim, self.inv_ps)
         for k, pin in enumerate(pins):
-            delay_ps = half_ps if (k == 2 and self.tdc_interleave) else 0
+            delay_ps = vtrim_ps if (k == 2 and self.tdc_interleave) else 0
             sample_ps = now_ps - delay_ps
             lvl, edge_ps = self._src(pin, sample_ps)
             was, self.tdc_snap0[k] = self.tdc_snap0[k], lvl
@@ -852,12 +965,13 @@ class Chip:
                 if ok and pol:
                     irq_clr |= 1 << (idx & 7)
             else:
+                tx_cap, rx_cap = self._fifo_caps(e)
                 ev = isa.WAIT_EVENT[idx] if idx < len(isa.WAIT_EVENT) else None
                 ok = {"tick": e.tick,
                       "time": sx32(self.tb24() - e.t) >= 0,
                       "stamp": e.st_ready,
-                      "txne": bool(e.tx),
-                      "rxnf": len(e.rx) < self.FIFO}.get(ev, True)
+                      "txne": bool(e.tx) and tx_cap > 0,
+                      "rxnf": len(e.rx) < rx_cap}.get(ev, True)
             stall = not ok
         elif op == isa.OP_IN:
             src, cnt = arg >> 6, (arg & 31) or 32
@@ -901,10 +1015,11 @@ class Chip:
                 e.isr, e.isr_cnt = v, cnt
         elif op == isa.OP_FIFO:
             sub = arg >> 7
+            tx_cap, rx_cap = self._fifo_caps(e)
             if sub == 0:
                 iff, block = (arg >> 6) & 1, (arg >> 5) & 1
                 if not (iff and e.isr_cnt < c["push_thresh"]):
-                    if len(e.rx) >= self.FIFO:
+                    if len(e.rx) >= rx_cap:
                         if block:
                             stall = True
                         else:
@@ -916,7 +1031,7 @@ class Chip:
             elif sub == 1:
                 ife, block = (arg >> 6) & 1, (arg >> 5) & 1
                 if not (ife and e.osr_cnt < c["pull_thresh"]):
-                    if not e.tx:
+                    if not e.tx or tx_cap == 0:
                         if block:
                             stall = True
                         else:

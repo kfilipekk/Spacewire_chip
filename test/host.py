@@ -7,12 +7,23 @@ HOLD, FLIP = 0x40, 0x20
 LOCK = 0x801B
 
 
+def crc8(data, init=0):
+    #ecss 0x07 crc-8 matching host_spi.vhdl
+    c = init & 0xFF
+    for byte in data:
+        c ^= byte & 0xFF
+        for _ in range(8):
+            c = ((c << 1) ^ 0x07) & 0xFF if (c & 0x80) else ((c << 1) & 0xFF)
+    return c
+
+
 class Host:
     def __init__(self, dut, pins, half=4):
         self.clk = dut.clk
         self.sck, self.mosi, self.cs = pins.bit(0), pins.bit(1), pins.bit(2)
         self.miso = Probe(dut.uo_out, 0)
         self.h = half
+        self.crc_en = False
         self.sck.set(0)
         self.cs.set(1)
 
@@ -40,9 +51,15 @@ class Host:
 
     #mode in the command byte: HOLD keeps the address, FLIP alternates
     #lo and hi of a 32 bit register, so a fifo streams in one frame
-    async def write(self, addr, words, mode=0):
-        body = [x for w in words for x in (w >> 8, w & 0xFF)]
-        await self._frame([mode, addr >> 8, addr & 0xFF], body)
+    async def write(self, addr, words, mode=0, bad_crc=0):
+        hdr = [mode, addr >> 8, addr & 0xFF]
+        body = []
+        for i, w in enumerate(words):
+            wb = [(w >> 8) & 0xFF, w & 0xFF]
+            body += wb
+            if self.crc_en:
+                body.append(crc8((hdr + wb) if i == 0 else wb) ^ (bad_crc if i == 0 else 0))
+        await self._frame(hdr, body)
 
     async def read(self, addr, n, mode=0):
         got = await self._frame([0x80 | mode, addr >> 8, addr & 0xFF, 0x00], [0] * (2 * n))

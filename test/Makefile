@@ -14,7 +14,7 @@ FST = -none
 endif
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = generated/pemu.v tdc_line.v half_tap.v dtc.v ring.v latch_mem.v latch_regs.v pin_copies.v
+PROJECT_SOURCES = generated/pemu.v tdc_line.v vernier_trim.v dtc.v ring.v latch_mem.v latch_regs.v pin_copies.v
 
 ifneq ($(GATES),yes)
 
@@ -59,7 +59,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_bus,test_lockstep,test_random,test_fault,test_v31
+COCOTB_TEST_MODULES = test,test_bus,test_lockstep,test_random,test_fault,test_v31,test_v32
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim
