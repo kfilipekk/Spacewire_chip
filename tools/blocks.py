@@ -40,8 +40,10 @@ def hier(name):
     m = re.match(r"u_time\.u_line(\d)", name)
     if m:
         return "line" + m.group(1)
-    if name.startswith("u_time.u_htap"):
-        return "htap"
+    if name.startswith("u_time.u_htap") or name.startswith("u_time.u_vtrim"):
+        return "vtrim"
+    if name.startswith("u_uo3_trim") or name == "uo3_q":
+        return "dtc"
     if name.startswith("u_time.u_ring"):
         return "ring"
     if name.startswith("u_time.u_dtc") or name == "dtc_q":
@@ -52,9 +54,11 @@ def hier(name):
         return "pins"
     if re.match(r"dac_(acc|val|out|en|auto)(?:\[\d+\])?$", name):
         return "dac"
-    if re.match(r"(?:bp_(?:pc|en|hit|match)|dbg_step)(?:\[\d+\])?$", name):
+    if re.match(r"(?:bp_(?:pc|en|hit|eq|match)|dbg_step)(?:\[\d+\])?$", name):
         return "dbg"
-    if name.startswith("u_host.") or re.match(r"(?:addr|bus_wdat)\[\d+\]$|(?:bus_we|re|take|miso)$", name):
+    if re.match(r"wdt_(?:load|cnt|en|mode|auto|presc|fired|safe|tick|kick|exp|rs)(?:\[\d+\])?$", name):
+        return "wdt"
+    if name.startswith("u_host.") or re.match(r"(?:addr|bus_wdat|spi_crc_\w+)(?:\[\d+\])?$|(?:bus_we|re|take|miso|crc_en|crc_bad)$", name):
         return "host"
     if re.match(r"(clknet|delaynet|clk$|clk_regs$)", name):
         return "clock"
