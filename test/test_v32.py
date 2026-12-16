@@ -15,6 +15,7 @@ from lockstep import Lockstep, T_PS  # noqa: E402
 
 PROG = os.path.join(os.path.dirname(__file__), "..", "programs")
 ENG = 0x8100
+GL = os.environ.get("GATES") == "yes"
 
 
 async def boot(dut):
@@ -45,7 +46,7 @@ async def rev_cap_and_prog_readback(dut):
     assert got == pat, f"prog readback {got} != {pat}"
 
 
-@cocotb.test()
+@cocotb.test(skip=GL)
 async def fjoin_tx_rx_lockstep(dut):
     #4-deep joined tx on engine 0 feeding pin 4 -> 4-deep joined rx on engine 1
     h = await boot(dut)
@@ -87,7 +88,7 @@ async def fjoin_tx_rx_lockstep(dut):
     assert got == [4, 3, 2, 1], f"joined rx got {got}"
 
 
-@cocotb.test()
+@cocotb.test(skip=GL)
 async def vernier_ch2_and_uo3_skew_sweep(dut):
     #ch2 vernier trim monotonically increases ch2-ch1 delay on shared test pulse
     h = await boot(dut)
@@ -162,7 +163,7 @@ async def spi_crc8_accept_and_reject(dut):
     assert (await h.read(0x8004, 1))[0] == 0
 
 
-@cocotb.test()
+@cocotb.test(skip=GL)
 async def wdt_safe_hiz_and_auto_resync(dut):
     h = await boot(dut)
     #drive bidir pin 10 high and output pin 6 high, then let wdt expire in safe mode
@@ -198,7 +199,7 @@ async def wdt_safe_hiz_and_auto_resync(dut):
     assert (await h.read(0x8016, 1))[0] == 7
 
 
-@cocotb.test()
+@cocotb.test(skip=GL)
 async def muon_tot_short_rtl_lockstep(dut):
     h = await boot(dut)
     ls = Lockstep(dut, h)
