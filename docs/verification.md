@@ -172,6 +172,63 @@ sweeps with the IHP SG13CMOS5L PSP 103.6 MOS models (`mos_ff` 1.32 V -40 C,
 | 8-bit x 4-inv DTC span (code 255 - 0) | 21.791 / 21.798 ns (85.5 ps/unit) | 32.769 / 32.787 ns (128.5 ps/unit) | 51.809 / 51.846 ns (203.2 ps/unit) | 0.03 / 0.05 / 0.07% r/f asymmetry; 3.0 ns pulse survives all 1,024 inverters (`3.10-3.21 ns` out) |
 | `u_htap` + `ch2-ch1` launch skew (`eng22e`) | `u_htap` 149.9 / 101.7 ps; skew 710.2 / 589.0 ps | `u_htap` 253.8 / 167.5 ps; skew 1105.6 / 873.8 ps | `u_htap` 436.2 / 287.2 ps; skew 1756.6 / 1300.4 ps | within 0.4% of OpenSTA (`1100.8 / 883.0 ps` typ) |
 
+## v3.2 additions
+
+What changed against v3.1 and how each part is checked:
+
+- FIFO join (`fjoin_tx`, `fjoin_rx`): `formal/engine_eq` holds the engine to the
+  independent spec with the join bits free, 40 asserts, including the borrowed
+  slots; `tools/test_v32_model.py` and `test/test_v32.py::fjoin_tx_rx_lockstep`
+  fill, drain and block the joined FIFOs in the model and in lockstep with the
+  RTL.
+- Vernier trims (`u_vtrim` on channel 2, `u_uo3_trim` on `uo[3]`): lockstep
+  sweeps both codes (`vernier_ch2_and_uo3_skew_sweep`: channel 2 minus channel 1
+  codes monotonic, `uo[3]` lands exactly `90 ps` a unit in the RTL cell model);
+  routed delays by `scripts/sta_tdc_audit.sh` and PSP 103.6 `scripts/pex_sim.py`
+  (table below).
+- SPI CRC-8 and watchdog: `formal/host` proves a bad frame never writes and a
+  good one always does; `formal/top` proves a bad frame sets `crc_err` and the
+  interrupt, and that `wdt_safe` forces every `uio` output enable and
+  `uo[7:2]` low. Lockstep: `spi_crc8_accept_and_reject`,
+  `wdt_safe_hiz_and_auto_resync`.
+- Breakpoint match is registered a clock early (`bp_eq`); `formal/top` proves
+  `bp_eq` tracks the PC and the halt still lands on the exact PC.
+- Program reads go through the engine's instruction register instead of the
+  latch array, which takes the false `prog_mem` to `reg_dat` path out of timing.
+  `rev_cap_and_prog_readback` reads every bank back over SPI.
+- Mutations: each new property fails on a deliberate break (FIFO capacity,
+  CRC compare, watchdog output enable, CRC error flag, `bp_eq`), 5 of 5.
+
+Counts on commit `1c9d3ff`: `make formal` 86 asserts (`engine` 8, `engine_eq`
+40, `host` 3, `top` 35); `make ip` 4/4; `make test` in CI green (65 cocotb
+tests, with `test_v32` 6/6); `make gl` 5 pass and 60 skipped on the `eng23c`
+netlist (the RTL-only lockstep tests skip at gate level), `make sdf` 1/1.
+
+Routed Vernier trims, `eng23c` (a unit is two `inv_1`):
+
+| Trim | Corner | OpenSTA ps a unit (rise / fall) | PSP 103.6 span, 15 units | r/f asymmetry |
+| --- | --- | --- | --- | --- |
+| channel 2 `u_vtrim` | fast | 48.9 mean | 656 / 660 ps | 0.57% |
+| channel 2 `u_vtrim` | typ | 72.6 mean | 996 / 1002 ps | 0.61% |
+| channel 2 `u_vtrim` | slow | 116.2 mean | 1583 / 1594 ps | 0.71% |
+| `uo[3]` `u_uo3_trim` | fast | 47.6 mean | 661 / 665 ps | 0.51% |
+| `uo[3]` `u_uo3_trim` | typ | 70.4 mean | 1003 / 1009 ps | 0.58% |
+| `uo[3]` `u_uo3_trim` | slow | 111.9 mean | 1594 / 1604 ps | 0.58% |
+
+One unit is about 0.49 of a TDC tap in every corner. The routed channel 2 minus
+channel 1 skew with the trim at 0 is 4.84 / 5.10 taps (fast, rise / fall),
+5.05 / 5.25 (typ) and 5.10 / 5.25 (slow). A unit is about half a tap, so the
+trim can set the fractional part of the skew to near one half on average but
+cannot remove the 0.2 tap rise against fall difference, which comes from the
+asymmetric mux and wire path. `host/tdc_cal.interleave_cal` picks the code that
+puts both edges closest to 0.5, and its model test uses an invented skew, not
+silicon.
+
+Not done for v3.2 yet: the gate-level SEU campaign (the table in the next
+section is v3.1), a TT `precheck` run result recorded here, formal logic
+equivalence of the RTL against the post-route netlist, and the Verilator
+coverage run.
+
 ## Faults in the gate netlist
 
 Injecting into flops of the RTL only finds what the vote was built to

@@ -133,6 +133,11 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x0000-0x00ff | program memory, bank b at 64 * b, 32 words each |
 | 0x8000 | id, 0xc10c |
 | 0x8001 | scratch |
+| 0x8002 | silicon revision, read only, 0x0320 (v3.2) |
+| 0x8003 | capability, read only: 15:12 engine count, 10:0 feature bits (auto DTC, ch2 Vernier, background cal, uo[3] trim, FIFO join, DAC, debugger, pin 19 AND, TMR pins, SPI CRC-8, watchdog); 0x37ff on the Tiny Tapeout build |
+| 0x8004 | SPI write CRC-8. Write: 0 `crc_en`, 1 clears `crc_err` and the count. Read: 0 `crc_en`, 1 `crc_err` (sticky, raises uo[1]), 15:8 count of rejected frames, saturating |
+| 0x8005 | watchdog reload, 7:0. Write sets the reload value and the count; read gives the count |
+| 0x8006 | watchdog control. 0 enable, 1 mode (0 safe state, 1 TMR resync), 2 auto kick on any bus access, 5:4 prescaler (/16, /1024, /65536, /4194304 clocks a count), 15 kick (write only). Read: 8 `wdt_fired` (write 1 clears), 9 `wdt_safe` |
 | 0x8010, 0x8011 | pin out, pins 15:0 and 17:16 |
 | 0x8012, 0x8013 | pin directions |
 | 0x8014, 0x8015 | open drain |
@@ -145,14 +150,29 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x801c | sigma-delta VCXO DAC value, 15:0 (updated by host write or autonomously from engine 0 `Y[15:0]` on `irq set 7` when `dac_auto` is set) |
 | 0x801d | DAC control: bit 0 `dac_en` (muxes 1-bit sigma-delta output onto uo[7] / pin 9), bit 1 `dac_auto` |
 | 0x801e | hardware debugger single-step: write bit k to advance stopped engine k by 1 clock; reads 2:0 `bp_hit` |
+| 0x801f | trim: 3:0 channel 2 Vernier phase trim, reset 1; 7:4 `uo[3]` skew trim, reset 0. One unit is two inverters |
 | 0x8020-0x802f | time unit |
 | e + 0 | control: 0 enable, 1 restart, 13:8 start PC; reads 15:10 PC and 0 enable |
-| e + 1 to e + 7 | configuration: bases and counts, side set, flags, wrap, thresholds, NCO increment |
+| e + 1 to e + 7 | configuration: bases and counts, side set, flags, wrap, thresholds, NCO increment. e + 3 also holds 9 `fjoin_tx` and 10 `fjoin_rx` |
 | e + 8, e + 9 | TX lo, hi; writing hi pushes |
 | e + 10, e + 11 | RX lo, hi; reading lo holds hi, and pops once the host clocks the first bit of lo |
 | e + 12 | status: TX level 2:0, RX level 6:4, F 8, PC 15:10 |
 | e + 13 to e + 16 | CRC polynomial, line code, NCO loop |
 | e + 17 | breakpoint: 5:0 `bp_pc`, 8 `bp_en` (halts engine on exact PC match and raises uo[1]), reads 9 `bp_hit` |
+
+FIFO join (v3.2): with `fjoin_tx` set and `fjoin_rx` clear the engine's TX FIFO
+is four deep and its RX FIFO is gone (reads as empty, `wait rxnf` never
+passes); with `fjoin_rx` set and `fjoin_tx` clear it is the other way round.
+Both set, or both clear, is two and two as before. The joined FIFO reuses the
+other direction's storage, no flops are added.
+
+Watchdog safe state (v3.2): on expiry in mode 0 all engines stop, the `uio`
+pads go high impedance, `uo[7:2]` go low and `wdt_safe` is set until a kick.
+In mode 1 all three engines resync together at PC 0 and run. With SPI CRC-8
+on, every write frame carries a CRC-8 (polynomial 0x07, initial 0) after each
+16 bit word, computed over the three header bytes and the first word for the
+first word and over each word alone after that; a frame that fails is dropped
+whole and counted.
 
 Program memory and configuration (e + 1 to 7, 13 to 16) are latches and
 only take writes with the lock open and every engine stopped. In TMR mode

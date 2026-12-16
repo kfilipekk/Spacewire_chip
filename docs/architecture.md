@@ -535,6 +535,47 @@ limits, so v3.1 ships unfenced (`PEMU_FENCES: 0`). What fencing would not
 cover anyway: the pad voter, clock tree, reset, host SPI port and side-by-side
 program banks remain single points (`docs/rha_fmeca.md`).
 
+### v3.2 changes and the `eng23` results
+
+v3.2 adds, over v3.1: a 4 bit Vernier trim in front of channel 2 (replaces the
+single `half_tap` buffer), the same trim on `uo[3]`, FIFO join per engine, an
+optional CRC-8 on SPI writes, an 8 bit host-kicked watchdog with a safe state,
+and read-only revision and capability registers (`docs/isa.md`). It also
+removes three timing artefacts without changing the cycle behaviour the model
+checks: program reads come from the engine's instruction register instead of
+the latch array, the breakpoint compare is registered a clock early, and
+`u_time.cal` to the channel `code1` flops is a 2 cycle path in `src/pemu.sdc`
+(`cal` changes once in 16384 clocks).
+
+A first version with a 16 bit watchdog and a wider FIFO join mux grew the
+synthesised area by 24.4k um2 over v3.1 and hit 63.3% utilisation after CTS
+(`eng23`, stopped in global routing). Rewriting the join as one shared write
+bus and cutting the watchdog to 8 bits brought Yosys area to 595.0k um2 against
+612.1k um2 for v3.1 (`make area`), and utilisation after CTS to 62.2%.
+
+Results on the compact version (`1c9d3ff`), both runs on the Tiny Tapeout
+flow with `MAX_FANOUT_CONSTRAINT` left at the flow default (setting it to 24
+in `eng23` did not reduce the fanout violations the resizer found, 1172
+against 1059 in v3.1, so it was dropped):
+
+| Build | What | Setup slow (125 C) | Setup fast, typ | Hold | Utilisation | DRC, LVS, antenna |
+| --- | --- | --- | --- | --- | --- | --- |
+| `eng23b` | single pass, 4h37m, 2h33m of it detailed routing | -5.940 ns, 365 endpoints (44.2 MHz) | 0, 0 | 0 violations | 62.53% | 0, 0, 0 |
+| `eng23c` | `eng23b` plus 1 round of post-route sizeup, 3h52m | -4.549 ns, 275 endpoints (47.1 MHz) | 0, 0 | 0 violations | 63.39% | 0, 0, 0 |
+
+Both close 60 MHz at the typical and fast corners, the same basis as v1 to v3.1
+(`SETUP_VIOLATION_CORNERS`). The stock GitHub `gds` action ran 6h07m and was
+stopped by the time limit, so a v3.2 submission is a custom GDS, as for v3.1.
+Compared with `eng22e` (v3.1) the slow corner is 1.2 ns better and utilisation
+about 1.1 points higher; the Metal3 knee found in v3.1 (about 62.5%) is passed
+by `eng23c` and it still routed clean, with the slow corner as the cost.
+
+Power on `eng23c` (OpenSTA, vectorless, 60 MHz) at the typical corner: 16.6 mW
+idle, 19.9 mW one engine, 26.1 mW TMR; fast corner 20.7, 24.9, 32.6 mW; slow
+corner 13.2, 15.8, 20.6 mW. A power grid analysis (OpenROAD PDNSim, global
+activity 0.2, not a peak vector) gives a worst IR drop of 0.63 mV on VPWR and
+0.62 mV on VGND, 0.05% of the supply.
+
 ## How a protocol becomes a program
 
 `programs/can_tx.pasm` sends a CAN frame in 30 instructions. The engine is

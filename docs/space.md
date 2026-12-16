@@ -723,6 +723,15 @@ require pulse widths >= 2 clocks (33.4 ns at 60 MHz), and the 1-cycle flush
 window requires `|ToF| <= 1` clock (~16 ns). Analog scintillator/SPAD pulse
 walk is not modelled.
 
+For pulses shorter than one clock, `programs/muon_tot_short.pasm` (5 words per
+engine, v3.2) splits the two polarities across TDC channels 1 and 2 on the
+same input pin with `fjoin_rx` set for 4-deep burst buffering, avoiding
+`st_val` overwrite. Tested in model and RTL lockstep on a 4.0 ns pulse that
+crosses a 60 MHz clock edge (`test_muon_tot_short_subclock_pulse`,
+`muon_tot_short_rtl_lockstep`); a pulse that rises and falls strictly between
+two adjacent 60 MHz clock edges does not toggle the input snap flop and is
+missed.
+
 ### TMR micro-thruster pulse driver
 
 `programs/thruster_pwm.pasm` (10 words) runs in lockstep on all three engines

@@ -13,29 +13,31 @@ programs are cycle exact.
 On top of that the chip measures time:
 
 - every edge on a pin can be time stamped, to the clock or, through one of
-  three delay line TDC channels, to about 140 ps typical (92 ps fast, 221 ps
+  three delay line TDC channels, to about 140 ps typical (94 ps fast, 226 ps
   slow, routed). Channel 0 is the PPS pin, 1 and 2 take any pin; an
-  interleaved half-tap path routes channel 1 into channel 2, and a ring
-  oscillator calibrates the delay lines (with zero-downtime background
-  calibration on channel 2)
-- an 8-bit even-inverter output DTC on uo[2] (about 85.5/128.5/203.2 ps a unit
-  fast/typ/slow, 0.05% rise/fall asymmetry in post-layout PEX) that can be
-  driven by the host or directly from engine 0's deadline fraction
+  interleaved 4-bit Vernier trimmer routes channel 1 into channel 2 (with
+  the same trimmer on uo[3]), and a ring oscillator calibrates the delay
+  lines (with zero-downtime background calibration on channel 2)
+- an 8-bit even-inverter output DTC on uo[2] (about 85.3/128.4/203.0 ps a unit
+  fast/typ/slow, 0.19 to 0.29% rise/fall asymmetry in post-layout PEX) that
+  can be driven by the host or directly from engine 0's deadline fraction
 - a 48 bit timebase and a deadline per engine, so an output can change on
   an exact clock, or on an exact UTC second once the PPS is stamped
 - an NCO per engine for bit rates, which can lock to incoming data with a
   phase and rate loop, so long frames need no start bits to resync on
 - a line code unit per engine: CRC of any width, NRZI and bit stuffing,
-  for CAN, USB and HDLC style framing
+  for CAN, USB and HDLC style framing, plus per-engine FIFO join (4-deep
+  unidirectional bursts)
 - a 60 MHz 16-bit sigma-delta VCXO DAC on uo[7] (host or autonomous from
   engine 0), a hardware coincidence gate on pin 19 (XOR or AND), a per-engine
-  single-step and 6-bit PC breakpoint debugger, and a TMR mode with
-  triplicated pin registers and a two-key latch write lock
+  single-step and 6-bit PC breakpoint debugger, an optional SPI write CRC-8
+  and 8-bit watchdog safe state, and a TMR mode with triplicated pin registers
+  and a two-key latch write lock
 
 It closes timing at 60 MHz at the typical and fast corners with zero hold
 violations across all three corners. At the slow corner (1.08 V, 125 C) the
-routed v3.1 layout runs at about 44.6 MHz after one hold-safe post-route
-upsize pass (-5.75 ns; 41.6 MHz on a single pass, -7.36 ns).
+routed v3.2 layout runs at about 47.1 MHz after one hold-safe post-route
+upsize pass (-4.55 ns; 44.2 MHz on a single pass, -5.94 ns).
 
 The host loads programs and talks to the engines over an SPI target on
 ui[2:0] and uo[0]. State is lost when the design is deselected, so the host
@@ -56,7 +58,7 @@ chip.start(0b001)
 chip.push(0, ord("A"))
 ```
 
-`programs/` has 34 programs covering UART, SPI (both ends), I2C and I2C
+`programs/` has 35 programs covering UART, SPI (both ends), I2C and I2C
 setup-time metering, 1-Wire, WS2812, NEC IR, low-speed USB, CAN, MIL-STD-1553B
 (including an autonomous Remote Terminal), SpaceWire (including a Clause 8
 link layer and skew schmoo), two-way time transfer, sub-nanosecond PLL,
