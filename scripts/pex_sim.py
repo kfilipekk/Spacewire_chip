@@ -398,9 +398,72 @@ def sim_dtc(insts, spef_data, models, stdcell, osdi):
     return results
 
 
+def sim_vernier(insts, spef_data, models, stdcell, osdi, v_pfx):
+    sub_insts = [(k, v) for k, v in insts.items() if k.startswith(v_pfx)]
+    if not sub_insts:
+        return {}
+    in_inst = f"{v_pfx}g[0].u_vmux"
+    in_inv = f"{v_pfx}g[0].d[0].u_vinv"
+    out_inst = f"{v_pfx}g[3].u_vmux"
+    in_net = insts[in_inst][1]["A0"]
+    out_net = insts[out_inst][1]["X"]
+    in_pin = f"{in_inst}:A0"
+    out_pin = f"{out_inst}:X"
+    net_pins = {}
+    for iname, (ctype, pins) in sub_insts:
+        for p, net in pins.items():
+            if p == "S":
+                continue
+            net_pins.setdefault(net, []).append(f"{iname}:{p}")
+    results = {}
+    for cname, clib, vdd, temp in CORNERS:
+        half = vdd / 2.0
+        results[cname] = {}
+        for code in (0, 15):
+            lines = deck_header(models, stdcell, clib, vdd, temp)
+            lines.append(f"Vin vin_src 0 pulse(0 {vdd} 1n 50p 50p 3n 40n)")
+            lines.append(f"Rsrc1 vin_src {safe_node(in_pin)} 0.01")
+            lines.append(f"Rsrc2 vin_src {safe_node(in_inv + ':A')} 0.01")
+            for b in range(4):
+                val = vdd if ((code >> b) & 1) else 0.0
+                lines.append(f"Vs{b} s_{b} 0 {val}")
+            for idx, (iname, (ctype, pins)) in enumerate(sub_insts):
+                nodes = []
+                for p in PIN_ORDER[ctype]:
+                    if p == "S":
+                        m = re.search(r"g\[(\d+)\]\.u_vmux", iname)
+                        nodes.append(f"s_{m.group(1)}")
+                    else:
+                        nodes.append(safe_node(f"{iname}:{p}"))
+                lines.append(f"Xv{idx} {' '.join(nodes)} vdd vss {ctype}")
+            lines.append(f"Cload {safe_node(out_pin)} 0 15f")
+            idx_box = [0]
+            for net, pnodes in net_pins.items():
+                if net in (in_net, out_net):
+                    continue
+                emit_rc(lines, spef_data, net, pnodes, idx_box)
+            lines.append(".tran 5p 12n")
+            sn_in = "vin_src"
+            sn_out = safe_node(out_pin)
+            lines.append(f".meas tran d_r trig v({sn_in}) val={half} rise=1 targ v({sn_out}) val={half} rise=1")
+            lines.append(f".meas tran d_f trig v({sn_in}) val={half} fall=1 targ v({sn_out}) val={half} fall=1")
+            if code == 15:
+                for b in range(4):
+                    sa0 = safe_node(f"{v_pfx}g[{b}].u_vmux:A0")
+                    sa1 = safe_node(f"{v_pfx}g[{b}].u_vmux:A1")
+                    lines.append(f".meas tran s{b}_r trig v({sa0}) val={half} rise=1 targ v({sa1}) val={half} rise=1")
+                    lines.append(f".meas tran s{b}_f trig v({sa0}) val={half} fall=1 targ v({sa1}) val={half} fall=1")
+            lines.extend(deck_footer(osdi))
+            meas, _ = run_ngspice("\n".join(lines), osdi)
+            results[cname][code] = meas
+    return results
+
+
 def sim_htap(insts, spef_data, models, stdcell, osdi):
     pfx = "u_core.u_time." if any(k.startswith("u_core.") for k in insts) else "u_time."
     htap_name = f"{pfx}u_htap.u_htap"
+    if htap_name not in insts:
+        return {}
     l1_0 = f"{pfx}u_line1.g[0].u_dly"
     l2_0 = f"{pfx}u_line2.g[0].u_dly"
     net_in = insts[htap_name][1]["A"]
@@ -497,10 +560,13 @@ def main():
     insts = parse_netlist(nl_path)
     pfx = "u_core.u_time." if any(k.startswith("u_core.") for k in insts) else "u_time."
 
-    #gather all nets needed for line0, dtc, and htap
+    #gather all nets needed for line0, dtc, vernier trims, and htap
+    core_pfx = "u_core." if any(k.startswith("u_core.") for k in insts) else ""
     wanted = set()
     for k, (ct, pins) in insts.items():
-        if k.startswith(f"{pfx}u_line0.") or k.startswith(f"{pfx}u_dtc.") or k.startswith(f"{pfx}u_htap."):
+        if (k.startswith(f"{pfx}u_line0.") or k.startswith(f"{pfx}u_dtc.")
+                or k.startswith(f"{pfx}u_htap.") or k.startswith(f"{pfx}u_vtrim.")
+                or k.startswith(f"{core_pfx}u_uo3_trim.")):
             wanted.update(pins.values())
     l2_0 = f"{pfx}u_line2.g[0].u_dly"
     if l2_0 in insts:
@@ -510,12 +576,27 @@ def main():
     spef_data = parse_spef(spef_path, wanted)
     print(f"extracted {len(spef_data)} routed rc nets from spef")
 
-    print("\n=== half_tap + interleaved ch2-ch1 launch skew (routed SPEF RC) ===", flush=True)
     htap_res = sim_htap(insts, spef_data, models, stdcell, osdi)
-    for cname, m in htap_res.items():
-        hr, hf = m["htap_r"] * 1e12, m["htap_f"] * 1e12
-        sr, sf = m["skew_r"] * 1e12, m["skew_f"] * 1e12
-        print(f"  {cname:4s}: u_htap rise {hr:.1f} ps fall {hf:.1f} ps | ch2-ch1 skew rise {sr:.1f} ps fall {sf:.1f} ps", flush=True)
+    if htap_res:
+        print("\n=== half_tap + interleaved ch2-ch1 launch skew (routed SPEF RC) ===", flush=True)
+        for cname, m in htap_res.items():
+            hr, hf = m["htap_r"] * 1e12, m["htap_f"] * 1e12
+            sr, sf = m["skew_r"] * 1e12, m["skew_f"] * 1e12
+            print(f"  {cname:4s}: u_htap rise {hr:.1f} ps fall {hf:.1f} ps | ch2-ch1 skew rise {sr:.1f} ps fall {sf:.1f} ps", flush=True)
+
+    for label, vp in (("Ch2 Vernier trim (4-bit x 2-inv)", f"{pfx}u_vtrim."),
+                      ("uo[3] skew trim (4-bit x 2-inv)", f"{core_pfx}u_uo3_trim.")):
+        vres = sim_vernier(insts, spef_data, models, stdcell, osdi, vp)
+        if vres:
+            print(f"\n=== {label} (routed SPEF RC) ===", flush=True)
+            for cname, cm in vres.items():
+                r0, f0 = cm[0]["d_r"] * 1e12, cm[0]["d_f"] * 1e12
+                r15, f15 = cm[15]["d_r"] * 1e12, cm[15]["d_f"] * 1e12
+                sr, sf = r15 - r0, f15 - f0
+                asym = abs(sr - sf) / ((sr + sf) / 2.0) * 100.0
+                st = " ".join(f"s{b}={cm[15][f's{b}_r']*1e12:.0f}/{cm[15][f's{b}_f']*1e12:.0f}ps" for b in range(4))
+                print(f"  {cname:4s}: code0 {r0:.0f}/{f0:.0f} ps, span {sr:.0f}/{sf:.0f} ps "
+                      f"({sr/15:.1f}/{sf/15:.1f} ps/u), r/f asym {asym:.2f}% | {st}", flush=True)
 
     print("\n=== TDC line 0 (192 taps, 384 buf_1 + 192 dfrbpq_1 loads + routed SPEF RC) ===", flush=True)
     tdc_res = sim_tdc(insts, spef_data, models, stdcell, osdi, line_idx=0)

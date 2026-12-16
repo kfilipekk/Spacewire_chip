@@ -92,7 +92,12 @@ if {[llength [get_pins -quiet "${pfx}u_time.u_dtc.g\[0\].u_dmux/A0"]]} {
 #4-bit symmetric vernier trimmers (ch2 phase trim + uo[3] fine skew trim)
 proc audit_vernier {inst tag out_csv l1_mean} {
     if {![llength [get_pins -quiet "${inst}.g\[0\].u_vmux/A0"]]} { return }
-    create_clock -name "tv_$tag" -period 1000000 [get_pins "${inst}.g\[0\].u_vmux/A0"]
+    set drv ""
+    foreach p [get_pins -of_objects [get_nets -of_objects [get_pins "${inst}.g\[0\].u_vmux/A0"]]] {
+        if {[get_property $p direction] eq "output"} { set drv [get_full_name $p]; break }
+    }
+    if {$drv eq ""} { return }
+    create_clock -name "tv_$tag" -period 1000000 -add [get_pins $drv]
     set fh [open $out_csv w]
     puts $fh "stage,units,rise_ns,fall_ns,unit_rise_ps,unit_fall_ps"
     set tot_r 0.0; set tot_f 0.0
@@ -108,8 +113,10 @@ proc audit_vernier {inst tag out_csv l1_mean} {
     close $fh
     puts [format "%s total (15 units): rise %.3f ns fall %.3f ns (mean %.1f ps/unit, ratio %.3f of tap)" \
         $tag $tot_r $tot_f [expr {($tot_r + $tot_f) * 500.0 / 15.0}] [expr {($tot_r + $tot_f) * 500.0 / 15.0 / $l1_mean}]]
+    delete_clock [get_clocks "tv_$tag"]
 }
 set l1_mean [expr {($l1_r + $l1_f) * 500.0 / $taps}]
+delete_clock [get_clocks {td t0 t1 t2}]
 audit_vernier "${pfx}u_time.u_vtrim" "vtrim_ch2" "$env(OUT)_vtrim.csv" $l1_mean
 audit_vernier "${pfx}u_uo3_trim" "vtrim_uo3" "$env(OUT)_uo3_trim.csv" $l1_mean
 #total ch2 minus ch1 interleaved launch offset at ch2_trim=0 (bypass) from shared ch1 mux
@@ -120,9 +127,8 @@ if {[llength [get_pins -quiet $vt_in]]} {
         if {[get_property $p direction] eq "output"} { set drv [get_full_name $p]; break }
     }
     if {$drv ne ""} {
-        delete_clock [get_clocks {t1 t2 tv_vtrim_ch2}]
         set_case_analysis 0 [get_pins -quiet "${pfx}u_time.u_vtrim.g\[*\].u_vmux/S"]
-        create_clock -name ti -period 1000000 [get_pins $drv]
+        create_clock -name ti -period 1000000 -add [get_pins $drv]
         lassign [arr "${pfx}u_time.u_line1.g\[0\].u_dly/A"] i1r i1f
         lassign [arr "${pfx}u_time.u_line2.g\[0\].u_dly/A"] i2r i2f
         foreach v {i1f i2f} { if {[set $v] > 250.0} { set $v [expr {[set $v] - 500.0}] } }
