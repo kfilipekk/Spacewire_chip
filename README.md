@@ -7,6 +7,9 @@ An entry for the Jane Street / Tiny Tapeout
 a small processor that runs serial protocols as software, so the chip can be
 reprogrammed for protocols nobody planned for.
 
+Start with `docs/overview.md`: what is new, the numbers and how each is
+checked, in a few pages.
+
 ## Try it in a browser
 
 `web/` is a playground: edit a protocol program and the Python that drives
