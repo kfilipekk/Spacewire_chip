@@ -16,3 +16,4 @@ formal/*/
 fpga/build/
 ip/build/
 test/cells.sdf
+_site/
