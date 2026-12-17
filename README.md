@@ -7,6 +7,16 @@ An entry for the Jane Street / Tiny Tapeout
 a small processor that runs serial protocols as software, so the chip can be
 reprogrammed for protocols nobody planned for.
 
+## Try it in a browser
+
+`web/` is a playground: edit a protocol program and the Python that drives
+it, run it on `tools/iss.py` (the cycle exact model the RTL is checked
+against) and see the pins. It has SpaceWire, MIL-STD-1553B, CAN, UART, SPI,
+I2C, TDC time stamps and a Manchester encoder written only for it. The
+`playground` workflow builds it on every push and publishes it to GitHub
+Pages from `main`; locally, `python3 web/build.py` and serve `_site/` over
+HTTP. `tools/test_playground.py` runs every example.
+
 ## Claims and evidence
 
 No silicon exists yet. Each claim says how it is checked:
