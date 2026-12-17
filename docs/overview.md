@@ -101,8 +101,8 @@ single copy SPI port, the voter gates and reset
 ## Silicon, before silicon
 
 The current candidate layout is `eng23c` (v3.2), with `eng22e` (v3.1) as
-the fallback. Physical signoff on `eng23c`: 0 DRC, 0 LVS, 0 antenna, 0 hold
-violations at all three corners, 60 MHz met at the typical and fast corners; at 1.08 V and 125 C it closes at 47.1 MHz. 63.4% of the
+the fallback. Physical signoff on `eng23c`: 0 DRC, 0 LVS, 0 antenna, Tiny Tapeout
+precheck passed, 0 hold violations at all three corners, 60 MHz met at the typical and fast corners; at 1.08 V and 125 C it closes at 47.1 MHz. 63.4% of the
 core is used, 16.6 mW idle and 26.1 mW in TMR at the typical corner, worst
 IR drop 0.63 mV ([physical design](architecture.md#physical-design)).
 

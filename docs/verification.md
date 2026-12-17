@@ -224,9 +224,12 @@ asymmetric mux and wire path. `host/tdc_cal.interleave_cal` picks the code that
 puts both edges closest to 0.5, and its model test uses an invented skew, not
 silicon.
 
-Not done for v3.2 yet: a TT `precheck` run result recorded here, formal
-logic equivalence of the RTL against the post-route netlist, and the
-Verilator coverage run. The gate-level SEU campaign is in the next section.
+The Tiny Tapeout `precheck` passes on `eng23c` (KLayout SG13CMOS5L DRC,
+pin label overlap, zero area, top cell name, forbidden layers, boundary, pins
+against the LEF and the 8x4 template, Verilog syntax: 0 errors). Not done
+for v3.2 yet: formal logic equivalence of the RTL against the post-route
+netlist, and the Verilator coverage run. The gate-level SEU campaign is in
+the next section.
 
 ## Faults in the gate netlist
 
