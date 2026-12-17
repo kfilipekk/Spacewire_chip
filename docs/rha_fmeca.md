@@ -127,6 +127,17 @@ plain because the pad voter outvotes a single copy flip even in plain mode),
 dropping TMR silent SEU from 0.41% to 0.10% and TMR `set_edge` silent SDC
 from 0.45% to 0.10%.
 
+**v3.2 (`eng23c`, 7,200 runs, 74 controls all clean, `docs/seu_gl.csv` on
+this branch).** The same campaign on the v3.2 netlist (55,205 cells, 5,585
+state elements) gives TMR seu 5/1054 = 0.47% (0.20-1.11) wrong and 1/1054 =
+0.09% (0.02-0.54) silent, TMR `set_edge` 7/2059 = 0.34% wrong and 3/2059 =
+0.15% silent, plain seu 2.94% wrong and 1.84% silent. Every interval
+overlaps v3.1's, so the rates, budget and FMECA below, worked out on v3.1,
+stand for v3.2. Engines stay at 0/2,093 in TMR mode (0/749 seu) and latches
+at 0/364. The 12 TMR failures sit where v3.1's did: the host SPI port (8: 7
+hangs, 1 silent `u_host.bits[2]`), voter gates (3 `set_edge`, silent) and
+reset (1, flagged). `python3 tools/avf.py` gives the v3.2 tables.
+
 **Upsets by what was flipped (v3.1 `eng22`):**
 
 | mode | element | runs | wrong | silent |

@@ -224,10 +224,9 @@ asymmetric mux and wire path. `host/tdc_cal.interleave_cal` picks the code that
 puts both edges closest to 0.5, and its model test uses an invented skew, not
 silicon.
 
-Not done for v3.2 yet: the gate-level SEU campaign (the table in the next
-section is v3.1), a TT `precheck` run result recorded here, formal logic
-equivalence of the RTL against the post-route netlist, and the Verilator
-coverage run.
+Not done for v3.2 yet: a TT `precheck` run result recorded here, formal
+logic equivalence of the RTL against the post-route netlist, and the
+Verilator coverage run. The gate-level SEU campaign is in the next section.
 
 ## Faults in the gate netlist
 
@@ -269,10 +268,36 @@ silent `bus_wdat[5]` upset), the clock tree (2 `set_edge`), the reset tree
 (1 `set_edge`) and one voter gate (`set_edge`). Program and configuration
 latches (`dlhrq`) had 0 of 318 TMR failures.
 
+The same campaign on v3.2 (`eng23c` post-CTS netlist, 55,205 cells: 3,476
+flops, 1,980 latches, 129 clock gates; 7,200 runs, seed 2323, 74 controls,
+all clean) against v3.1 and v2, pins wrong / silent, Wilson 95% intervals in
+brackets for v3.2:
+
+| mode | fault | v2 (`eng20`) | v3.1 (`eng22`) | v3.2 (`eng23c`) runs | v3.2 wrong | v3.2 silent | v3.2 hang |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TMR | seu | 0.55% / 0.41% | 0.50% / 0.10% | 1054 | 0.47% (0.20-1.11) | 0.09% (0.02-0.54) | 4 |
+| plain | seu | 5.32% / 2.61% | 4.26% / 2.48% | 1088 | 2.94% (2.09-4.12) | 1.84% (1.19-2.82) | 12 |
+| TMR | set | 0.08% / 0.00% | 0.00% / 0.00% | 814 | 0.00% (0.00-0.47) | 0.00% (0.00-0.47) | 0 |
+| plain | set | 0.13% / 0.00% | 0.11% / 0.11% | 942 | 0.32% (0.11-0.93) | 0.11% (0.02-0.60) | 2 |
+| TMR | set_edge | 0.79% / 0.45% | 0.38% / 0.10% | 2059 | 0.34% (0.16-0.70) | 0.15% (0.05-0.43) | 3 |
+| plain | set_edge | 1.54% / 0.92% | 1.63% / 1.20% | 1169 | 1.63% (1.04-2.52) | 0.68% (0.35-1.34) | 11 |
+
+Every v3.2 interval overlaps v3.1's: the v3.2 additions did not change the
+TMR figures, and no claim of a v3.2 improvement is made from them. Engines
+in TMR mode: 0 of 2,093 faults of any kind reached a pad (0 of 749 upsets),
+against 32 of 254 engine 0 upsets in plain mode. Latches: 0 of 364 TMR
+upsets, 18 of 380 in plain mode. The 12 TMR failures are again all in
+single copy shared logic: the host SPI port 8 (5 upsets and 3 `set_edge`; 7
+hangs and 1 silent upset of the frame bit counter `u_host.bits[2]`), voter
+gates 3 (`set_edge`, silent) and the reset tree 1 (`set_edge`, flagged). The
+workload leaves the SPI CRC-8 off, so these runs say nothing yet about
+whether CRC catches the host port's silent upsets.
+
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at
 the end of a run are not counted, and a flip in a flop never yet written
-counts as masked. `docs/seu_gl.csv` has every v3.1 run, and
+counts as masked. `docs/seu_gl.csv` has every v3.2 run (the v3.1 runs are
+on the `v3.1-silicon` branch), and
 `python3 tools/seu_campaign.py report` rebuilds the tables.
 `tools/avf.py` splits them by region and element, and `docs/rha_fmeca.md`
 takes them into a single points list, a rate budget and an FMECA.

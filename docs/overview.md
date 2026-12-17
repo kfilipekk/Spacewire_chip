@@ -90,11 +90,12 @@ the GPSDO loop and the DTC fraction also run in RTL lockstep.
 | Model | protocols against independent device models and decoders, recorded SatNOGS audio | 231 pytest tests |
 | Gate level | post-route netlist, functional and with SDF delays | 5 + 1 tests on `eng23c` |
 | Layout | OpenSTA on SPEF at three corners, PSP 103.6 on extracted RC, PDNSim IR drop | `docs/verification.md` |
-| Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs on v3.1 (`eng22`) |
+| Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`) and v3.2 (`eng23c`) |
 
-On v3.1, TMR mode cut silent upsets reaching the pads to 0.10% of runs
-against 2.48% on one engine; 0 of 2,103 upsets in the engines got through.
-What still gets through sits in the single copy SPI port, clock and reset
+On v3.2, TMR mode cut silent upsets reaching the pads to 0.09% of runs
+against 1.84% on one engine (v3.1: 0.10% against 2.48%), and 0 of 2,093
+faults in the engines got through. What still gets through sits in the
+single copy SPI port, the voter gates and reset
 ([verification](verification.md#faults-in-the-gate-netlist)).
 
 ## Silicon, before silicon
