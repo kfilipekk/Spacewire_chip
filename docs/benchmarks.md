@@ -55,7 +55,7 @@ post-route sizeup, 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0 antenna,
 | Setup at 60 MHz, slow (1.08 V, 125 C) | -1.72 ns CI (~54 MHz); -1.05 ns 2-round (~56 MHz) | -4.25 ns single pass (`eng20d`) | -7.363 ns single pass (41.6 MHz); -5.755 ns 1-round `eng22e` (44.6 MHz) |
 | TDC taps, fast / typ / slow | 92 / ~140 / 221 ps | 92 / 139 / 221 ps | 92.3-94.3 / 138.3-142.1 / 221.3-227.2 ps (`eng22e` SDF); 0 out-of-order taps; PEX `94.6/143.5/227.6 ps` rise |
 | Output DTC (uo[2]) | none | 7-bit x 6-inv host-only (16.7/24.2/37.8 ns) | 8-bit x 4-inv host + auto-deadline: OpenSTA 21.93/31.65/49.42 ns; PEX 21.79/32.77/51.81 ns, 0.03-0.07% r/f asym |
-| Gate-level SEU campaign (TMR seu wrong / silent) | none | 7,216 runs (`eng20`): 0.55% wrong, 0.41% silent (`pins`: 6/8 silent) | 7,200 runs (`eng22`): 0.50% wrong, **0.10% silent** (`pins`: **0/14**; `engines`: 0/2,103) |
+| Gate-level SEU campaign (TMR seu wrong / unflagged) | none | 7,216 runs (`eng20`): 0.55% wrong, 0.55% unflagged (`pins`: 6/8 wrong) | 7,200 runs (`eng22`): 0.50% wrong, 0.50% unflagged, mostly lost host writes (`pins`: **0/14**; `engines`: 0/2,103) |
 
 ## Sources
 

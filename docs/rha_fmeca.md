@@ -81,8 +81,13 @@ faults is the fraction of injected faults of that class that put a wrong
 level on any output in the run, or hang the run, against an undisturbed
 run. A wrong output is **silent** when the fault flag (uo[1], TMR mode
 only) never rose, the host port still answered and the UART sent all its
-bytes, so nothing on the chip tells the host. A **hang** is a run where the
-host port stopped answering or bytes went missing. Intervals are Wilson 95%.
+bytes, so nothing on the chip tells the host. A run the tables below (v3.1)
+call a **hang** had fewer bytes decode; in every one the host port still
+answered and in TMR mode the flag stayed low, so a host timeout does not
+see it either. From 2026-12-17 these are called **lost**, and **unflagged**
+is silent plus lost: everything wrong that nothing on the chip reports. No
+run in v3.1 or v3.2 stopped the host port; 2 did in v2 (TMR `set_edge`).
+Intervals are Wilson 95%.
 
 **The campaign** (`docs/verification.md`): one fault a run, on a cell
 picked uniformly at random from the post-CTS netlist, at a random time in
@@ -99,7 +104,7 @@ labels every cell with `tools/seu_campaign.py`.
 
 **By mode and fault kind (v3.1 `eng22`, 7,200 runs, 77 controls all clean; v2 `eng20` baseline in the ablation table below):**
 
-| mode | fault | runs | wrong (AVF) | silent | hang |
+| mode | fault | runs | wrong (AVF) | silent | hang (lost) |
 | --- | --- | --- | --- | --- | --- |
 | TMR | seu | 995 | 5: 0.50% (0.21-1.17) | 1: 0.10% (0.02-0.57) | 4 |
 | plain | seu | 1127 | 48: 4.26% (3.23-5.60) | 28: 2.48% (1.72-3.57) | 20 |
@@ -113,30 +118,38 @@ labels every cell with `tools/seu_campaign.py`.
 | metric | v2 (`eng20`, 7216 runs) | v3.1 (`eng22`, 7200 runs) | change |
 | --- | --- | --- | --- |
 | TMR seu wrong (AVF) | 8/1467 = 0.55% (0.28-1.07) | 5/995 = 0.50% (0.21-1.17) | -9% |
-| TMR seu silent (SDC) | 6/1467 = 0.41% (0.19-0.89) | 1/995 = 0.10% (0.02-0.57) | 4.1x lower |
+| TMR seu silent (wrong data only) | 6/1467 = 0.41% (0.19-0.89) | 1/995 = 0.10% (0.02-0.57) | 4.1x lower |
+| TMR seu unflagged (silent plus lost) | 8/1467 = 0.55% (0.28-1.07) | 5/995 = 0.50% (0.21-1.17) | no change within the intervals |
 | TMR set wrong | 1/1188 = 0.08% (0.01-0.48) | 0/848 = 0.00% (0.00-0.45) | 0 seen |
 | TMR set_edge wrong | 14/1771 = 0.79% (0.47-1.32) | 8/2105 = 0.38% (0.19-0.75) | 2.1x lower |
-| TMR set_edge silent (SDC) | 8/1771 = 0.45% (0.23-0.89) | 2/2105 = 0.10% (0.03-0.35) | 4.5x lower |
+| TMR set_edge silent (wrong data only) | 8/1771 = 0.45% (0.23-0.89) | 2/2105 = 0.10% (0.03-0.35) | 4.5x lower |
+| TMR set_edge unflagged | 11/1771 = 0.62% (0.35-1.11) | 7/2105 = 0.33% (0.16-0.68) | 1.9x lower, intervals overlap |
 | `pins` region TMR wrong (all kinds) | 6/9 (6/8 seu, all silent) | 0/18 (0/14 seu, 0/2 set, 0/2 set_edge) | SPOF eliminated |
 | `engines` region TMR wrong (all kinds) | 0/2596 (0/1131 seu) | 0/2103 (0/716 seu) | 0% in both |
 
-In v3.1, TMR cuts the overall upset AVF by 8.5x (4.26% to 0.50%) and the
-silent upset share by 25x (2.48% to 0.10%). Triplicating the pin registers
-removed the v2 pin-register SPOF completely (6/8 to 0/14 TMR SEU, and 0/23
-plain because the pad voter outvotes a single copy flip even in plain mode),
-dropping TMR silent SEU from 0.41% to 0.10% and TMR `set_edge` silent SDC
-from 0.45% to 0.10%.
+In v3.1, TMR cuts the overall upset AVF by 8.5x (4.26% to 0.50%), and the
+unflagged upset rate by the same, since on one engine nothing is flagged.
+Triplicating the pin registers removed the v2 pin-register SPOF completely
+(6/8 to 0/14 TMR SEU, and 0/23 plain because the pad voter outvotes a
+single copy flip even in plain mode). That took TMR wrong data from 0.41%
+to 0.10%, but the unflagged TMR rate did not fall (0.55% to 0.50%): the
+failures left are lost host writes from the single copy SPI port, which
+the TMR flag does not cover. An earlier version of this page reported the
+4.1x as a cut in silent upsets, counting wrong data only.
 
 **v3.2 (`eng23c`, 7,200 runs, 74 controls all clean, `docs/seu_gl.csv` on
 this branch).** The same campaign on the v3.2 netlist (55,205 cells, 5,585
-state elements) gives TMR seu 5/1054 = 0.47% (0.20-1.11) wrong and 1/1054 =
-0.09% (0.02-0.54) silent, TMR `set_edge` 7/2059 = 0.34% wrong and 3/2059 =
-0.15% silent, plain seu 2.94% wrong and 1.84% silent. Every interval
+state elements) gives TMR seu 5/1054 = 0.47% (0.20-1.11) wrong, all 5
+unflagged (1 wrong data, 4 lost), TMR `set_edge` 7/2059 = 0.34% wrong and
+6/2059 = 0.29% unflagged, plain seu 2.94% wrong, all unflagged. Every interval
 overlaps v3.1's, so the rates, budget and FMECA below, worked out on v3.1,
 stand for v3.2. Engines stay at 0/2,093 in TMR mode (0/749 seu) and latches
 at 0/364. The 12 TMR failures sit where v3.1's did: the host SPI port (8: 7
-hangs, 1 silent `u_host.bits[2]`), voter gates (3 `set_edge`, silent) and
-reset (1, flagged). `python3 tools/avf.py` gives the v3.2 tables.
+lost writes, 1 wrong data from `u_host.bits[2]`), voter gates (3 `set_edge`,
+wrong data) and reset (1, flagged). SPI CRC-8 does not change the host
+port's unflagged rate (7.09% of host port faults with CRC off, 7.60% on,
+paired runs in `docs/verification.md`). `python3 tools/avf.py` gives the
+v3.2 tables with the unflagged column.
 
 **Upsets by what was flipped (v3.1 `eng22`):**
 
@@ -188,8 +201,9 @@ pins, 15.4% (11.5-20.3).
 - The new #1 residual SPOF in v3.1 is the single-copy host SPI port (9 of the
   13 total TMR failures: 5 SEUs in `addr[1,8,14,15]`, `u_host.bits[4]` and
   `u_core.bus_wdat[5]`, plus 4 `set_edge` pulses). Eight of those nine host
-  faults were hangs (detectable by host timeout); only one (`bus_wdat[5]`
-  mid-push) was silent SDC. The remaining four TMR failures were all
+  faults were lost writes with the port still answering and no flag, which
+  a host timeout does not catch; one (`bus_wdat[5]` mid-push) was wrong
+  data. The remaining four TMR failures were all
   `set_edge` pulses on the clock tree (2), reset tree (1) and voter (1).
 - Weighting each region's measured upset AVF by its share of the state gives
   0.46% for TMR and 4.20% for plain, against the 0.50% and 4.26% measured
@@ -254,7 +268,7 @@ wrong voted output or link lost (TMR mode)
 | pin out register | v2: one copy (34 flops with dir/od). v3.1: three copies of the 30 pad-facing bits (90 kept flops in `src/pin_copies.v`) | v2: wrong level on pad until rewritten. v3.1: single copy upset outvoted in both TMR and plain mode (0/18 TMR, 0/23 plain) | v2: silent (6/6). v3.1 TMR: copy off the vote names its engine and counts (proved and tested) | **verified closed in v3.1**: copy k follows engine k alone in TMR mode, and a resync rewrites the copies from their vote. Still open: two copies flipped in the same bit before rewrite/resync |
 | pin direction and open drain registers | in the 34 above; tripled with them in v3 | v2: a pin turned to an output or input, which can fight the bus or go quiet; persists. v3: outvoted | v2: none on chip; readback of 0x8012-0x8015 where the protocol keeps them static. v3: as pin out | v3 as pin out; host readback and rewrite stay in the scrub, since a copy nothing writes stays wrong until a resync; board level series resistors limit a fight on a shared line |
 | voter gates | 565 cells in v2 | v2: a wrong bit into the pin register on one clock edge, then as above. v3: the voter sits between the copies and the pads, so a pulse is not stored: it shows on the pad while it lasts, and the loop back of pins 4 to 9 or the DTC's change detect can catch it on an edge | none, silent (3 of 3 in v2) | none on chip; only pulses that straddle a clock edge mattered (set_edge), which delays would filter further |
-| host SPI port and host registers | 1447 cells, 229 flops | hang or a misaddressed access; 6.1% of TMR faults there reached the outputs, mostly hangs | the host's own check: read the id (0x8000, 0xc10c) and scratch (0x8001) back, CRC or count its FIFO words | the write lock: a misaddressed frame cannot change a program or configuration while engines run, by formal proof; on a hang the host resets the chip or power cycles it |
+| host SPI port and host registers | 1447 cells, 229 flops | a lost or misaddressed write; 6.1% of TMR faults there reached the outputs, mostly lost writes with the port still answering | the host's own check: read the id (0x8000, 0xc10c) and scratch (0x8001) back, CRC or count its FIFO words | the write lock: a misaddressed frame cannot change a program or configuration while engines run, by formal proof; on a hang the host resets the chip or power cycles it |
 | reset tree and synchroniser | 1625 cells | part of the chip reset mid run; engines or pin state at reset values | partly: an engine reset alone is outvoted and flagged, the pin register reset is not | host reinitialises: id check, reload, TMR on, resync |
 | clock tree | 1072 cells | an extra or missing edge on some flops | not on chip | no on chip protection; nothing seen in 82 runs, but with no delays the campaign cannot judge it. A clean board clock and supervisor |
 | TMR mode bit (0x8018 bit 0) | 1 flop | the vote turns off: engine 0's pins alone; nothing visible until a second upset | readback of 0x8018 | host reads and rewrites it every scrub |
@@ -295,7 +309,8 @@ Direct, one upset enough (v3.1 `eng22` campaign):
     R_plain = lambda * N * Y * A_plain        A_plain = 0.0426 (0.0323-0.0560)
     R_tmr,1 = lambda * N * Y * A_tmr          A_tmr   = 0.0050 (0.0021-0.0117)
 
-and the same with the silent AVFs (0.0248 and 0.0010) for silent events.
+and the same with the silent AVFs (0.0248 and 0.0010) for wrong data alone;
+counting lost writes too, the unflagged AVFs equal the wrong ones above.
 
 Accumulated, TMR only: two engines out of step at once before the next
 repair. Each engine goes out of step at r_e = lambda * N_e * f_d, so in an
@@ -338,10 +353,11 @@ r_e T stays small.
 
 - The chip is small: 5523 state elements. At any lambda the expected
   number of upsets a year is 5523 * 365 * lambda, about 2e6 lambda.
-- TMR mode lowers the direct upset rate by 8.5x for any wrong output and
-  25x for silent ones (`0.10%` vs `2.48%`). With pin registers triplicated in
-  v3.1, what remains is the single-copy host SPI port (mostly detectable
-  hangs), plus `set_edge` pulses on the clock tree, reset tree and pad voter.
+- TMR mode lowers the direct upset rate by 8.5x for any wrong output
+  (`0.50%` vs `4.26%`), and the unflagged rate as much. With pin registers
+  triplicated in v3.1, what remains is the single-copy host SPI port (lost
+  writes, unflagged), plus `set_edge` pulses on the clock tree, reset tree
+  and pad voter.
 - The accumulated term grows linearly with T while r_e T is small. With a
   daily scrub it stays below the direct TMR term over the whole sweep, by
   nearly four decades at 1e-9 a bit a day and by less than one at 1e-6,
@@ -380,12 +396,12 @@ probability number in the standard), are not assigned: they need lambda
 | F1 | upset in engine state (flop) | SEU | one engine out of step | TMR: none, 0 of 1131 engine upsets reached a pin. Plain: 5.47% of engine upsets wrong, about half silent | TMR: flag on uo[1], engine named at 0x8018, count at 0x801a. Plain: none on chip | resync 0x8019 on the flag; periodic resync for latent ones | 4 / 3 | plain mode is the dominant contributor to the plain budget; TMR moves it to the accumulated term only |
 | F2 | upset in program or configuration latch | SEU | one bank or configuration wrong, until rewritten | TMR: outvoted, 0 of 545 latch upsets wrong; persists. Plain: 6.38% wrong | TMR: flag when the word runs (16.7% in the window); host readback for the rest | scrub under the write lock: stop, unlock, rewrite, resync | 4 / 3 | persistence is what makes the scrub interval matter (section 4) |
 | F3 | same bit in two program banks | one strike across adjacent banks (MBU), or two upsets before a scrub | vote follows the wrong program | wrong output, silent | host readback only | scrub interval; a future layout that separates the banks as the engines are | 3 / - | not modelled and not measured; the banks are not fenced |
-| F4 | upset in shared pin, direction or open drain register | SEU | one pad wrong until rewritten | wrong level, silent; a direction flip can fight a shared bus | v2: none on chip; readback of static direction and open drain. v3.1: in TMR mode the copy's engine is named | v3.1: three copies voted at the pads (`src/pin_copies.v`), so one upset is masked in either mode (0/18 TMR, 0/23 plain); protocol checks (parity, CRC) at the far end; host rewrites; series resistors on shared lines | 3 / 3 in v2; 4 / 4 in v3.1 for a single upset | v2: 6/8 (75%) of upsets here reached a pad, most of the TMR residual. v3.1: 0/14 TMR SEU, cutting TMR silent SEU from 0.41% to 0.10% |
+| F4 | upset in shared pin, direction or open drain register | SEU | one pad wrong until rewritten | wrong level, silent; a direction flip can fight a shared bus | v2: none on chip; readback of static direction and open drain. v3.1: in TMR mode the copy's engine is named | v3.1: three copies voted at the pads (`src/pin_copies.v`), so one upset is masked in either mode (0/18 TMR, 0/23 plain); protocol checks (parity, CRC) at the far end; host rewrites; series resistors on shared lines | 3 / 3 in v2; 4 / 4 in v3.1 for a single upset | v2: 6/8 (75%) of upsets here reached a pad, most of the TMR residual. v3.1: 0/14 TMR SEU, taking TMR wrong data from 0.41% to 0.10% (unflagged TMR upsets 0.55% to 0.50%, as lost host writes took their place) |
 | F5 | pulse in a voter gate | SET on a clock edge | one wrong bit into the pin register | as F4 | none | none on chip; electrical masking not modelled, so 11% of edge pulses is an upper estimate | 3 / 3 | small area, 1.1% of cells |
 | F6 | pulse or upset on the clock tree | SET | extra or lost edge in a group of flops | engines may be upset alike, defeating the vote, or a pin register bit flips | flag if engines differ; otherwise none | none on chip; a clean board clock | 3 / 3 | 0 of 51 TMR runs, but the zero delay simulation cannot judge clock pulses; open |
 | F7 | pulse on the reset tree | SET | a group of flops reset mid run | engines reset alone are outvoted; pin and host state reset is not; 5.2% of faults there wrong, one flagged | partly the flag; id and configuration readback | host reinitialisation; external reset held clean | 3 / 3 | the one TMR set (not on an edge) that reached a pin was here |
 | F8 | TMR mode bit flipped | SEU in 0x8018 bit 0 | vote off, engine 0 alone | none until a second upset in engine 0, then as plain mode | readback of 0x8018 | host rewrites it every scrub | 4 latent, then 3 | one flop; found by hand, not in the campaign sample |
-| F9 | host port upset or hang | SEU or SET in the SPI target or host registers | frames lost or misaddressed; port stops answering | TMR: 6.1% of faults there wrong, mostly hangs; programs protected by the lock | id read 0x8000 fails; the host's own timeouts | host resets or power cycles the chip; the write lock stops a stray frame changing a running program (formal proof) | 3 / 3 | the hangs behave like a functional interrupt; recovery needs the host |
+| F9 | host port upset or hang | SEU or SET in the SPI target or host registers | frames lost or misaddressed; port stops answering | TMR: 6.1% of faults there wrong, mostly lost writes with the port answering and no flag; programs protected by the lock | not by the id read or a timeout: the port keeps answering. The host has to check each push landed (TX level, status word) | host resets or power cycles the chip; the write lock stops a stray frame changing a running program (formal proof) | 3 / 3 | lost writes are silent unless the host checks; SPI CRC-8 does not catch them (paired runs) |
 | F10 | single event latch-up | heavy ion or proton strike in a parasitic thyristor | high supply current, possible burn out | loss of the chip and possibly of the supply rail it shares | supply current monitor | current limiting load switch and power cycle (section 6); reload after power up | 2 without the switch, 3 with it | no data: ECSS-E-ST-10-12C does not allow an immunity claim without beam data, so it is treated as susceptible |
 | F11 | total dose drift of the delay lines | TID shifting threshold voltages and leakage | tap delays and the DTC's stage delays change | stamps and the DTC's edge placement drift between calibrations | the calibration itself: `cal` (taps a clock, from the ring oscillator) and the DTC loop back measure the delays (`docs/architecture.md`) | recalibrate on a schedule; the stamp is scaled by 2^16 / cal, so a uniform drift cancels | 4 / 4 | the dose is unknown; nonuniform drift between taps is not tracked by one number |
 | F12 | total dose, general | TID | leakage up, timing slower | at some dose, setup fails or the chip stops | supply current trend; the ring oscillator's rate as a monitor | margin unknown; the slow corner already does not meet 60 MHz (`docs/architecture.md`), so a lower clock buys margin | 3 / 3 | needs a dose test before any lifetime figure |
