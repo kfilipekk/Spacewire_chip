@@ -10,14 +10,19 @@ jobs:
     steps:
       - name: checkout repo
         uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
-      - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttihp27a
+      #hardened locally (gds/README.md): the stock flow runs past 6 h here
+      - name: Unpack the layout
+        run: gunzip -k gds/tt_um_kfilipekk_pemu.gds.gz gds/tt_um_kfilipekk_pemu.v.gz
+
+      - name: Custom GDS
+        uses: TinyTapeout/tt-gds-action/custom_gds@ttihp27a
         with:
-          pdk: ihp-sg13cmos5l # or ihp-sg13g2
-          librelane-version: 3.1.0.dev4 # the version the flow and its plugin are built against
+          pdk: ihp-sg13cmos5l
+          top_module: tt_um_kfilipekk_pemu
+          gds_path: gds/tt_um_kfilipekk_pemu.gds
+          lef_path: gds/tt_um_kfilipekk_pemu.lef
+          verilog_path: gds/tt_um_kfilipekk_pemu.v
 
   precheck:
     needs: gds
@@ -37,12 +42,3 @@ jobs:
 
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
-
-  viewer:
-    needs: gds
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write # to deploy to Pages
-      id-token: write # to verify the deployment originates from an appropriate source
-    steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
