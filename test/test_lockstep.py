@@ -331,6 +331,45 @@ async def spi_target(dut):
     assert got == [0x9F, 0x01], got  #the fifo holds two
 
 
+async def i2c_pair(dut, ctl, target):
+    #i2c controller on engine 0 (pins 10, 11) and i2c_target on engine 1
+    #paired (12, 13), the pairs joined by a wired and
+    from test_i2c_target import CSCL, CSDA, TSCL, TSDA, Wire
+    pins = sum(1 << p for p in (CSDA, CSCL, TSDA, TSCL))
+    ls = await setup(dut, Waveform(init=pins))
+    await ls.program(0, prog("i2c"), out_base=CSDA, set_base=CSDA, in_base=CSDA,
+                     side_base=CSCL, in_right=False)
+    await ls.program(1, prog("i2c_target"), in_base=TSDA, out_base=TSDA, set_base=TSDA,
+                     jmp_pin=TSDA, in_right=False, out_right=False, pair=True)
+    await ls.pins(out=pins, dirs=pins, od=pins)
+    ls.chip.devices.append(Wire(ls.chip, [(CSDA, TSDA), (CSCL, TSCL)]))
+    for v in target:
+        await ls.push(1, v)
+    for v in ctl:
+        await ls.push(0, v)
+    await ls.run(700)
+    return [g & 0x1FF for g in await rx_all(ls, 0)], [g & 0xFF for g in await rx_all(ls, 1)]
+
+
+@cocotb.test(skip=GL)
+async def i2c_target_write(dut):
+    from test_programs import i2c_word
+    got, wrote = await i2c_pair(dut, [i2c_word(0x50 << 1, start=True), i2c_word(0xC5, stop=True)],
+                                [0x50 << 25])
+    assert wrote == [0xC5], wrote
+    assert [g & 1 for g in got] == [0, 0], got  #both acked
+
+
+@cocotb.test(skip=GL)
+async def i2c_target_read(dut):
+    from test_programs import i2c_word
+    got, wrote = await i2c_pair(dut, [i2c_word((0x50 << 1) | 1, start=True),
+                                      i2c_word(0xFF, ack=1, stop=True)],
+                                [0x50 << 25, 0x96 << 24])
+    assert wrote == [], wrote
+    assert got[0] & 1 == 0 and got[1] >> 1 == 0x96, got
+
+
 @cocotb.test(skip=GL)
 async def usb_ls_data_packet(dut):
     bit, dm = 16, 4
