@@ -18,9 +18,10 @@ NAMES = {v: k for k, v in CODES.items()}
 def tx_word(c):
     #one character for spw_ltx: parity as after an even body, lsb first, a
     #null after it when its body is odd so the next word starts even, then
-    #the stop bit
+    #the stop bit. a time code ("time", v) is an esc and the data character v
+    chars = ["esc", c[1]] if isinstance(c, tuple) else [c]
     bits, prev = [], [0, 0]
-    for ch in [c] + (["esc", "fct"] if _odd(c) else []):
+    for ch in chars + (["esc", "fct"] if _odd(chars[-1]) else []):
         f = int(isinstance(ch, str))
         body = list(CODES[ch]) if f else [(ch >> i) & 1 for i in range(8)]
         bits += [(1 + sum(prev) + f) % 2, f] + body
@@ -50,6 +51,7 @@ class SpwLinkHost:
     def __init__(self, rx_space=56):
         self.rx_space = rx_space
         self.queue = []     #n-chars to send
+        self.times = []     #time codes to send, 8 bits each, ahead of the rest
         self.got = []       #n-chars and time codes in
         self.state = "reset"
         self.resets = 0
@@ -99,6 +101,10 @@ class SpwLinkHost:
                 self.got.append(c)
         if self.state != "run":
             return
+        #time codes first and with no credit, then fcts, then n-chars, the
+        #order ecss-e-st-50-12c gives a transmitter
+        while self.times and push(tx_word(("time", self.times[0]))):
+            self.times.pop(0)
         if self.rx_out + 8 <= self.rx_space and push(FCT_WORD):
             self.rx_out += 8
         while self.queue and self.tx_credit and push(tx_word(self.queue[0])):
