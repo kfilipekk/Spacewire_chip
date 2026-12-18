@@ -111,6 +111,7 @@ counts them. Rates are the ones the docs or the program's header state, at
 | `m1553_rt` | 1553B remote terminal answering with no host in the loop | 60 (paired) | 1 + a bank | 1 Mbit/s |
 | `spw_tx`, `spw_rx` | SpaceWire data and strobe, characters and parity | 15, 27 | 1 each | tx 12 Mbit/s (5 clocks a bit), rx 15 Mbit/s (4 clocks) |
 | `spw_link`, `spw_ltx` | SpaceWire link layer, the clause 8 state machine and timers | 64 (paired), 28 | all three | 10 Mbit/s |
+| `spw_tc`, `spw_tx_yield`, `spw_tc_stamp` | SpaceWire time codes on a deadline: data yields at a word boundary, the code leaves exactly 6 clocks after the deadline, the far end stamps its ESC on the TDC; two way offset 37 ps rms on the model (`host/spw_time.py`, CCSDS CUC/CDS in `host/ccsds_time.py`) | 32, 19, 30 | 3 | 10 Mbit/s |
 | `spw_tx_at` | `spw_tx` started on a deadline, for the skew schmoo | 19 | 1 (2 for a schmoo) | 10 Mbit/s |
 | `ds_skew` | SpaceWire data to strobe skew by the TDC | 10 | 1, TDC 1 and 2 | to a tap |
 
@@ -181,7 +182,7 @@ What someone would reuse, and what is there to check it.
 | `src/vhdl/` | the design, VHDL-2008 (`pemu_core.vhdl` parameterized core, `pemu_top.vhdl` TT SPI wrapper, `engine.vhdl`, `tdc.vhdl`, `prog_mem.vhdl`, `host_spi.vhdl`) |
 | `src/*.v` | the hand placed cells: delay lines, `vernier_trim.v`, 8-bit DTC, ring oscillator, latches, triplicated `pin_copies.v` |
 | `src/generated/pemu.v` | the VHDL through one GHDL run, what is simulated and hardened; generated, not edited |
-| `programs/`, `tools/pasm.py`, `isa/` | the 45 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
+| `programs/`, `tools/pasm.py`, `isa/` | the 48 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
 | `host/` | the Python driver (`pemu.py`), TDC and DTC calibration, GPS discipline, time transfer, TRNG (`trng.py`), the RMAP, CSP, SpaceWire link and AX.25 layers, the supervisor that scrubs and resyncs, and `bringup.py`, one command board bring-up |
 | `ip/` | verified SoC bus wrappers around `pemu_core.vhdl`: Wishbone B4 (`pemu_wb_top.vhdl`), AXI4-Lite (`pemu_axil_top.vhdl`) and parameterized 2/32/4 synth check (`make ip`) |
 | `regs/` | SystemRDL 2.0 (`regs/pemu.rdl`) and IEEE 1685 IP-XACT (`regs/pemu_ipxact.xml`) register maps, generated and checked alongside `sdk/pemu_regs.h` by `tools/gen_sdk.py --check` |

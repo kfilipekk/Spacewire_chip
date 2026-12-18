@@ -345,7 +345,8 @@ Where it falls short of the standard:
 - time codes go both ways. The host encodes one to send (`times` in
   `host/spw_link.py`) and it goes out ahead of FCTs and data, with no
   credit, as the standard orders them; when it leaves depends on the host
-  and the 2 word FIFO, so this is not a time master.
+  and the 2 word FIFO, so this is not a time master (time codes on a
+  deadline, below, is).
 
 #### RMAP
 
@@ -413,6 +414,53 @@ bench's link, not a cable: no LVDS transceivers, connectors or board delays.
 On the chip the gap would come from a program that idles a set number of
 clocks, since the host's SPI cannot time it to a clock, and the rate from
 the stamp unit rather than the model's pin trace.
+#### Time codes on a deadline
+
+A time code waits for the character going out to finish, so in the
+standard each hop adds up to a character of jitter. Here a code leaves on a
+deadline instead. `programs/spw_tx_yield.pasm` (19 words) is `spw_tx` with
+one look at a tick pin per word, the clock `spw_tx` has spare at 10 Mbit/s.
+`programs/spw_tc.pasm` (32 words) on another engine, on the same D and S
+pins, raises the tick at the second; the data engine stops at its next word
+boundary and says so on irq 5, and `spw_tc` spreads the 8 bits of one NULL
+evenly over the time left, each on a deadline of its own, so the code's
+ESC goes out a fixed 6 clocks after its deadline. Data waits in its FIFO
+for that window and goes on after. `programs/spw_tc_stamp.pasm` (30 words)
+at the far end frames characters and pushes each code with the TDC stamp
+of its first edge, strobe rising, as a code from `spw_tc` always starts.
+`host/spw_time.py` makes the words and turns sends and stamps into an
+offset, one way or two; `host/ccsds_time.py` writes the result as CUC or
+CDS (CCSDS 301.0-B-4), with CDS to the picosecond.
+
+On the model (`tools/test_spw_timecode.py`), with data from the host as fast
+as the FIFO takes it, every code's first edge is 6 clocks after its
+deadline and every bit 6 to 30 clocks long, the NULL before a code 8 to 30.
+Two chips alike, the master's second from a PPS on ui[3] stamped by
+channel 0, a code each way each second over 20 cables of 1 to 100 ns at
+random phases and timebases, single codes, no averaging:
+
+| | no jitter | 100 ps rms on every edge |
+| --- | --- | --- |
+| two way offset, mean / rms / worst | +0 / 37 / 72 ps | -2 / 84 / 264 ps |
+| two way path delay, mean / rms | +1 / 33 ps | +6 / 84 ps |
+| one way, path taken as the pads | off by the cable, 5.83 to 97.70 ns | 5.65 to 97.70 ns |
+| one way, cable known, mean / rms | +1 / 48 ps | +4 / 115 ps |
+
+The slave puts its own tick, uo[2] through the DTC, at the master's second
+from the mean of its offsets so far, as `test_pps.py` scores it: +0 ps mean,
+100 rms, 248 worst over 100 seconds. Stock codes through the link layer
+(`times` in `host/spw_link.py`) leave 7 to 52 clocks after the second on an
+idle link and 174 to 268 with a packet queued, 7.5 and 15.7 bit periods of
+wander. `test/test_spwtime.py` runs all three programs on the RTL, looped
+back through 23.9 ns, against the model clock for clock: the code leaves 6
+clocks after its deadline there too.
+
+What it does not do: the wire is a delay and gaussian jitter, with no LVDS
+transceiver skew and D and S alike; one hop, no router; 10 Mbit/s only; the
+two clocks run at one rate; the node runs plain transmit and stamp, not the
+link layer, which takes all three engines; the stamper checks no parity;
+and the host has the three words in before the tick, 250 clocks ahead of
+the deadline, enough for a 30 bit word to finish.
 
 ### MIL-STD-1553B
 
