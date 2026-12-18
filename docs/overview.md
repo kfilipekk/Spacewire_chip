@@ -13,7 +13,7 @@ input edge can be stamped to about 140 ps on one of three self calibrating
 delay line TDCs, an output edge can be placed between clocks by a DTC, and
 deadlines sit on a 48 bit timebase. The three engines can also run one
 program in lockstep with their pins voted at the pads. It is 8x4 Tiny
-Tapeout tiles on IHP SG13CMOS5L at 60 MHz. 44 programs cover UART, SPI, I2C,
+Tapeout tiles on IHP SG13CMOS5L at 60 MHz. 45 programs cover UART, SPI, I2C,
 CAN, low speed USB, MIL-STD-1553B, SpaceWire and a radio receiver with no
 ADC; none of them is hardware.
 
@@ -49,7 +49,7 @@ ADC; none of them is hardware.
 ## Flexibility
 
 A protocol is a program of at most 32 words, or 64 on a paired engine. The
-44 programs in `programs/` have a median of 16 words. What makes them short
+45 programs in `programs/` have a median of 16 words. What makes them short
 is a few shared pieces, not protocol hardware: an NCO per engine with an
 optional phase and rate loop to follow a sender, a line code unit (CRC of
 any width and polynomial, NRZI, differential pairs, bit stuffing), and the
@@ -87,7 +87,7 @@ the GPSDO loop and the DTC fraction also run in RTL lockstep.
 | Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, write lock, debugger, SPI CRC and watchdog | 86 assertions; the v3.2 ones mutation checked (5 of 5 caught) |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs |
 | RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 67 cocotb tests, 32 random seeds a push in CI |
-| Model | protocols against independent device models and decoders, recorded SatNOGS audio | 236 pytest tests |
+| Model | protocols against independent device models and decoders, recorded SatNOGS audio | 277 pytest tests |
 | Gate level | post-route netlist, functional and with SDF delays | 5 + 1 tests on `eng23c` |
 | Layout | OpenSTA on SPEF at three corners, PSP 103.6 on extracted RC, PDNSim IR drop | `docs/verification.md` |
 | Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`) and v3.2 (`eng23c`) |

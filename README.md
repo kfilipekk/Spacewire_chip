@@ -94,6 +94,7 @@ counts them. Rates are the ones the docs or the program's header state, at
 | `uart_tx`, `uart_rx` | UART 8N1, receive resyncs on each start bit | 9, 10 | 1 each | - |
 | `spi_ctrl`, `spi_target` | SPI mode 0 controller and target | 8, 15 | 1 each | target: sck 6 clocks low, 5 MHz |
 | `i2c` | I2C controller on open drain pins, ACK and reads | 18 | 1 | - |
+| `i2c_doctor` | I2C bus doctor: bus capacitance from the rise time on the TDC, UM10204 bus clear, stretch and NACK timing, time stamped events (`host/i2c_doctor.py`) | 32 | 1, TDC 1 | 20 to 400 pF within 1 pF or 1% on the model |
 | `i2c_target` | I2C target: its address matched, ACK, written bytes to the host, read bytes from its queue, start, stop and repeated start | 64 | 2, paired | tested at 16 clocks a bit against `i2c`, no clock stretching |
 | `i2c_setup` | I2C data setup time by the TDC | 11 | 1, TDC 1 and 2 | SCL 6 clocks after SDA, 100 ns |
 | `onewire` | 1-Wire reset, presence, write and read slots | 29 | 1 | - |
@@ -180,7 +181,7 @@ What someone would reuse, and what is there to check it.
 | `src/vhdl/` | the design, VHDL-2008 (`pemu_core.vhdl` parameterized core, `pemu_top.vhdl` TT SPI wrapper, `engine.vhdl`, `tdc.vhdl`, `prog_mem.vhdl`, `host_spi.vhdl`) |
 | `src/*.v` | the hand placed cells: delay lines, `vernier_trim.v`, 8-bit DTC, ring oscillator, latches, triplicated `pin_copies.v` |
 | `src/generated/pemu.v` | the VHDL through one GHDL run, what is simulated and hardened; generated, not edited |
-| `programs/`, `tools/pasm.py`, `isa/` | the 44 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
+| `programs/`, `tools/pasm.py`, `isa/` | the 45 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
 | `host/` | the Python driver (`pemu.py`), TDC and DTC calibration, GPS discipline, time transfer, TRNG (`trng.py`), the RMAP, CSP, SpaceWire link and AX.25 layers, the supervisor that scrubs and resyncs, and `bringup.py`, one command board bring-up |
 | `ip/` | verified SoC bus wrappers around `pemu_core.vhdl`: Wishbone B4 (`pemu_wb_top.vhdl`), AXI4-Lite (`pemu_axil_top.vhdl`) and parameterized 2/32/4 synth check (`make ip`) |
 | `regs/` | SystemRDL 2.0 (`regs/pemu.rdl`) and IEEE 1685 IP-XACT (`regs/pemu_ipxact.xml`) register maps, generated and checked alongside `sdk/pemu_regs.h` by `tools/gen_sdk.py --check` |
