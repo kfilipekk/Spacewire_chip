@@ -33,7 +33,7 @@ def load():
     if not os.path.exists(os.path.join(sc.BUILD, "labels.json")):
         sc.rewrite(sc.NETLIST)
     lab = sc.labels()
-    rows = [r for r in csv.DictReader(open(sc.CSV)) if r["kind"] != "none"]
+    rows = [r for r in sc.rows_of(sc.CSV) if r["kind"] != "none"]
     return lab, rows
 
 
@@ -41,11 +41,14 @@ def rate(rs):
     n = len(rs)
     wrong = sum(r["outcome"] in sc.WRONG for r in rs)
     #silent: wrong pins, no flag, the host port answers and every byte went
-    #out, so nothing on the chip tells the host
+    #out. lost: no flag, the port answers, fewer bytes decode. neither
+    #raises anything on the chip, so unflagged is both
     silent = sum(r["outcome"] == "sdc" for r in rs)
+    lost = sum(r["outcome"] == "lost" for r in rs)
     hang = sum(r["outcome"] in ("hang", "error") for r in rs)
-    return dict(n=n, wrong=wrong, silent=silent, hang=hang,
-                wrong_ci=sc.wilson(wrong, n), silent_ci=sc.wilson(silent, n))
+    return dict(n=n, wrong=wrong, silent=silent, lost=lost, unflagged=silent + lost, hang=hang,
+                wrong_ci=sc.wilson(wrong, n), silent_ci=sc.wilson(silent, n),
+                unflagged_ci=sc.wilson(silent + lost, n))
 
 
 def cell_counts(lab):
@@ -97,18 +100,20 @@ def tables(lab, rows):
 
 
 def show(t):
-    print("by mode and fault kind: wrong = any output wrong or hung, "
-          "silent = wrong with no flag and the chip still answering\n")
-    print("| mode | fault | runs | wrong | silent | hang |")
-    print("| --- | --- | --- | --- | --- | --- |")
+    print("by mode and fault kind: wrong = any output wrong; unflagged = wrong with no flag "
+          "and the host port still answering, either wrong data with every byte out (silent) "
+          "or fewer than the four bytes decoded (lost); hang = the host port stopped answering\n")
+    print("| mode | fault | runs | wrong | unflagged | silent | lost | hang |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for key, v in t["class"].items():
         m, k = key.split(" ", 1)
         print(f"| {m} | {k} | {v['n']} | {pc(v['wrong'], v['n'], v['wrong_ci'])} | "
-              f"{pc(v['silent'], v['n'], v['silent_ci'])} | {v['hang']} |")
+              f"{pc(v['unflagged'], v['n'], v['unflagged_ci'])} | "
+              f"{pc(v['silent'], v['n'], v['silent_ci'])} | {v['lost']} | {v['hang']} |")
     ncell = sum(t["cells"].values())
     nstate = sum(t["state"].values())
     print(f"\nby region, seu: {nstate} state elements, {ncell} cells labelled\n")
-    print("| region | cells | share | state | share | mode | seu wrong | seu silent | all kinds wrong |")
+    print("| region | cells | share | state | share | mode | seu wrong | seu unflagged | all kinds wrong |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for g in t["regions"]:
         c, s = t["cells"].get(g, 0), t["state"].get(g, 0)
@@ -118,7 +123,7 @@ def show(t):
             head = (f"| {g} | {c} | {100 * c / ncell:.1f}% | {s} | {100 * s / nstate:.1f}% "
                     if m == "tmr" else "| | | | | ")
             print(head + f"| {m} | {pc(v['wrong'], v['n'], v['wrong_ci'])} | "
-                  f"{pc(v['silent'], v['n'], v['silent_ci'])} | "
+                  f"{pc(v['unflagged'], v['n'], v['unflagged_ci'])} | "
                   f"{pc(a['wrong'], a['n'], a['wrong_ci'])} |")
     #the chip's seu avf again, each region's measured rate weighted by its
     #share of the state elements, a check on the sampling
@@ -157,12 +162,12 @@ def budget(t):
         lo, hi = v[key + "_ci"]
         u = lam * n * YEAR
         return f"{u * k / v['n']:.2g} ({u * lo:.2g}-{u * hi:.2g})"
-    print("| lambda /bit/day | upsets on chip | plain wrong | plain silent | tmr wrong | tmr silent |")
+    print("| lambda /bit/day | upsets on chip | plain wrong | plain unflagged | tmr wrong | tmr unflagged |")
     print("| --- | --- | --- | --- | --- | --- |")
     for lam in LAMBDAS:
         print(f"| {lam:.0e} | {lam * n * YEAR:.2g} | {rng(lam, a['plain'], 'wrong')} | "
-              f"{rng(lam, a['plain'], 'silent')} | {rng(lam, a['tmr'], 'wrong')} | "
-              f"{rng(lam, a['tmr'], 'silent')} |")
+              f"{rng(lam, a['plain'], 'unflagged')} | {rng(lam, a['tmr'], 'wrong')} | "
+              f"{rng(lam, a['tmr'], 'unflagged')} |")
     print("\ntmr, two engines out of step before a scrub and resync, f_d = 1 "
           "(every upset leaves its engine out of step, the worst case)\n")
     print("| lambda /bit/day | " + " | ".join(f"T = {name}" for name, _ in SCRUB) + " |")
