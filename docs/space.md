@@ -388,6 +388,31 @@ The link stays in Run throughout. What it does not do:
 - the initiator does not time a transaction out; an unanswered one stays
   pending.
 
+#### Link margin in flight
+
+ECSS-E-ST-50-12C asks for a skew and jitter budget held over the mission,
+radiation and ageing included, and a receiver that sees a disconnect after
+727 ns to 1 us without a transition. Today that is checked on the ground
+with test sets. `host/spw_margin.py` makes the same three checks with the
+programs already here and returns them as one telemetry record:
+
+- `skew_ps`: `ds_skew` stamps the incoming data and strobe edges and a least
+  squares fit gives the skew. 500, 1300 and 2600 ps injected come back as
+  486, 1275 and 2620 ps, each within a tap.
+- `disconnect_ns`: with the link in Run against `tools/spw_ref.py`, the
+  transmitting engine stops for a gap swept from 600 to 1100 ns a clock at a
+  time; the shortest gap that sends the far end to ErrorReset is its
+  threshold. The reference end gives 883 ns, inside the rule; one with a
+  650 ns timer gives 683 ns and is reported outside.
+- `rate_mbps`: the spacing of the far end's NULL edges gives 10.000 and
+  5.000 Mbit/s for far ends at 10 and 5.
+
+These run on the model (`tools/test_spw_margin.py`), through the test
+bench's link, not a cable: no LVDS transceivers, connectors or board delays.
+On the chip the gap would come from a program that idles a set number of
+clocks, since the host's SPI cannot time it to a clock, and the rate from
+the stamp unit rather than the model's pin trace.
+
 ### MIL-STD-1553B
 
 MIL-STD-1553B is the command and response bus of most military and many
