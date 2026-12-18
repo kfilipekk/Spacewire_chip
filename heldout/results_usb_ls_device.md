@@ -1,0 +1,17 @@
+# usb_ls_device
+
+Fits, with the host software preparing the replies. A low speed device takes SETUP and DATA0 (GET_DESCRIPTOR, device, wLength 8), ACKs it, answers IN with DATA1 and the first 8 bytes of a device descriptor, takes the host's ACK and ACKs the status stage (OUT, zero length DATA1).
+
+- Programs: `usb_ls_dev_rx` (31 words, engine 2) undoes NRZI and stuffing on d- and d+ (uio[0], uio[1]), sees end of packet through pin 19 (d- xor d+), sends 24 bits a word to the host and raises irq 0 on an IN, DATA0 or DATA1 pid. `usb_ls_dev_tx` (57 words, engines 0 and 1 paired) waits on irq 0, then on that packet's se0 and j, and sends the queued reply (one word of length and pid, then data, CRC16 added on chip), or a NAK built on chip when nothing is queued. All three engines are used.
+- Turnaround: 127 clocks (3.17 bit times, 2.12 us) from the host's se0 to j edge to the device's first K, for every ACK, NAK and DATA reply, in the model and on the RTL; the limits checked are 2 to 7.5 bit times. Constant with the host clock 1.5% slow or fast.
+- Model (`python3 -m pytest -q tools/test_heldout_usb_ls_device.py`, 11 pass): the exchange in 18,304 clocks with no NAKs and no bus conflicts; the whole 18 byte descriptor in three packets (DATA1, DATA0, DATA1); host software 6000 clocks late gives 3 NAKs and then the same result; keep alives (an se0 before each transaction) ignored, model only; a reply 5 bit times later is caught at 327 clocks (8.18 bit times).
+- sigrok `usb_signalling,usb_packet` (low speed) on the bus trace: SETUP (addr 0, ep 0, CRC5 0x02), DATA0 80 06 00 01 00 00 08 00 (CRC16 0x94EB), ACK, IN, DATA1 12 01 10 01 00 00 00 08 (CRC16 0x7711), ACK, OUT, DATA1 (CRC16 0x0000), ACK, field for field what the test expects, no signalling errors. One bit flipped in the descriptor: sigrok shows byte 61 for 01 and CRC16 ERROR.
+- RTL (`test/test_heldout_usb_ls_device.py`, 2 pass): the same exchange in lockstep with the model every clock, host software over the real SPI port at clk / 8: 18,303 clocks, 0 NAKs; with the replies written 6000 clocks late, 31,044 clocks, 3 NAKs (two INs, one status stage), then done. sigrok decodes the lockstep trace the same way. Gate level not run.
+
+Limits:
+
+- The host software (Python) parses the request and builds every reply; the chip only times them and NAKs when none is queued. Each reply goes in one flip frame so the header word is never half there; the data words land 256 clocks apart and are needed at least 640 clocks after it.
+- Nothing is checked inside the turnaround: the device ACKs any DATA0 or DATA1 whatever its CRC16, and answers any IN whatever its address, endpoint or CRC5; the pid check nibble is not checked. The host software checks the CRC afterwards, too late to withhold the ACK.
+- One descriptor only, no enumeration: no zero length data packet from the device (a reply of 0 data bits goes out as a handshake), so no SET_ADDRESS status stage; no STALL tested; replies are matched to transactions by order, so a lost host ACK followed by a repeated IN would get the next queued reply, not the same data.
+- The receiver uses pin 19 (xor), the transmitter irq 0, and the rx FIFO is 4 deep (fjoin_rx): the host must take a word every 960 clocks on average, one read frame is 528.
+- Electrical model: digital levels only, push pull from the chip, the 1.5k pull up on d- modelled as an idle j, no edge rates, crossover, cable or transceiver delays, no SE1; turnaround measured at the chip's pins. The host is our own model; sigrok is the independent checker.
