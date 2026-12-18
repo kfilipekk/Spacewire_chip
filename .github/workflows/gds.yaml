@@ -24,6 +24,24 @@ jobs:
           lef_path: gds/tt_um_kfilipekk_pemu.lef
           verilog_path: gds/tt_um_kfilipekk_pemu.v
 
+      #custom_gds leaves the pdk version out of pdk.json and gl_test needs
+      #it: the version the layout was hardened with
+      - name: PDK version for the gate level test
+        run: |
+          jq '. + {PDK_VERSION: "89d42ee6d2fd9b50b86a1aada6fee6673c3e6008"}' tt_submission/pdk.json > pdk.json
+          mv pdk.json tt_submission/pdk.json
+
+      - name: Publish tt_submission again
+        uses: actions/upload-artifact@v7
+        with:
+          name: tt_submission
+          overwrite: true
+          path: |
+            info.yaml
+            LICENSE
+            docs/*
+            tt_submission/*
+
   precheck:
     needs: gds
     runs-on: ubuntu-24.04
