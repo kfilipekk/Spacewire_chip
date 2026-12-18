@@ -58,8 +58,8 @@ chip.start(0b001)
 chip.push(0, ord("A"))
 ```
 
-`programs/` has 35 programs covering UART, SPI (both ends), I2C and I2C
-setup-time metering, 1-Wire, WS2812, NEC IR, low-speed USB, CAN, MIL-STD-1553B
+`programs/` has 44 programs covering UART, SPI (both ends), I2C (both ends)
+and I2C setup-time metering, 1-Wire, WS2812, NEC IR, low-speed USB, CAN, MIL-STD-1553B
 (including an autonomous Remote Terminal), SpaceWire (including a Clause 8
 link layer and skew schmoo), two-way time transfer, sub-nanosecond PLL,
 optical M-PPM, autonomous GPSDO, muon/SPAD coincidence ToT/ToF, TMR

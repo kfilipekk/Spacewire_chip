@@ -15,7 +15,7 @@ checked, in a few pages.
 `web/` is a playground: edit a protocol program and the Python that drives
 it, run it on `tools/iss.py` (the cycle exact model the RTL is checked
 against) and see the pins. It has SpaceWire, MIL-STD-1553B, CAN, UART, SPI,
-I2C, TDC time stamps and a Manchester encoder written only for it. The
+I2C (both ends), TDC time stamps and a Manchester encoder written only for it. The
 `playground` workflow builds it on every push and publishes it to GitHub
 Pages from `main`; locally, `python3 web/build.py` and serve `_site/` over
 HTTP. `tools/test_playground.py` runs every example.
@@ -33,7 +33,7 @@ satellite passes through the model) or MODEL (the cycle exact model,
 
 | Claim | Verification | Command to reproduce | Honest limit |
 | --- | --- | --- | --- |
-| Every protocol program behaves the same on the RTL as on the model, clock for clock, with random programs on top (65/65 RTL tests) | LOCKSTEP | `make test` (`test/test_lockstep.py`, `test/test_random.py`, `test/test_fault.py`, `test/test_v31.py`, `test/test_v32.py`, 32 random seeds a push in CI) | RTL simulation in Icarus of the GHDL output; `make gl` is functional (5 pass on `eng23c`, the RTL only tests skipped), `make sdf` checks routed tap timing (1/1) |
+| Every protocol program behaves the same on the RTL as on the model, clock for clock, with random programs on top (67/67 RTL tests) | LOCKSTEP | `make test` (`test/test_lockstep.py`, `test/test_random.py`, `test/test_fault.py`, `test/test_v31.py`, `test/test_v32.py`, 32 random seeds a push in CI) | RTL simulation in Icarus of the GHDL output; `make gl` is functional (5 pass on `eng23c`, the RTL only tests skipped), `make sdf` checks routed tap timing (1/1) |
 | The engine matches a second statement of the ISA from any state; FIFOs, shift counts, delays and stopped engines keep their invariants | PROVEN | `make formal` (`formal/engine.sby`, `formal/engine_eq.sby`, 48 asserts) | one clock equivalence by k-induction, with the timeout invariant assumed; covers the engine, not the time unit |
 | TMR (engines and pin register copies), write lock, open drain, SPI deselect, hardware debugger single-step/breakpoint and pin 19 XOR/AND coincidence | PROVEN | `make formal` (`formal/top.sby`, `formal/host.sby`, 38 asserts; 86 asserts total) | the logic only; the pad voter is a single copy |
 | TMR mode masks the engines and pin registers: 0/2,093 engine faults (v3.2) and 0/18 triplicated pin-register faults (v3.1, from 6/8 in v2) reached the pads, and upsets reaching a pin fall from 2.94% on one engine to 0.47% (v3.2, 7,200 runs) | GL-SEU | `python3 tools/seu_campaign.py prep <netlist>` then `report`, and `python3 tools/avf.py` (`docs/seu_gl.csv`) | what gets through is almost all unflagged: lost host writes from the single copy SPI port and voter pulses (unflagged TMR upsets 0.55%, 0.50%, 0.47% in v2, v3.1, v3.2, no change within the intervals), and SPI CRC-8 does not catch them (paired runs, `docs/verification.md`); zero delay cells, cells sampled uniformly, one workload (`uart_tx`), post-CTS netlists; no beam data |
@@ -94,6 +94,7 @@ counts them. Rates are the ones the docs or the program's header state, at
 | `uart_tx`, `uart_rx` | UART 8N1, receive resyncs on each start bit | 9, 10 | 1 each | - |
 | `spi_ctrl`, `spi_target` | SPI mode 0 controller and target | 8, 15 | 1 each | target: sck 6 clocks low, 5 MHz |
 | `i2c` | I2C controller on open drain pins, ACK and reads | 18 | 1 | - |
+| `i2c_target` | I2C target: its address matched, ACK, written bytes to the host, read bytes from its queue, start, stop and repeated start | 64 | 2, paired | tested at 16 clocks a bit against `i2c`, no clock stretching |
 | `i2c_setup` | I2C data setup time by the TDC | 11 | 1, TDC 1 and 2 | SCL 6 clocks after SDA, 100 ns |
 | `onewire` | 1-Wire reset, presence, write and read slots | 29 | 1 | - |
 | `ws2812` | WS2812 LED data | 10 | 1 | 1.25 us a bit, as the part wants |

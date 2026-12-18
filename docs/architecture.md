@@ -660,7 +660,9 @@ an upset in one engine but makes no hardness claim either.
 - SpaceWire transmit reaches the 10 Mbit/s a link starts at (6 clocks a bit)
   because the host encodes the characters and parity, and the engine only
   shifts out data and strobe.
-- There is an I2C controller but no I2C target program.
+- The I2C target (`i2c_target`) takes a whole engine pair and does not
+  stretch the clock, so the host queues the bytes a controller will read
+  before it reads them.
 - Each engine has one stamp source at a time, so a two signal measurement
   reads its stamps in turn.
 - The FPGA build (`fpga/`) needs a board bigger than a Tang Nano 9K. One
