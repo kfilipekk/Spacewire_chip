@@ -341,7 +341,10 @@ Where it falls short of the standard:
 - it receives at up to 10 Mbit/s and sends at 10. A full 2 word FIFO
   resets the link rather than lose a character, and at about 4 us a word
   over SPI the host is the limit on throughput either way.
-- time codes are received, not sent.
+- time codes go both ways. The host encodes one to send (`times` in
+  `host/spw_link.py`) and it goes out ahead of FCTs and data, with no
+  credit, as the standard orders them; when it leaves depends on the host
+  and the 2 word FIFO, so this is not a time master.
 
 #### RMAP
 
