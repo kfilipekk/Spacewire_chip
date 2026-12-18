@@ -1017,8 +1017,9 @@ async def spw_link_startup_and_disconnect(dut):
 
         #exchange bidirectional n-char + eop packets in run
         spw_host.queue = list(out_pkt)
+        spw_host.times = [0x2A]   #a time code, out ahead of the packet
         ref.queue = list(in_pkt)
-        while not (ref.got == out_pkt and spw_host.got == in_pkt):
+        while not (ref.got == [("time", 0x2A)] + out_pkt and spw_host.got == in_pkt):
             await poll_once()
             await ClockCycles(dut.clk, 10)
 
@@ -1059,7 +1060,7 @@ async def spw_link_startup_and_disconnect(dut):
     assert info["init_log"] == ["ErrorReset", "ErrorWait", "Started", "Connecting", "Run"], info["init_log"]
     assert info["init_ref_log"] == ["ErrorReset", "ErrorWait", "Ready", "Started", "Connecting", "Run"], info["init_ref_log"]
     assert not info["init_ref_err"] and not info["pre_disc_ref_err"] and not info["pre_disc_host_err"], info
-    assert info["got_ref"] == [0x5A, 0xC3, "eop"], info["got_ref"]
+    assert info["got_ref"] == [("time", 0x2A), 0x5A, 0xC3, "eop"], info["got_ref"]
     assert info["got_host"] == [0xA5, "eop"], info["got_host"]
     assert 727.0 <= info["disc_ns"] <= 1000.0, info["disc_ns"]
     assert info["relink_log"] == ["ErrorReset", "ErrorWait", "Started", "Connecting", "Run"], info["relink_log"]
