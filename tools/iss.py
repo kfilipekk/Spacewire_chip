@@ -95,6 +95,10 @@ class Waveform:
             v |= self.level(p, t) << p
         return v
 
+    def drop(self, pin, t, level):
+        #an edge taken back before it came
+        self.tr[pin].remove((t, level))
+
     def edges(self, pin, t0, t1):
         lst = self.tr.get(pin, [])
         i = bisect.bisect_right(lst, (t0, 2))

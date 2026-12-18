@@ -10,7 +10,8 @@ layout; 180 ps in the behavioural RTL model):
    satellite is on from two antennas, GPS time, and CubeSat packets.
 2. spacecraft buses: SpaceWire at the 10 Mbit/s a link starts at with its
    data to strobe skew measured and RMAP over it, MIL-STD-1553B, CSP over
-   CAN, and two way time transfer to well under a nanosecond.
+   CAN, an I2C bus doctor, and two way time transfer to well under a
+   nanosecond.
 
 Every number here comes from the cycle exact model (`tools/iss.py`), which
 the RTL matches clock for clock, and each piece has a lockstep test on the
@@ -528,6 +529,58 @@ answers with its status on its own, decoded off its pins 185 us after the
 last CAN frame, 180 of it the message at 1 Mbit/s. An RMAP write over
 SpaceWire would be the other bus, but the link takes all three engines, so
 not on the same chip as CAN.
+
+### An I2C bus doctor
+
+I2C is the bus most CubeSats carry, and a target that hangs holding SDA low
+takes every device on it down. `programs/i2c_doctor.pasm` (32 words, one
+bank) runs on the bus pins between transfers. Its `rise` op holds a line
+low, lets go 3 clocks after a `TB` read and stamps the pad crossing its
+input threshold on TDC channel 1, so the delay is those 3 clocks, the pads'
+own and `R * C * ln(1 / (1 - Vth))`: the bus capacitance, no extra parts.
+`host/i2c_doctor.py` takes `R * ln(...)` from the pull-up and a guessed
+threshold, or from one reference capacitor added to the bus, which needs
+neither, and keeps a window's mean, spread and change on a baseline. The
+`clock` op gives nine SCL clocks at the NCO's ticks, waiting out a stretch
+up to a timeout and sampling both lines each clock: with SDA let go it is
+the UM10204 3.1.16 bus clear, then a stop from the `lines` op; with an
+address, a probe that sees a NACK. Lockups, recoveries, stretches, NACKs
+and capacitance steps go into a log on the chip's 48 bit timebase.
+
+`tools/test_i2c_doctor.py` runs it on the model against `tools/i2c_bus.py`,
+lines that rise as an RC exponential, with the threshold at 0.55 VDD and
+0.8 ns of pad delay that the host is not told, threshold noise of 0.2% of
+VDD rms and 30 ps of jitter:
+
+| | |
+| --- | --- |
+| 20 to 400 pF at 2.2k and 4.7k, 180 and 140 ps taps, a 100 pF reference, 16 rises a load | within 1 pF or 1%, whichever is more (worst 0.77 of that, 3 seeds); one rise spreads 0.15 pF at 20 pF, 2.45 at 400 |
+| the pull-up alone, threshold guessed at 0.5 VDD | +0.13% when it is 0.5, +15.3% when it is 0.55 |
+| rise time, 30% to 70%, at 4.7k | 188, 877 and 1593 ns for 47, 220 and 400 pF, within 1% of RC: fast mode, standard mode, neither |
+| a fingertip, +5 pF on a 100 pF bus | a step of 5.07 pF, none in the 3 windows before |
+| a target stuck through n more clocks | freed in n for n = 1, 4, 8 and 9; one that never lets go is reported after 9 and the stop |
+| a target stretching SCL 100 or 600 clocks | its low time to within a clock; past a 2000 clock timeout, SCL held |
+
+On the RTL (`test/test_i2cdoc.py`, the waveform growing as the bus answers
+the chip) a jammed bus is found, cleared in 4 clocks and stopped, and SDA
+then rises in 22.547 clocks, within a tap of the model's crossing; a 150
+clock stretch reads back as SCL low for 152.007 clocks, the target's 150
+and the 2 it takes to react.
+
+What it does not show:
+
+- the pad's threshold and hysteresis are unknown until silicon. The
+  reference capacitor takes them out and the pull-up alone does not; the
+  pad delay stays in, the 0.26 pF (4.7k) and 0.52 pF (2.2k) mean error at
+  20 pF.
+- the model's RC is ideal: one lumped capacitance, an exact pull-up, no
+  series resistance, leakage or ringing, and an instant fall. On a real pad
+  the 19 clock hold has to be long enough to discharge the bus.
+- TDC taps are dithered by the modelled noise; the real noise is unknown.
+- an SDA rise is taken with SCL high, a start then a stop on an idle bus.
+  The host cannot read `TB`, so the log's 48 bit times are 24 bit stamps
+  unwrapped within 0.14 s. Timeouts reach 2^20 clocks for a rise and 2^16
+  for a clock op, and a target holding SCL cannot be clocked free.
 
 ### Time transfer
 
