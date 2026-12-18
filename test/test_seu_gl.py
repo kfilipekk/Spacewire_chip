@@ -28,10 +28,11 @@ from test_iss import uart_decode  # noqa: E402
 T_PS = 16666
 TX, BIT = 4, 16           #pin 4 is uo[2]
 TEXT = b"SEU!"
-WINDOW = 760              #clocks watched from the start, the last stop bit ends at 702
+WINDOW = int(os.environ.get("SEU_WINDOW", "760"))  #clocks watched, the last stop bit ends at 702 (crc frames: 900)
 INJECT = 680              #faults land in the first this many
 SET_PS = int(os.environ.get("SEU_SET_PS", "300"))
 ID = 0xC10C
+CRC = os.environ.get("SEU_CRC") == "1"   #every write after the first carries a crc-8
 
 
 async def power_up(dut):
@@ -54,6 +55,9 @@ async def load(h, mode):
     c = dict(DEFAULTS)
     c.update(prog.config())
     c.update(out_base=TX, side_base=TX, nco_inc=(1 << 32) // BIT)
+    if CRC:
+        await h.write(0x8004, [1])
+        h.crc_en = True
     await h.unlock()
     if mode == "tmr":
         await h.write(0x8018, [1])
@@ -112,7 +116,9 @@ class Snapshot:
             s.value = Immediate(v)
         await Timer(1, unit="ps")
         dut.load.value = 0
-        return Host(dut, Pins(dut.ui_in, int(self.io[0])), half=2)
+        h = Host(dut, Pins(dut.ui_in, int(self.io[0])), half=2)
+        h.crc_en = CRC
+        return h
 
 
 async def window(dut, h, job=None):
@@ -155,8 +161,10 @@ def classify(mode, gold, trace, ident):
     first = next((i for i, (a, b) in enumerate(zip(pins(trace), gold)) if a != b), -1)
     if ok:
         out = "corrected" if flag else "masked"
-    elif not alive or len(got) < len(TEXT):
+    elif not alive:
         out = "hang"
+    elif len(got) < len(TEXT):
+        out = "detected_wrong" if flag else "lost"     #fewer bytes decode
     else:
         out = "detected_wrong" if flag else "sdc"
     return dict(outcome=out, pins_ok=int(ok), flag=int(flag), alive=int(alive),

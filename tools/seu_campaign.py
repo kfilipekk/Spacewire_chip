@@ -6,6 +6,7 @@
 #python3 tools/seu_campaign.py prep [netlist.v]   netlist, fault list, build
 #python3 tools/seu_campaign.py run -n 2000 -j 8    more runs into the csv
 #python3 tools/seu_campaign.py report              the table and the spofs
+#run --region host --mode tmr --crc               faults in one region only, spi crc-8 on
 import argparse
 import csv
 import json
@@ -111,7 +112,9 @@ def sim(jobs, work):
     r = build(always=False)
     r.test(test_module="test_seu_gl", hdl_toplevel="tb", build_dir=BUILD, test_dir=work,
            extra_env={"SEU_JOBS": os.path.join(work, "jobs.json"),
-                      "SEU_OUT": os.path.join(work, "out.jsonl")},
+                      "SEU_OUT": os.path.join(work, "out.jsonl"),
+                      "SEU_CRC": os.environ.get("SEU_CRC", "0"),
+                      "SEU_WINDOW": os.environ.get("SEU_WINDOW", "760")},
            results_xml=os.path.join(work, "results.xml"))
 
 
@@ -330,11 +333,14 @@ def labels():
     return lab
 
 
-def plan(n, seed):
+def plan(n, seed, region=None, mode=None):
     faults = json.load(open(os.path.join(BUILD, "faults.json")))
+    if region:
+        lab = json.load(open(os.path.join(BUILD, "labels.json")))
+        faults = [f for f in faults if lab.get(f["cell"], {}).get("region") == region]
     seq = [f for f in faults if f["seq"]]
     rng = random.Random(seed)
-    keys = list(MIX)
+    keys = [k for k in MIX if mode in (None, k[0])]
     jobs = []
     for i in range(n):
         mode, kind = rng.choices(keys, [MIX[k] for k in keys])[0]
@@ -388,9 +394,9 @@ def one_batch(work, jobs):
     return rows, [j for j in jobs if j["id"] not in done]
 
 
-def run(n, jobs_n, seed):
+def run(n, jobs_n, seed, region=None, mode=None):
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    jobs = plan(n, seed)
+    jobs = plan(n, seed, region, mode)
     batches = []
     for mode in MODES:
         mine = [j for j in jobs if j["mode"] == mode]
@@ -444,12 +450,23 @@ def pct(k, n):
     return f"{k} ({100 * k / n:.2f}%, {100 * lo:.2f}-{100 * hi:.2f})" if n else "-"
 
 
-OUTCOMES = ["masked", "corrected", "sdc", "detected_wrong", "hang"]
-WRONG = {"sdc", "detected_wrong", "hang", "error"}
+OUTCOMES = ["masked", "corrected", "sdc", "lost", "detected_wrong", "hang"]
+WRONG = {"sdc", "lost", "detected_wrong", "hang", "error"}
+
+
+def rows_of(path):
+    #a run is a hang only if the host port stopped answering. older csvs
+    #called fewer bytes decoded with the port still up a hang too: it is
+    #lost, or detected if the flag rose
+    rows = list(csv.DictReader(open(path)))
+    for r in rows:
+        if r["outcome"] == "hang" and r.get("alive") == "1":
+            r["outcome"] = "detected_wrong" if r.get("flag") == "1" else "lost"
+    return rows
 
 
 def report():
-    rows = list(csv.DictReader(open(CSV)))
+    rows = rows_of(CSV)
     lab = labels()
     ctl = [r for r in rows if r["kind"] == "none"]
     bad_ctl = [r["id"] for r in ctl if r["outcome"] != "masked"]
@@ -500,7 +517,15 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--csv", default=None)
     ap.add_argument("--synth", default=None)
+    ap.add_argument("--region", default=None)
+    ap.add_argument("--mode", choices=MODES, default=None)
+    ap.add_argument("--crc", action="store_true", help="the workload writes with spi crc-8 on")
+    ap.add_argument("--window", type=int, default=None, help="clocks watched a run, 760 by default")
     a = ap.parse_args()
+    if a.crc:
+        os.environ["SEU_CRC"] = "1"
+    if a.window:
+        os.environ["SEU_WINDOW"] = str(a.window)
     if a.csv:
         CSV = a.csv
     if a.synth:
@@ -510,7 +535,7 @@ def main():
     elif a.cmd == "batch":
         sim(json.load(open(os.path.join(a.arg, "jobs.json"))), a.arg)
     elif a.cmd == "run":
-        run(a.n, a.j, a.seed)
+        run(a.n, a.j, a.seed, a.region, a.mode)
     else:
         report()
 
