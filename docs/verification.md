@@ -305,10 +305,11 @@ CRC turns corrupted frame contents into a flagged error (2 to 14), but the
 unflagged rate does not fall: 30 of the 42 unflagged faults stay unflagged
 with CRC on. Most are upsets in the frame bit counter and address registers
 that end a frame early or late, so the frame is never checked, and a frame
-that never completes is a lost write. Closing this needs a host port that
-is voted, or a host that checks each push landed by the TX level in the
-engine's status word (`e + 12`), which `host/pemu.py` does not do yet; CRC
-alone does not.
+that never completes is a lost write. CRC alone cannot close this. It
+needs a voted host port, or a way for the host to confirm a write landed:
+the chip has no count of completed frames, and the TX level in an engine's
+status word cannot tell a dropped push from a word the engine has already
+taken, so the host cannot check it from software alone.
 
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at

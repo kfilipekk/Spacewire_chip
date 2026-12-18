@@ -96,8 +96,8 @@ On v3.2, TMR mode cut upsets reaching the pads from 2.94% of runs on one
 engine to 0.47%, and 0 of 2,093 faults in the engines got through. What
 still gets through is almost all unflagged: host writes lost in the single
 copy SPI port, and pulses in the voter gates. That rate has not changed
-since v2, and the SPI CRC-8 does not catch it; a voted host port or a host
-that checks its pushes would
+since v2, and the SPI CRC-8 does not catch it; a voted host port or a count
+of completed frames the host can read back would
 ([verification](verification.md#faults-in-the-gate-netlist)).
 
 ## Silicon, before silicon
