@@ -13,7 +13,8 @@ WEB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(WEB)
 PAGE = ["index.html", "worker.js"]
 PY = ["play.py", "examples.py"]
-MODEL = ["tools/iss.py", "tools/pasm.py", "tools/test_programs.py", "tools/test_iss.py", "isa/isa.py"]
+MODEL = ["tools/iss.py", "tools/pasm.py", "tools/test_programs.py", "tools/test_iss.py",
+         "tools/test_i2c_target.py", "isa/isa.py"]
 
 
 def main():

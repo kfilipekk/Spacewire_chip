@@ -187,6 +187,32 @@ print("decoded:", got)
 show = {"manchester": tx}
 '''
 
+I2C_TARGET = '''\
+#the i2c controller program on engine 0 (pins 10, 11) talks to i2c_target
+#on engine 1, paired (12, 13); a wired and joins the pairs, as an open drain
+#bus does. two bytes written, then a repeated start and one byte read
+from test_i2c_target import CSCL, CSDA, bus
+chip, target = bus(reads=[0x7E])
+ctl = [i2c_word(0x50 << 1, start=True), i2c_word(0x22), i2c_word(0x33),
+       i2c_word((0x50 << 1) | 1, start=True), i2c_word(0xFF, ack=1, stop=True)]
+got, wrote, go = [], [], False
+for _ in range(1000):
+    if target and chip.push_tx(1, target[0]):
+        target.pop(0)
+    elif chip.eng[1].pc:
+        go = True     #the target has its address, the controller can start
+    if go and ctl and chip.push_tx(0, ctl[0]):
+        ctl.pop(0)
+    chip.step()
+    for e, out in ((0, got), (1, wrote)):
+        v = chip.pop_rx(e)
+        if v is not None:
+            out.append(v)
+print("target got:", [hex(b & 0xFF) for b in wrote])
+print("controller read:", hex(got[-1] >> 1), "acks:", [1 - (g & 1) for g in got[:4]])
+show = {"scl": CSCL, "sda": CSDA}
+'''
+
 EXAMPLES = {
     "manchester": {"title": "Your own protocol: Manchester", "program": "manchester", "setup": MANCHESTER},
     "spw": {"title": "SpaceWire, engine to engine", "program": "spw_tx", "setup": SPW},
@@ -196,4 +222,5 @@ EXAMPLES = {
     "uart": {"title": "UART transmit", "program": "uart_tx", "setup": UART},
     "spi": {"title": "SPI controller", "program": "spi_ctrl", "setup": SPI},
     "i2c": {"title": "I2C write and read back", "program": "i2c", "setup": I2C},
+    "i2c_target": {"title": "I2C target, engine to engine", "program": "i2c_target", "setup": I2C_TARGET},
 }

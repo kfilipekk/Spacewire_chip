@@ -15,6 +15,7 @@ WANT = {
     "uart": "b'hello, orbit'",
     "spi": "engine got: ['0x3c', '0xa5', '0x81']",
     "i2c": "read back: ['0xde', '0xad']",
+    "i2c_target": "target got: ['0x22', '0x33']",
 }
 
 
