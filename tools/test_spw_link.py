@@ -215,6 +215,18 @@ def test_spw_link_packets_both_ways():
     assert b.both_run() and not b.ref.errors and not b.host.errors
 
 
+def test_spw_link_sends_time_codes():
+    #time codes go out ahead of the n-chars queued with them, and the far
+    #end takes each as a time code, not a data character
+    b = Bench()
+    assert b.run(4000, b.both_run)
+    b.host.times = [0x15, 0x3F, 0xC0]
+    b.host.queue = [0x11, "eop"]
+    b.run(2000)
+    assert b.ref.got == [("time", 0x15), ("time", 0x3F), ("time", 0xC0), 0x11, "eop"], b.ref.got
+    assert b.both_run() and not b.ref.errors and not b.host.errors
+
+
 def test_spw_link_connecting_times_out():
     #the far end sends nulls and never an fct
     b = Bench()
