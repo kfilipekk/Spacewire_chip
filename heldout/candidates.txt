@@ -1,0 +1,24 @@
+jtag_host: JTAG controller, IR and DR scans through a TAP model, TAP state walk from reset. checker: sigrok jtag
+swd_host: SWD host, line reset, read DPIDR and a memory word, parity and ACK. checker: sigrok swd
+ps2_device: PS/2 keyboard device, scancodes out with odd parity, host inhibit honoured. checker: sigrok ps2
+lin_commander: LIN 2.x commander, break, sync, protected id, response with enhanced checksum. checker: sigrok lin
+dali_controller: DALI forward frames, Manchester at 1200 baud, two stop bits. checker: sigrok dali
+dmx512_tx: DMX512 break, mark after break, start code and slots at 250 kbaud. checker: sigrok dmx512
+mdio_controller: MDIO clause 22 read and write to a PHY register. checker: sigrok mdio
+modbus_rtu: Modbus RTU request and reply, CRC-16, 3.5 character silences. checker: sigrok modbus
+rc5_tx: Philips RC5 infrared, toggle bit, Manchester at 889 us half bits. checker: sigrok ir_rc5
+cec: HDMI CEC frame, start bit, header and data blocks with EOM and ACK. checker: sigrok cec
+dcf77_tx: DCF77 time code, 100 ms and 200 ms pulses for a minute frame, parity. checker: sigrok dcf77
+irig_b: IRIG-B000 time code, 100 pulses a second, position identifiers, BCD time of year. checker: own reference decoder from IRIG 200-16
+arinc429_tx: ARINC 429 bipolar return to zero at 100 kbit/s, label, SDI, data, SSM, odd parity. checker: own reference decoder from ARINC 429P1
+ssi_reader: SSI absolute encoder read, clock burst, Gray code word, monoflop gap. checker: sigrok ssi32
+wiegand_tx: Wiegand 26 bit card frame on D0 and D1 with both parities. checker: sigrok wiegand
+microwire: Microwire 93C46 EEPROM read and write. checker: sigrok microwire with eeprom93xx
+i2s_tx: I2S stereo frames, word select, MSB one clock after it. checker: sigrok i2s
+spdif_tx: S/PDIF subframes, biphase mark, B M W preambles, parity. checker: sigrok spdif
+miller_tx: Miller (delay) modulation of a bit stream. checker: sigrok miller
+sent_tx: SAE J2716 SENT, calibration pulse, status and data nibbles, CRC-4. checker: own reference decoder from J2716
+tenbase_t_tx: 10BASE-T transmit, Manchester at 10 Mbit/s, preamble, SFD, FCS, link pulses. checker: own reference decoder checking FCS
+usb_ls_device: USB low speed device answering SETUP GET_DESCRIPTOR with DATA1 and ACK. checker: sigrok usb_packet
+maple_bus: Dreamcast Maple bus frame on two lines with checksum. checker: sigrok maple_bus
+morse_beacon: CW Morse beacon as cubesats send, set words a minute, callsign and telemetry. checker: sigrok morse
