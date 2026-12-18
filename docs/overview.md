@@ -86,8 +86,8 @@ the GPSDO loop and the DTC fraction also run in RTL lockstep.
 | --- | --- | --- |
 | Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, write lock, debugger, SPI CRC and watchdog | 86 assertions; the v3.2 ones mutation checked (5 of 5 caught) |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs |
-| RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 67 cocotb tests, 32 random seeds a push in CI |
-| Model | protocols against independent device models and decoders, recorded SatNOGS audio | 295 pytest tests |
+| RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 70 cocotb tests, 32 random seeds a push in CI |
+| Model | protocols against independent device models and decoders, recorded SatNOGS audio | 261 pytest tests plus 25 against sigrok, in CI |
 | Gate level | post-route netlist, functional and with SDF delays | 5 + 1 tests on `eng23c` |
 | Layout | OpenSTA on SPEF at three corners, PSP 103.6 on extracted RC, PDNSim IR drop | `docs/verification.md` |
 | Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`) and v3.2 (`eng23c`) |

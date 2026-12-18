@@ -383,10 +383,10 @@ kept from the resizer, so the cells simulated are the cells placed.
 ## Running it
 
 ```sh
-python3 -m pytest -q tools      #model, assembler, wcet, sdk and programs (220 tests)
-make test                       #rtl: unit, lockstep, random, fault, v3.1 (59 tests)
+python3 -m pytest -q tools      #model, assembler, wcet, sdk, programs, sigrok (261 + 25 in ci)
+make test                       #rtl: unit, lockstep, random, fault, v3.1, v3.2, i2c doctor, time codes (70 tests)
 RANDOM_SEEDS=200 make test      #more seeds
 RANDOM_ONLY=1003 make test      #replay one
-make formal                     #75 psl assertions across 4 tasks
+make formal                     #86 psl assertions across 4 tasks
 make ip                         #wishbone b4, axi4-lite and 2/32/4 param synth
 ```
