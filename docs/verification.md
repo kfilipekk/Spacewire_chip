@@ -244,57 +244,71 @@ pulse on a cell's output at any time (`set`) or across a rising clock edge
 for 760 clocks. In TMR mode all three engines run and uo[1] going high is
 the flag; plain mode is engine 0 alone with TMR off.
 
-Two campaigns quantify the effect of triplicating the pin registers in v3.1
-(`src/pin_copies.v`): the v2 baseline (`eng20`, 52,251 cells, 7,216 runs, 72
-controls) vs. v3.1 (`eng22`, 54,487 cells: 3,420 flops, 1,974 latches, 129
-clock gates; 7,200 runs, 77 controls, all clean). v3.1 rates with Wilson 95%
-intervals:
+Three campaigns, one a netlist: v2 (`eng20`, 52,251 cells, 7,216 runs, 72
+controls), v3.1 (`eng22`, 54,487 cells, 7,200 runs, 77 controls) and v3.2
+(`eng23c`, 55,205 cells: 3,476 flops, 1,980 latches, 129 clock gates; 7,200
+runs, seed 2323, 74 controls). Every control came out clean.
 
-| mode | fault | runs | pins wrong | unflagged wrong (SDC) | hang | v2 baseline wrong / SDC |
-| --- | --- | --- | --- | --- | --- | --- |
-| TMR | seu | 995 | 0.50% (0.21-1.17) | 0.10% (0.02-0.57) | 0.40% | 0.55% / 0.41% |
-| plain | seu | 1127 | 4.26% (3.23-5.60) | 2.48% (1.72-3.57) | 1.77% | 5.32% / 2.61% |
-| TMR | set | 848 | 0.00% (0.00-0.45) | 0.00% (0.00-0.45) | 0.00% | 0.08% / 0.00% |
-| plain | set | 880 | 0.11% (0.02-0.64) | 0.11% (0.02-0.64) | 0.00% | 0.13% / 0.00% |
-| TMR | set_edge | 2105 | 0.38% (0.19-0.75) | 0.10% (0.03-0.35) | 0.24% | 0.79% / 0.45% |
-| plain | set_edge | 1168 | 1.63% (1.04-2.53) | 1.20% (0.72-2.00) | 0.43% | 1.54% / 0.92% |
+How a run is classed. **Wrong**: any output differs from the undisturbed
+run. **Unflagged**: wrong, the fault flag (uo[1], TMR mode only) never rose,
+and the host port still answers; it splits into **wrong data** (every UART
+byte still went out) and **lost** (fewer than the four bytes decode, with the
+port still answering, so a host timeout does not see it: in TMR mode 6 of
+the 7 v3.2 runs are a host write over SPI that was dropped, on one engine
+22 of 25 are garbled frames). **Hang**: the host port stopped answering. The
+tables before 2026-12-17 called the lost runs hangs and gave "silent" as
+wrong data only. No run hung in v3.1 or v3.2; 2 did in v2 (TMR
+`set_edge`). Rates are
+unflagged / wrong, Wilson 95% intervals for v3.2:
 
-Faults in the engines never reached the pins in TMR mode: 0 of 2,103 across
-all fault kinds (0 of 716 upsets; in v2: 0 of 2,596 all kinds, 0 of 1,131
-upsets), against 40 of 260 engine-0 upsets in plain mode. Triplicating the
-pin registers eliminated the v2 pin-register SPOF (`pins`: 6 of 8 TMR upsets
-in v2 -> 0 of 14 in v3.1, and 0 of 23 in plain mode), cutting TMR silent SEU
-by 4.1x (0.41% to 0.10%) and TMR `set_edge` silent SDC by 4.5x (0.45% to
-0.10%). Every remaining v3.1 TMR failure was in single-copy shared logic:
-the host SPI port (9 of 13 failures: 5 SEUs and 4 `set_edge`, 8 hangs and 1
-silent `bus_wdat[5]` upset), the clock tree (2 `set_edge`), the reset tree
-(1 `set_edge`) and one voter gate (`set_edge`). Program and configuration
-latches (`dlhrq`) had 0 of 318 TMR failures.
-
-The same campaign on v3.2 (`eng23c` post-CTS netlist, 55,205 cells: 3,476
-flops, 1,980 latches, 129 clock gates; 7,200 runs, seed 2323, 74 controls,
-all clean) against v3.1 and v2, pins wrong / silent, Wilson 95% intervals in
-brackets for v3.2:
-
-| mode | fault | v2 (`eng20`) | v3.1 (`eng22`) | v3.2 (`eng23c`) runs | v3.2 wrong | v3.2 silent | v3.2 hang |
+| mode | fault | v2 | v3.1 | v3.2 runs | v3.2 wrong | v3.2 unflagged | of which wrong data / lost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| TMR | seu | 0.55% / 0.41% | 0.50% / 0.10% | 1054 | 0.47% (0.20-1.11) | 0.09% (0.02-0.54) | 4 |
-| plain | seu | 5.32% / 2.61% | 4.26% / 2.48% | 1088 | 2.94% (2.09-4.12) | 1.84% (1.19-2.82) | 12 |
-| TMR | set | 0.08% / 0.00% | 0.00% / 0.00% | 814 | 0.00% (0.00-0.47) | 0.00% (0.00-0.47) | 0 |
-| plain | set | 0.13% / 0.00% | 0.11% / 0.11% | 942 | 0.32% (0.11-0.93) | 0.11% (0.02-0.60) | 2 |
-| TMR | set_edge | 0.79% / 0.45% | 0.38% / 0.10% | 2059 | 0.34% (0.16-0.70) | 0.15% (0.05-0.43) | 3 |
-| plain | set_edge | 1.54% / 0.92% | 1.63% / 1.20% | 1169 | 1.63% (1.04-2.52) | 0.68% (0.35-1.34) | 11 |
+| TMR | seu | 0.55% / 0.55% | 0.50% / 0.50% | 1054 | 0.47% (0.20-1.11) | 0.47% (0.20-1.11) | 1 / 4 |
+| plain | seu | 5.32% / 5.32% | 4.26% / 4.26% | 1088 | 2.94% (2.09-4.12) | 2.94% (2.09-4.12) | 20 / 12 |
+| TMR | set | 0.00% / 0.08% | 0.00% / 0.00% | 814 | 0.00% (0.00-0.47) | 0.00% (0.00-0.47) | 0 / 0 |
+| plain | set | 0.13% / 0.13% | 0.11% / 0.11% | 942 | 0.32% (0.11-0.93) | 0.32% (0.11-0.93) | 1 / 2 |
+| TMR | set_edge | 0.62% / 0.79% | 0.33% / 0.38% | 2059 | 0.34% (0.16-0.70) | 0.29% (0.13-0.63) | 3 / 3 |
+| plain | set_edge | 1.54% / 1.54% | 1.63% / 1.63% | 1169 | 1.63% (1.04-2.52) | 1.63% (1.04-2.52) | 8 / 11 |
 
-Every v3.2 interval overlaps v3.1's: the v3.2 additions did not change the
-TMR figures, and no claim of a v3.2 improvement is made from them. Engines
-in TMR mode: 0 of 2,093 faults of any kind reached a pad (0 of 749 upsets),
-against 32 of 254 engine 0 upsets in plain mode. Latches: 0 of 364 TMR
-upsets, 18 of 380 in plain mode. The 12 TMR failures are again all in
-single copy shared logic: the host SPI port 8 (5 upsets and 3 `set_edge`; 7
-hangs and 1 silent upset of the frame bit counter `u_host.bits[2]`), voter
-gates 3 (`set_edge`, silent) and the reset tree 1 (`set_edge`, flagged). The
-workload leaves the SPI CRC-8 off, so these runs say nothing yet about
-whether CRC catches the host port's silent upsets.
+What TMR does. Faults in the engines never reached the pins in TMR mode: 0
+of 2,093 in v3.2 across all fault kinds (0 of 749 upsets), 0 of 2,103 in
+v3.1 and 0 of 2,596 in v2, against 32 of 254 engine 0 upsets in plain mode
+(v3.2). Program and configuration latches: 0 of 364 TMR upsets, 18 of 380
+in plain mode. Upsets reaching a pin drop from 2.94% on one engine to 0.47%
+in TMR mode, about 6x.
+
+What TMR does not do. It masks faults where there are three copies, and it
+flags what it masks; it neither masks nor flags the single copy logic, and
+in all three versions almost every TMR failure left is unflagged. The
+unflagged TMR upset rate did not move between versions within the
+intervals (0.55%, 0.50%, 0.47%). Triplicating the pin registers in v3.1
+did remove the v2 pin register failures (6 of 8 TMR upsets there in v2, 0
+of 14 in v3.1, all wrong data), and the earlier "4.1x fewer silent TMR
+upsets" came from counting wrong data only: what replaced them are lost
+host writes. In v3.2 the 12 TMR failures are the host SPI port 8 (7 lost
+writes, 1 wrong data from the frame bit counter `u_host.bits[2]`), voter
+gates 3 (`set_edge`, wrong data) and the reset tree 1 (`set_edge`, flagged).
+v3.1's 13 were the host port 9, the clock tree 2, the reset tree 1 and a
+voter gate 1.
+
+SPI CRC-8 against the host port faults. A paired run of 600 faults in the
+host port's 1,925 cells only, TMR mode, seed 77, a 900 clock window so the
+longer CRC frames fit, once with CRC off and once on (`seu_campaign.py run
+--region host --mode tmr [--crc] --window 900`; 8 controls each, clean):
+
+| host port faults | runs | correct | wrong, flagged | unflagged |
+| --- | --- | --- | --- | --- |
+| CRC off | 592 | 548 (92.6%) | 2 (0.34%) | 42 (7.09%, 5.29-9.45) |
+| CRC on | 592 | 533 (90.0%) | 14 (2.36%) | 45 (7.60%, 5.73-10.02) |
+
+CRC turns corrupted frame contents into a flagged error (2 to 14), but the
+unflagged rate does not fall: 30 of the 42 unflagged faults stay unflagged
+with CRC on. Most are upsets in the frame bit counter and address registers
+that end a frame early or late, so the frame is never checked, and a frame
+that never completes is a lost write. Closing this needs a host port that
+is voted, or a host that checks each push landed by the TX level in the
+engine's status word (`e + 12`), which `host/pemu.py` does not do yet; CRC
+alone does not.
 
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at
