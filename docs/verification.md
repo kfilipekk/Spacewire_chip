@@ -325,6 +325,13 @@ gates 3 (`set_edge`, wrong data) and the reset tree 1 (`set_edge`, flagged).
 v3.1's 13 were the host port 9, the clock tree 2, the reset tree 1 and a
 voter gate 1.
 
+![where the faults that reached the pins were, TMR mode](seu_map_tmr.svg)
+
+Every fault injected in TMR mode, at its cell's place on the routed die
+(`tools/plot_seu_map.py`, `docs/seu_map_plain.svg` for one engine): the
+engines are spread over the whole die, unfenced, and none of the red dots,
+the faults that reached a pin, is in one.
+
 SPI CRC-8 against the host port faults. A paired run of 600 faults in the
 host port's 1,925 cells only, TMR mode, seed 77, a 900 clock window so the
 longer CRC frames fit, once with CRC off and once on (`seu_campaign.py run
