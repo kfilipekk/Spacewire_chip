@@ -17,3 +17,5 @@ fpga/build/
 ip/build/
 test/cells.sdf
 _site/
+gds/*.gds
+gds/*.v
