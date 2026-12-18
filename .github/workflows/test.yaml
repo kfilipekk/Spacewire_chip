@@ -19,6 +19,14 @@ jobs:
       - name: Model and assembler
         run: $(cocotb-config --python-bin) -m pytest -q tools
 
+      #stock sigrok decoders as a second opinion on the protocol programs.
+      #installed after the step above, which skips them, so they run once
+      - name: Protocol programs against sigrok
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sigrok-cli
+          $(cocotb-config --python-bin) -m pytest -q tools/test_sigrok.py
+
       - name: Generated verilog matches the vhdl
         run: ./scripts/vhdl.sh --check
 

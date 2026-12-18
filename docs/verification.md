@@ -231,6 +231,40 @@ for v3.2 yet: formal logic equivalence of the RTL against the post-route
 netlist, and the Verilator coverage run. The gate-level SEU campaign is in
 the next section.
 
+## Against sigrok's decoders
+
+`tools/test_sigrok.py` runs the same scenarios as the device model tests,
+writes the model's pin trace out as a VCD at the chip's 60 MHz
+(`tools/sigrok_check.py`, every change at its exact time on a 1 ns grid)
+and decodes it with the stock `sigrok-cli` 0.7.2 protocol decoders
+(libsigrokdecode 0.5.3), set as on a bench: baud from the NCO increment,
+SPI mode 0 MSB first, CAN at the program's bit rate, USB low speed. A pass
+means sigrok reads back exactly the bytes or frames the test sent, with no
+warnings. Every family also has a broken case, one bit flipped in the
+trace, one program word changed or the wrong SPI mode, which sigrok must
+then read differently. 25 cases pass, in CI too.
+
+Sigrok confirms uart_tx, uart_rx (a 2% fast sender), spi_ctrl, spi_target,
+i2c against the register device, i2c against i2c_target engine to engine
+(write, read, repeated start, NACK of another address), can_tx with
+can_rx's ACK, onewire (reset, presence, Skip ROM, a read byte), nec_rx,
+ws2812 and usb_ls_tx (DATA0, DATA1 with stuffing, ACK, sigrok checking the
+CRC-16 itself). For the receive programs it decodes the same input the
+program saw and has to agree with what the program pushed. Sigrok has no
+decoder for MIL-STD-1553B, SpaceWire, AX.25 over AFSK, BPSK, optical PPM
+or PN ranging; those keep only the decoders in the repo.
+
+No program disagreed with sigrok on content. Two limits are worth knowing:
+
+- CAN: the 0.5.3 decoder's CRC check is a stub that passes everything, and
+  it reports no stuff errors, so the CRC-15 field is held to the test's
+  CRC, which is pinned to the reveng CRC-15/CAN check value 0x059E.
+- 1-Wire: the test asks for a 480 us reset, exactly the spec minimum, and
+  the program holds it one clock longer (28801 clocks, 480.017 us). Sigrok
+  counts a reset from 480 us, so at the model's rounded 16666 ps clock
+  (479.997 us) it rejects the reset. The program is right, but one clock is
+  35 ppm of margin: a host should ask for 490 us or more.
+
 ## Faults in the gate netlist
 
 Injecting into flops of the RTL only finds what the vote was built to
