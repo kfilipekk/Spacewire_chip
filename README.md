@@ -32,9 +32,11 @@ flight processor: no beam data exists for this process yet.
 
 ![TMR mode: where the faults that reached a pin were](docs/seu_map_tmr.svg)
 
-Every fault injected in TMR mode at its cell's place on the routed die;
-red are the 12 of 3,927 that reached a pin, all in the host port, the pad
-voter or reset, none in the three engines spread across the die.
+Every fault injected in TMR mode at its cell's place on the routed v3.3
+die; red are the 17 of 3,864 that reached a pin (host port 7, reset 6,
+pad voter 3, shared logic 1), none in the three engines spread across the
+die. The 6 in reset raised the fault flag or were caught by the write
+count.
 
 Start with `docs/overview.md`: what is new, the numbers and how each is
 checked, in a few pages.
