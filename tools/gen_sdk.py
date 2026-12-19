@@ -158,7 +158,7 @@ def collect():
     named = [("ID", r"(0x[0-9a-f]+) id\b"), ("SCRATCH", r"(0x[0-9a-f]+) scratch"),
              ("REV", r"(0x[0-9a-f]+) rev\b"), ("CAP", r"(0x[0-9a-f]+) cap\b"),
              ("SPI_CFG", r"(0x[0-9a-f]+) spi_cfg:"), ("WDT_LOAD", r"(0x[0-9a-f]+) wdt_load"),
-             ("WDT_CTRL", r"(0x[0-9a-f]+) wdt_ctrl:"),
+             ("WDT_CTRL", r"(0x[0-9a-f]+) wdt_ctrl:"), ("WR_CNT", r"(0x[0-9a-f]+) wr_cnt:"),
              ("PIN_OUT", r"(0x[0-9a-f]+)/\w+ pin out"), ("PIN_DIR", r"(0x[0-9a-f]+)/\w+ pin dirs"),
              ("OPEN_DRAIN", r"(0x[0-9a-f]+)/\w+ open drain"), ("ENABLE", r"(0x[0-9a-f]+) engine enables"),
              ("XOR", r"(0x[0-9a-f]+) pin 19 is"), ("TMR", r"(0x[0-9a-f]+) tmr:"),
@@ -170,7 +170,7 @@ def collect():
     addr = {}
     for name, rx in named:
         addr[name] = int(re.search(rx, topt).group(1), 16)
-    for name in ("REV", "CAP", "SPI_CFG", "WDT_LOAD", "WDT_CTRL",
+    for name in ("REV", "CAP", "SPI_CFG", "WDT_LOAD", "WDT_CTRL", "WR_CNT",
                  "TMR", "RESYNC", "SEU", "LOCK", "DAC_VAL", "DAC_CTRL", "DBG_STEP", "TRIM"):
         agree(name, addr[name], P[name])
     agree("tdc_cal trim", addr["TRIM"], T["TRIM_REG"])

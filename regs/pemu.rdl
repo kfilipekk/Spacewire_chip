@@ -28,11 +28,11 @@ addrmap pemu {
     } scratch @ 0x10002;
     reg {
         desc = "spi 0x8002 silicon revision";
-        field { sw = r; } val[15:0] = 0x320;
+        field { sw = r; } val[15:0] = 0x330;
     } rev @ 0x10004;
     reg {
         desc = "spi 0x8003 engine count and capability bitmask";
-        field { sw = r; } val[15:0] = 0x37ff;
+        field { sw = r; } val[15:0] = 0x3fff;
     } cap @ 0x10006;
     reg {
         desc = "spi 0x8004 spi write crc-8 control and status";

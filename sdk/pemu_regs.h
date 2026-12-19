@@ -30,6 +30,7 @@
 #define PEMU_SPI_CFG                      0x8004
 #define PEMU_WDT_LOAD                     0x8005
 #define PEMU_WDT_CTRL                     0x8006
+#define PEMU_WR_CNT                       0x8007
 #define PEMU_PIN_OUT                      0x8010
 #define PEMU_PIN_DIR                      0x8012
 #define PEMU_OPEN_DRAIN                   0x8014
@@ -46,8 +47,8 @@
 #define PEMU_TRIM                         0x801f
 #define PEMU_TIME                         0x8020
 #define PEMU_ID_VALUE                     0xc10c
-#define PEMU_REV_VALUE                    0x0320
-#define PEMU_CAP_VALUE                    0x37ff
+#define PEMU_REV_VALUE                    0x0330
+#define PEMU_CAP_VALUE                    0x3fff
 
 //0x8004 spi_cfg, 0x8005 wdt_load, 0x8006 wdt_ctrl, 0x801f trim
 #define PEMU_SPI_CRC_EN_BIT               0
