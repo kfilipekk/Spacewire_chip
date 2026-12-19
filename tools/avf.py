@@ -25,7 +25,8 @@ STATE = ("dfrbpq", "dlhrq", "lgcp")
 
 
 def region(lab, cell):
-    r = lab[cell]["region"]
+    #a kept cell the labels missed (the trims' inverters) is counted apart
+    r = lab.get(cell, {}).get("region", "unlabelled")
     return GROUP.get(r, r)
 
 
@@ -46,7 +47,10 @@ def rate(rs):
     silent = sum(r["outcome"] == "sdc" for r in rs)
     lost = sum(r["outcome"] == "lost" for r in rs)
     hang = sum(r["outcome"] in ("hang", "error") for r in rs)
+    #v3.3: a host that checks the write count (0x8007) sees what left it short
+    hidden = sum(r["outcome"] in ("sdc", "lost") and r.get("wcnt_ok", "1") != "0" for r in rs)
     return dict(n=n, wrong=wrong, silent=silent, lost=lost, unflagged=silent + lost, hang=hang,
+                hidden=hidden, hidden_ci=sc.wilson(hidden, n),
                 wrong_ci=sc.wilson(wrong, n), silent_ci=sc.wilson(silent, n),
                 unflagged_ci=sc.wilson(silent + lost, n))
 
@@ -103,13 +107,14 @@ def show(t):
     print("by mode and fault kind: wrong = any output wrong; unflagged = wrong with no flag "
           "and the host port still answering, either wrong data with every byte out (silent) "
           "or fewer than the four bytes decoded (lost); hang = the host port stopped answering\n")
-    print("| mode | fault | runs | wrong | unflagged | silent | lost | hang |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| mode | fault | runs | wrong | unflagged | silent | lost | hang | unflagged with the count checked |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for key, v in t["class"].items():
         m, k = key.split(" ", 1)
         print(f"| {m} | {k} | {v['n']} | {pc(v['wrong'], v['n'], v['wrong_ci'])} | "
               f"{pc(v['unflagged'], v['n'], v['unflagged_ci'])} | "
-              f"{pc(v['silent'], v['n'], v['silent_ci'])} | {v['lost']} | {v['hang']} |")
+              f"{pc(v['silent'], v['n'], v['silent_ci'])} | {v['lost']} | {v['hang']} | "
+              f"{pc(v['hidden'], v['n'], v['hidden_ci'])} |")
     ncell = sum(t["cells"].values())
     nstate = sum(t["state"].values())
     print(f"\nby region, seu: {nstate} state elements, {ncell} cells labelled\n")
