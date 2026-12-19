@@ -133,8 +133,9 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x0000-0x00ff | program memory, bank b at 64 * b, 32 words each |
 | 0x8000 | id, 0xc10c |
 | 0x8001 | scratch |
-| 0x8002 | silicon revision, read only, 0x0320 (v3.2) |
-| 0x8003 | capability, read only: 15:12 engine count, 10:0 feature bits (auto DTC, ch2 Vernier, background cal, uo[3] trim, FIFO join, DAC, debugger, pin 19 AND, TMR pins, SPI CRC-8, watchdog); 0x37ff on the Tiny Tapeout build |
+| 0x8002 | silicon revision, read only, 0x0330 (v3.3) |
+| 0x8003 | capability, read only: 15:12 engine count, 11:0 feature bits (auto DTC, ch2 Vernier, background cal, uo[3] trim, FIFO join, DAC, debugger, pin 19 AND, TMR pins, SPI CRC-8, watchdog, write count); 0x3fff on the Tiny Tapeout build |
+| 0x8007 | write count, read only: 7:0 the host write words the SPI port took, wrapping. A frame cut short or turned away by the CRC never counts, so a host that reads it before and after a batch (`write_checked` in `host/pemu.py`) sees a write that went missing |
 | 0x8004 | SPI write CRC-8. Write: 0 `crc_en`, 1 clears `crc_err` and the count. Read: 0 `crc_en`, 1 `crc_err` (sticky, raises uo[1]), 15:8 count of rejected frames, saturating |
 | 0x8005 | watchdog reload, 7:0. Write sets the reload value and the count; read gives the count |
 | 0x8006 | watchdog control. 0 enable, 1 mode (0 safe state, 1 TMR resync), 2 auto kick on any bus access, 5:4 prescaler (/16, /1024, /65536, /4194304 clocks a count), 15 kick (write only). Read: 8 `wdt_fired` (write 1 clears), 9 `wdt_safe` |
