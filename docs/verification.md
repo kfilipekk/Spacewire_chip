@@ -231,6 +231,15 @@ for v3.2 yet: formal logic equivalence of the RTL against the post-route
 netlist, and the Verilator coverage run. The gate-level SEU campaign is in
 the next section.
 
+v3.3 (`eng24`, the layout in `gds/`): 0 Magic DRC, 0 Netgen LVS, 0 routing
+DRC, 0/0 antenna; setup met at the fast and typical corners and -4.6285 ns
+at the slow one (46.96 MHz at 1.08 V and 125 C), 0 hold violations at all
+three; 63.41% utilisation, 55,323 cells. The Tiny Tapeout `precheck` passes
+with 0 errors; `make gl TAG=eng24` gives 7 passes (the 65 RTL only tests
+skip) and `make sdf TAG=eng24` 1 of 1. `make formal` proves 88 assertions
+(engine 8, engine_eq 40, host 3, top 37), the two write count properties
+among them, each failing on a deliberate mutation before it was reverted.
+
 ## Against sigrok's decoders
 
 `tools/test_sigrok.py` runs the same scenarios as the device model tests,
