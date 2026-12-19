@@ -134,7 +134,10 @@ async def window(dut, h, job=None):
     did = await hit if hit else ""
     await ClockCycles(dut.clk, 4)
     h.h = 4  #reads need sck at clk / 8
-    return trace, (await h.read(0x8000, 1))[0], did
+    ident = (await h.read(0x8000, 1))[0]
+    #v3.3: the host port's count of write words, which a lost write leaves short
+    wc = (await h.read(0x8007, 1))[0]
+    return trace, ident, did, wc
 
 
 def tx_bytes(trace):
@@ -176,24 +179,26 @@ async def campaign(dut):
     with open(os.environ["SEU_JOBS"]) as f:
         jobs = json.load(f)
     cocotb.start_soon(Clock(dut.clk, T_PS, unit="ps").start())
-    gold, snap = {}, {}
+    gold, snap, gold_wc = {}, {}, {}
     for slot, mode in enumerate(sorted({j["mode"] for j in jobs})):
         h = await power_up(dut)
         await load(h, mode)
         await FallingEdge(dut.clk)
         snap[mode] = Snapshot(dut, slot)
-        trace, ident, _ = await window(dut, h)
+        trace, ident, _, wc = await window(dut, h)
         assert tx_bytes(trace) == TEXT and ident == ID, (tx_bytes(trace), hex(ident))
         assert all(u[6] == "0" for u, _, _ in trace)
         gold[mode] = pins(trace)
+        gold_wc[mode] = wc
         #the same again from the snapshot, or the snapshot is not whole
-        trace, ident, _ = await window(dut, await snap[mode].restore())
-        assert pins(trace) == gold[mode] and ident == ID, mode
+        trace, ident, _, wc = await window(dut, await snap[mode].restore())
+        assert pins(trace) == gold[mode] and ident == ID and wc == gold_wc[mode], mode
     with open(os.environ["SEU_OUT"], "a") as out:
         for job in jobs:
             out.write(json.dumps({"start": job["id"]}) + "\n")
             out.flush()
-            trace, ident, did = await window(dut, await snap[job["mode"]].restore(), job)
-            row = dict(job, did=did, **classify(job["mode"], gold[job["mode"]], trace, ident))
+            trace, ident, did, wc = await window(dut, await snap[job["mode"]].restore(), job)
+            row = dict(job, did=did, wcnt_ok=int(wc == gold_wc[job["mode"]]),
+                       **classify(job["mode"], gold[job["mode"]], trace, ident))
             out.write(json.dumps(row) + "\n")
             out.flush()
