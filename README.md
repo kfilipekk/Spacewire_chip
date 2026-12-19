@@ -1,11 +1,40 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/formal/badge.svg) ![](../../workflows/ip/badge.svg)
 
-# Protocol emulator
+# pemu: a time-native spacecraft bus and metrology coprocessor
 
 An entry for the Jane Street / Tiny Tapeout
-[protocol emulator ASIC competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/):
-a small processor that runs serial protocols as software, so the chip can be
-reprogrammed for protocols nobody planned for.
+[protocol emulator ASIC competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/).
+Three small engines run serial protocols as software, and they do three
+things at once that no programmable I/O part we found does
+(`docs/benchmarks.md`):
+
+- **speak the mission buses**, as programs: SpaceWire with RMAP and time
+  codes, a MIL-STD-1553B remote terminal, CAN with CSP, I2C at both ends,
+  SPI and UART, and protocols nobody chose (six drawn at random, all pass);
+- **see their physical layer to about 140 ps while they speak**: three self
+  calibrating TDCs and a DTC are operands of the instruction set, so a
+  program measures the bus it is driving;
+- **not hide their own faults**: one bit turns the engines into a voted
+  lockstep set, and a gate level fault campaign reports what still gets
+  through, and from where.
+
+It is a bus and timing instrument for spacecraft, not a radiation hard
+flight processor: no beam data exists for this process yet.
+
+## Four results
+
+| Result | How it is checked |
+| --- | --- |
+| **Time codes to tens of picoseconds.** SpaceWire time codes leave exactly 6 clocks after a deadline and are stamped on arrival: two chips agree to 37 ps rms per code (72 ps worst) over 1 to 100 ns cables, where stock time codes wander 7.5 to 15.7 bit periods | model with two chips, programs in RTL lockstep; one hop, no LVDS transceivers (`docs/space.md`) |
+| **A bus doctor with no extra parts.** The I2C bus capacitance from its rise time on the TDC: 20 to 400 pF within 1 pF or 1% with one reference capacitor, a 5 pF fingertip step seen, a jammed bus freed by the UM10204 clear and logged | model with an RC bus, RTL lockstep (`docs/space.md`) |
+| **Faults it cannot hide.** In TMR mode 0 of 2,093 faults injected into the engines reached a pin, and upsets reaching a pin fall from 2.94% on one engine to 0.47%; what remains, mostly host writes lost in the single copy SPI port, is unflagged, and v3.3 adds a write count the host checks to see it | 7,200 runs on the routed gate netlist (`docs/verification.md`) |
+| **Protocols nobody chose.** Six protocols drawn by a drand beacon from a list sealed before the draw: 6 of 6 pass on the model, a stock sigrok decoder and the RTL | `heldout/results.md` |
+
+![TMR mode: where the faults that reached a pin were](docs/seu_map_tmr.svg)
+
+Every fault injected in TMR mode at its cell's place on the routed die;
+red are the 12 of 3,927 that reached a pin, all in the host port, the pad
+voter or reset, none in the three engines spread across the die.
 
 Start with `docs/overview.md`: what is new, the numbers and how each is
 checked, in a few pages.
@@ -87,56 +116,63 @@ stays stopped. Words are as `python3 tools/pasm.py programs/<name>.pasm`
 counts them. Rates are the ones the docs or the program's header state, at
 60 MHz; a dash means none is stated.
 
-**Tier 1, core serial and timing**
+**Speaks the mission buses**
 
 | Program(s) | What it does | Words | Engines | Max rate stated |
 | --- | --- | --- | --- | --- |
-| `uart_tx`, `uart_rx` | UART 8N1, receive resyncs on each start bit | 9, 10 | 1 each | - |
-| `spi_ctrl`, `spi_target` | SPI mode 0 controller and target | 8, 15 | 1 each | target: sck 6 clocks low, 5 MHz |
-| `i2c` | I2C controller on open drain pins, ACK and reads | 18 | 1 | - |
-| `i2c_doctor` | I2C bus doctor: bus capacitance from the rise time on the TDC, UM10204 bus clear, stretch and NACK timing, time stamped events (`host/i2c_doctor.py`) | 32 | 1, TDC 1 | 20 to 400 pF within 1 pF or 1% on the model |
-| `i2c_target` | I2C target: its address matched, ACK, written bytes to the host, read bytes from its queue, start, stop and repeated start | 64 | 2, paired | tested at 16 clocks a bit against `i2c`, no clock stretching |
-| `i2c_setup` | I2C data setup time by the TDC | 11 | 1, TDC 1 and 2 | SCL 6 clocks after SDA, 100 ns |
-| `onewire` | 1-Wire reset, presence, write and read slots | 29 | 1 | - |
-| `ws2812` | WS2812 LED data | 10 | 1 | 1.25 us a bit, as the part wants |
-| `nec_rx` | NEC IR frames from edge stamps | 21 | 1 | - |
-| `usb_ls_tx`, `usb_ls_rx` | low speed USB packets: NRZI, stuffing, CRC-16 | 44 (paired), 21 | 1 + a bank, 1 | 1.5 Mbit/s |
-
-**Tier 2, flight avionics**
-
-| Program(s) | What it does | Words | Engines | Max rate stated |
-| --- | --- | --- | --- | --- |
-| `can_tx`, `can_rx` | CAN frames, stuffing and CRC-15 in the line code unit; CSP over CAN on the host | 30, 42 (paired) | 1, 1 + a bank | 1 Mbit/s tested; `can_rx` needs 20 clocks a bit |
-| `m1553_tx`, `m1553_rx` | MIL-STD-1553B words, Manchester II, both syncs, parity | 29, 26 | 1 each | 1 Mbit/s |
-| `m1553_rt` | 1553B remote terminal answering with no host in the loop | 60 (paired) | 1 + a bank | 1 Mbit/s |
 | `spw_tx`, `spw_rx` | SpaceWire data and strobe, characters and parity | 15, 27 | 1 each | tx 12 Mbit/s (5 clocks a bit), rx 15 Mbit/s (4 clocks) |
 | `spw_link`, `spw_ltx` | SpaceWire link layer, the clause 8 state machine and timers | 64 (paired), 28 | all three | 10 Mbit/s |
 | `spw_tc`, `spw_tx_yield`, `spw_tc_stamp` | SpaceWire time codes on a deadline: data yields at a word boundary, the code leaves exactly 6 clocks after the deadline, the far end stamps its ESC on the TDC; two way offset 37 ps rms on the model (`host/spw_time.py`, CCSDS CUC/CDS in `host/ccsds_time.py`) | 32, 19, 30 | 3 | 10 Mbit/s |
-| `spw_tx_at` | `spw_tx` started on a deadline, for the skew schmoo | 19 | 1 (2 for a schmoo) | 10 Mbit/s |
-| `ds_skew` | SpaceWire data to strobe skew by the TDC | 10 | 1, TDC 1 and 2 | to a tap |
+| `m1553_tx`, `m1553_rx` | MIL-STD-1553B words, Manchester II, both syncs, parity | 29, 26 | 1 each | 1 Mbit/s |
+| `m1553_rt` | 1553B remote terminal answering with no host in the loop | 60 (paired) | 1 + a bank | 1 Mbit/s |
+| `can_tx`, `can_rx` | CAN frames, stuffing and CRC-15 in the line code unit; CSP over CAN on the host | 30, 42 (paired) | 1, 1 + a bank | 1 Mbit/s tested; `can_rx` needs 20 clocks a bit |
+| `i2c` | I2C controller on open drain pins, ACK and reads | 18 | 1 | - |
+| `i2c_target` | I2C target: its address matched, ACK, written bytes to the host, read bytes from its queue, start, stop and repeated start | 64 | 2, paired | tested at 16 clocks a bit against `i2c`, no clock stretching |
+| `spi_ctrl`, `spi_target` | SPI mode 0 controller and target | 8, 15 | 1 each | target: sck 6 clocks low, 5 MHz |
+| `uart_tx`, `uart_rx` | UART 8N1, receive resyncs on each start bit | 9, 10 | 1 each | - |
 
-**Tier 3, time and the zero-ADC radio**
+**Sees the physical layer and time while it speaks**
 
 | Program(s) | What it does | Words | Engines | Max rate stated |
 | --- | --- | --- | --- | --- |
+| `i2c_doctor` | I2C bus doctor: bus capacitance from the rise time on the TDC, UM10204 bus clear, stretch and NACK timing, time stamped events (`host/i2c_doctor.py`) | 32 | 1, TDC 1 | 20 to 400 pF within 1 pF or 1% on the model |
+| `i2c_setup` | I2C data setup time by the TDC | 11 | 1, TDC 1 and 2 | SCL 6 clocks after SDA, 100 ns |
+| `ds_skew` | SpaceWire data to strobe skew by the TDC | 10 | 1, TDC 1 and 2 | to a tap |
+| `spw_tx_at` | `spw_tx` started on a deadline, for the skew schmoo | 19 | 1 (2 for a schmoo) | 10 Mbit/s |
+| `tt_ping`, `tt_echo` | two way time transfer and a cable meter | 14, 15 | 1 each, TDC 1 | - |
 | `pps_stamp` | stamps a GPS PPS on TDC channel 0 for discipline | 5 | 1, TDC 0 | one pulse a second |
 | `pps_out` | a pulse out of uo[2] on a deadline through the DTC, timed back | 10 | 1, DTC, TDC 2 | - |
 | `frac_clock` | a fractional-N clock on uo[2], each edge at its deadline's fraction through the DTC's auto code | 9 | engine 0, DTC | half period of 4 clocks or more |
 | `subns_pll` | autonomous sub-nanosecond PI PLL on uo[2] locking to a TDC channel 1 reference with no host traffic in the loop | 29 | engine 0, DTC, TDC 1 | 57 Hz to 2 MHz (30 to 1,048,575 clocks) |
-| `optical_ppm`, `optical_ppm_rx` | sub-clock optical M-PPM (CCSDS 142.0-B style): packed symbol TX through engine 0's auto DTC and TDC Ch1 demodulator with 65 ps early-late tracking | 19, 26 | engine 0 + DTC, 1 + TDC 1 | 3 Msym/s (12 Mbit/s 16-PPM at 2.08 ns slots, 6 Mbit/s 4-PPM at 4.17 ns) |
 | `auto_gpsdo` | autonomous single-chip VCXO GPSDO: Ch0 PPS stamp, on-chip PI loop driving 16-bit sigma-delta DAC (`dac_auto` via `irq 7`) and phase-locked `uo[2]` via `dtc_auto` | 30 | engine 0, TDC 0, DAC, DTC | zero host traffic in lock |
+| `freq_count`, `freq_count_hold` | reciprocal frequency counter, Doppler from a squared IF; `_hold` rides out comparator chatter | 15, 15 | 1, TDC 1 | input under 10 MHz |
+| `aoa_phase` | interferometer phase between two antennas | 12 | 1, TDC 1 and 2 | IF 250 kHz to 10 MHz |
+
+**Proof of generality: the six held out protocols (`heldout/`), then the rest**
+
+| Program(s) | What it does | Words | Engines | Max rate stated |
+| --- | --- | --- | --- | --- |
+| `ps2_device` | PS/2 keyboard device: odd parity, host inhibit, a frame aborted mid byte resent whole | 64 (paired) | 1 + a bank | 10 to 16.7 kHz tested |
+| `i2s_tx` | I2S (Philips) 16 bit stereo transmit, WS a clock ahead of the MSB | 27 | 1 | 312.5 kHz frames (10 MHz SCK) |
+| `miller_tx` | Miller (delay) modulation transmit | 30 | 1 | 3.75 Mbaud |
+| `cec` | HDMI CEC initiator: start bit, blocks with EOM, the follower's ACK read back | 38 (paired) | 1 + a bank | the standard's 2.4 ms bit |
+| `dcf77_tx` | DCF77 time code, a minute of BCD fields with parity | 23 | 1 | one bit a second |
+| `usb_ls_dev_rx`, `usb_ls_dev_tx` | USB low speed device: SETUP, IN and status stages, ACK or NAK in 3.17 bit times, replies built by the host | 31, 57 (paired) | all three | 1.5 Mbit/s |
+| `onewire` | 1-Wire reset, presence, write and read slots | 29 | 1 | - |
+| `ws2812` | WS2812 LED data | 10 | 1 | 1.25 us a bit, as the part wants |
+| `nec_rx` | NEC IR frames from edge stamps | 21 | 1 | - |
+| `usb_ls_tx`, `usb_ls_rx` | low speed USB packets: NRZI, stuffing, CRC-16 | 44 (paired), 21 | 1 + a bank, 1 | 1.5 Mbit/s |
+| `optical_ppm`, `optical_ppm_rx` | sub-clock optical M-PPM (CCSDS 142.0-B style): packed symbol TX through engine 0's auto DTC and TDC Ch1 demodulator with 65 ps early-late tracking | 19, 26 | engine 0 + DTC, 1 + TDC 1 | 3 Msym/s (12 Mbit/s 16-PPM at 2.08 ns slots, 6 Mbit/s 4-PPM at 4.17 ns) |
 | `muon_tot` | pin 19 AND coincidence gate rejecting dark counts, `set edge, 3` ToT pulse width, and interleaved Ch1/Ch2 ~70 ps ToF capture | 13 | 3 engines, TDC 0/1/2, pin 19 | pulses >= 33.4 ns, `\|ToF\| <= 16 ns` |
 | `muon_tot_short` | split Ch1 rise / Ch2 fall ToT capture into `fjoin_rx` 4-deep FIFOs, for clock-straddling sub-clock pulses down to ~2 ns | 5 | 2 engines, TDC 1/2, `fjoin_rx` | pulse must cross a clock edge |
 | `thruster_pwm` | TMR lockstep micro-thruster MIB pulse driver on `uo[2]` with 24.8 start/duration deadlines and `dtc_auto` on both edges | 10 | all 3 (TMR), DTC | width >= 50 ns (3 clocks) |
 | `pn_range`, `pn_range_rx` | 127-chip hardware LFSR PN ranging TX on engine 0 auto DTC and both-edge TDC Ch1 stamper | 15, 5 | engine 0 + DTC, 1 + TDC 1 | up to 10 Mchip/s (6 clocks/chip); tested at 3.90 Mchip/s |
 | `bpsk_rx` | zero-ADC BPSK carrier period residual and on-chip 180-deg phase-reversal detector on TDC Ch1 | 30 | 1, TDC 1 | 1200 bps on 12 to 48 kHz IF (up to 3.15 MHz IF, 19 clocks/edge) |
 | `correlator` | GPS-disciplined 1-bit phase correlator sampling Pin 19 (A XOR B) on an exact 3-clock loop | 14 | 1, Pin 19 XOR | 20 MS/s at 60 MHz |
-| `tt_ping`, `tt_echo` | two way time transfer and a cable meter | 14, 15 | 1 each, TDC 1 | - |
-| `freq_count`, `freq_count_hold` | reciprocal frequency counter, Doppler from a squared IF; `_hold` rides out comparator chatter | 15, 15 | 1, TDC 1 | input under 10 MHz |
-| `aoa_phase` | interferometer phase between two antennas | 12 | 1, TDC 1 and 2 | IF 250 kHz to 10 MHz |
 | `afsk_demod`, `ax25_rx` | Bell 202 AFSK from zero crossings, then AX.25 with NRZI, destuffing and CRC-16 | 16, 20 | 2 | 1200 baud as used; the shape to 1.5 Mbaud |
 
-On the host above them: RMAP over the SpaceWire link, CSP 1 and 2 over CAN,
+On the host above them: the bus flight recorder that turns all of it into CCSDS
+telemetry (`host/flight_recorder.py`), RMAP over the SpaceWire link, CSP 1 and 2 over CAN,
 the SpaceWire credit and AX.25 frames (`host/rmap.py`, `host/csp.py`,
 `host/spw_link.py`, `host/ax25.py`).
 
