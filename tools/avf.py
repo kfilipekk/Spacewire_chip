@@ -11,6 +11,7 @@ import csv
 import json
 import math
 import os
+import sys
 from collections import Counter
 
 import seu_campaign as sc
@@ -31,8 +32,10 @@ def region(lab, cell):
 
 
 def load():
+    #the labels belong to the netlist the campaign ran on: rebuilding them
+    #here from a default netlist would label a different chip
     if not os.path.exists(os.path.join(sc.BUILD, "labels.json")):
-        sc.rewrite(sc.NETLIST)
+        sys.exit("no labels: run tools/seu_campaign.py report --synth <synthesis netlist> first")
     lab = sc.labels()
     rows = [r for r in sc.rows_of(sc.CSV) if r["kind"] != "none"]
     return lab, rows
