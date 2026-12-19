@@ -346,11 +346,33 @@ CRC turns corrupted frame contents into a flagged error (2 to 14), but the
 unflagged rate does not fall: 30 of the 42 unflagged faults stay unflagged
 with CRC on. Most are upsets in the frame bit counter and address registers
 that end a frame early or late, so the frame is never checked, and a frame
-that never completes is a lost write. CRC alone cannot close this. It
-needs a voted host port, or a way for the host to confirm a write landed:
-the chip has no count of completed frames, and the TX level in an engine's
-status word cannot tell a dropped push from a word the engine has already
-taken, so the host cannot check it from software alone.
+that never completes is a lost write. CRC alone cannot close this, and the
+TX level in an engine's status word cannot tell a dropped push from a word
+the engine has already taken.
+
+v3.3: the write count. The host port counts every write word it takes
+(0x8007, `write_checked` in `host/pemu.py`), so a host that reads it before
+and after a batch sees a write that went missing. The same campaign on the
+v3.3 netlist (`eng24`, 55,323 cells, 7,200 runs, seed 2424, 78 controls
+clean), with the testbench host reading the count after every run:
+
+| mode | fault | runs | wrong | unflagged | unflagged with the count checked |
+| --- | --- | --- | --- | --- | --- |
+| TMR | seu | 1022 | 0.39% (0.15-1.00) | 0.39% (0.15-1.00) | 0.00% (0.00-0.37) |
+| TMR | set | 814 | 0.37% (0.13-1.08) | 0.12% (0.02-0.69) | 0.12% (0.02-0.69) |
+| TMR | set_edge | 2028 | 0.49% (0.27-0.91) | 0.35% (0.17-0.71) | 0.25% (0.11-0.58) |
+| plain | seu | 1150 | 4.78% (3.69-6.17) | 4.70% (3.62-6.08) | 4.70% (3.62-6.08) |
+
+All four TMR upsets that reached a pin were dropped host writes, and the
+count shows each of them. The six TMR failures it leaves hidden are pulses,
+not upsets: three in the pad voter, two in host port logic and one in
+logic shared by the engines. Engines in TMR mode: 0 of 2,025 faults reached
+a pin. The paired runs into the host port say where the count stops: of 34
+unflagged failures in 592 faults (CRC off; the same 34 with CRC on) it
+shows 8, the dropped writes (upsets in the bit counter, `rd` and the input
+synchronisers), and misses 26, writes that land and are counted but at the
+wrong address (upsets in `addr`, and pulses in the logic in front of it).
+Those need the address register itself voted.
 
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at
