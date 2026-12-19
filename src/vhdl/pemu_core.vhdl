@@ -10,10 +10,11 @@
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
---  0x8000 id, 0x8001 scratch, 0x8002 rev (0x0320), 0x8003 cap
+--  0x8000 id, 0x8001 scratch, 0x8002 rev (0x0330), 0x8003 cap
 --  0x8004 spi_cfg: 0 crc_en, 1 crc_err (w1c), 15:8 crc_cnt
 --  0x8005 wdt_load (r: wdt_cnt), 0x8006 wdt_ctrl: 0 en, 1 mode, 2 auto,
 --         5:4 presc, 8 fired (w1c), 9 safe, 15 kick
+--  0x8007 wr_cnt: host words written, 7:0, wraps, read only
 --  0x8020-0x802f time unit, see tdc.vhdl
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
@@ -125,6 +126,7 @@ architecture rtl of pemu_core is
     --spi write crc-8 config/status and 8-bit host-kicked watchdog
     signal spi_crc_en, spi_crc_err : std_logic;
     signal spi_crc_cnt   : unsigned(7 downto 0);
+    signal wr_cnt        : unsigned(7 downto 0);  --every write word the host port took
     signal wdt_load, wdt_cnt : unsigned(7 downto 0);
     signal wdt_en, wdt_mode, wdt_auto : std_logic;
     signal wdt_presc     : unsigned(1 downto 0);
@@ -552,6 +554,7 @@ begin
             spi_crc_en  <= '0';
             spi_crc_err <= '0';
             spi_crc_cnt <= (others => '0');
+            wr_cnt      <= (others => '0');
             wdt_load  <= (others => '1');
             wdt_cnt   <= (others => '1');
             wdt_en    <= '0';
@@ -601,6 +604,11 @@ begin
                     bp_hit(k) <= '1';
                 end if;
             end loop;
+            --a frame cut short or garbled never strobes, so the host sees a
+            --write it sent go missing by reading this back
+            if we = '1' then
+                wr_cnt <= wr_cnt + 1;
+            end if;
             if crc_bad = '1' then
                 spi_crc_err <= '1';
                 if spi_crc_cnt /= x"ff" then
@@ -782,6 +790,7 @@ begin
                     when 16#8003# => reg_dat <= std_logic_vector(to_unsigned(ENGINES_N, 4)) & CAP_MASK;
                     when 16#8004# => reg_dat <= std_logic_vector(spi_crc_cnt) & "000000" & spi_crc_err & spi_crc_en;
                     when 16#8005# => reg_dat <= x"00" & std_logic_vector(wdt_cnt);
+                    when 16#8007# => reg_dat <= x"00" & std_logic_vector(wr_cnt);
                     when 16#8006# => reg_dat <= "000000" & wdt_safe & wdt_fired & "00" & std_logic_vector(wdt_presc) & "0" & wdt_auto & wdt_mode & wdt_en;
                     when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
                     when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
@@ -879,6 +888,8 @@ begin
     --psl bp_eq_tracks_pc : assert always rst = '1' -> next (rst = '0' or bp_eq(0) = to_std(pc_dbg(0) = bp_pc(0)));
     --psl dbg_bp_halts : assert always (enable(0) = '1' and en_q(0) = '1' and bp_en(0) = '1' and bp_eq(0) = '1' and rst_eng(0) = '0' and we = '0' and wdt_rs = '0') -> (eng_en(0) = '0' and next (rst = '0' or (enable(0) = '0' and en_q(0) = '0' and bp_hit(0) = '1' and host_irq = '1')));
     --psl wdt_safe_forces_hiz : assert always wdt_safe = '1' -> (uio_oe = x"00" and uo_out(7 downto 2) = "000000");
+    --psl wr_cnt_up : assert always (rst = '1' and we = '1') -> next (rst = '0' or wr_cnt = prev(wr_cnt) + 1);
+    --psl wr_cnt_holds : assert always (rst = '1' and we = '0') -> next (rst = '0' or wr_cnt = prev(wr_cnt));
     --psl crc_bad_sets_err : assert always (rst = '1' and crc_bad = '1' and we = '0') -> next (rst = '0' or (spi_crc_err = '1' and host_irq = '1'));
 
     --tmr, also formal/top.sby: two engines that agree, with their copies,
