@@ -179,6 +179,7 @@ class Chip:
         self.spi_crc_en = False
         self.spi_crc_err = False
         self.spi_crc_cnt = 0
+        self.wr_cnt = 0       #host words written, as 0x8007 reads, of the writes made here
         self.wdt_load = 0xFF
         self.wdt_cnt = 0xFF
         self.wdt_en = False
@@ -387,6 +388,7 @@ class Chip:
             self.pulse ^= 1
             self.pulse_edges.append(((self.n + 1) * PERIOD_PS, self.pulse))
         self.hw.append((addr, w))
+        self.wr_cnt = (self.wr_cnt + 1) & 0xFF
 
     @property
     def cal(self):
@@ -486,9 +488,11 @@ class Chip:
         if addr == 0x8000:
             return 0xC10C
         if addr == 0x8002:
-            return 0x0320
+            return 0x0330
         if addr == 0x8003:
-            return (NENG << 12) | 0x07FF
+            return (NENG << 12) | 0x0FFF
+        if addr == 0x8007:
+            return self.wr_cnt
         if addr == 0x8004:
             return (self.spi_crc_cnt << 8) | (int(self.spi_crc_err) << 1) | int(self.spi_crc_en)
         if addr == 0x8005:

@@ -11,6 +11,7 @@ PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
 ENGINES = 3
 REV, CAP, SPI_CFG, WDT_LOAD, WDT_CTRL = 0x8002, 0x8003, 0x8004, 0x8005, 0x8006
+WR_CNT = 0x8007
 TMR, RESYNC, SEU, LOCK = 0x8018, 0x8019, 0x801A, 0x801B
 DAC_VAL, DAC_CTRL, DBG_STEP, TRIM = 0x801C, 0x801D, 0x801E, 0x801F
 #command byte modes: HOLD keeps the address, FLIP alternates lo and hi of a
@@ -104,6 +105,18 @@ class Pemu:
     def spi_crc(self, on=True, clear=False):
         self.write(SPI_CFG, [int(bool(on)) | (int(bool(clear)) << 1)])
         self.crc_en = bool(on)
+
+    #every write word the host port took, 8 bits: a frame cut short or turned
+    #away by the crc never counts, so a write that went missing shows here
+    def write_count(self):
+        return self.read(WR_CNT, 1)[0] & 0xFF
+
+    def write_checked(self, addr, words, mode=0):
+        c0 = self.write_count()
+        self.write(addr, words, mode)
+        took = (self.write_count() - c0) & 0xFF
+        if took != len(words) & 0xFF:
+            raise IOError(f"{len(words)} words written at {addr:#06x}, the chip took {took}")
 
     def spi_crc_status(self):
         v = self.read(SPI_CFG, 1)[0]
