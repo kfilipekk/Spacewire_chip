@@ -221,7 +221,7 @@ What someone would reuse, and what is there to check it.
 | `src/vhdl/` | the design, VHDL-2008 (`pemu_core.vhdl` parameterized core, `pemu_top.vhdl` TT SPI wrapper, `engine.vhdl`, `tdc.vhdl`, `prog_mem.vhdl`, `host_spi.vhdl`) |
 | `src/*.v` | the hand placed cells: delay lines, `vernier_trim.v`, 8-bit DTC, ring oscillator, latches, triplicated `pin_copies.v` |
 | `src/generated/pemu.v` | the VHDL through one GHDL run, what is simulated and hardened; generated, not edited |
-| `programs/`, `tools/pasm.py`, `isa/` | the 48 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
+| `programs/`, `tools/pasm.py`, `isa/` | the 55 protocol programs, the assembler with static WCET/cycle verification (`--wcet`) and the ISA tables it shares with the model |
 | `host/` | the Python driver (`pemu.py`), TDC and DTC calibration, GPS discipline, time transfer, TRNG (`trng.py`), the RMAP, CSP, SpaceWire link and AX.25 layers, the supervisor that scrubs and resyncs, and `bringup.py`, one command board bring-up |
 | `ip/` | verified SoC bus wrappers around `pemu_core.vhdl`: Wishbone B4 (`pemu_wb_top.vhdl`), AXI4-Lite (`pemu_axil_top.vhdl`) and parameterized 2/32/4 synth check (`make ip`) |
 | `regs/` | SystemRDL 2.0 (`regs/pemu.rdl`) and IEEE 1685 IP-XACT (`regs/pemu_ipxact.xml`) register maps, generated and checked alongside `sdk/pemu_regs.h` by `tools/gen_sdk.py --check` |
