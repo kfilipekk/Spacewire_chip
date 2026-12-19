@@ -40,7 +40,7 @@ KINDS = ("seu", "set", "set_edge")
 CONTROL = 0.01      #runs with nothing injected, which must come out masked
 BATCH = 50          #experiments a simulation
 FIELDS = ["id", "mode", "kind", "cell", "type", "clock", "ps", "did", "outcome", "pins_ok",
-          "flag", "alive", "bytes", "first_bad"]
+          "flag", "alive", "bytes", "first_bad", "wcnt_ok"]
 
 
 def plain(name):
@@ -336,7 +336,7 @@ def labels():
 def plan(n, seed, region=None, mode=None):
     faults = json.load(open(os.path.join(BUILD, "faults.json")))
     if region:
-        lab = json.load(open(os.path.join(BUILD, "labels.json")))
+        lab = labels()     #built from --synth the first time
         faults = [f for f in faults if lab.get(f["cell"], {}).get("region") == region]
     seq = [f for f in faults if f["seq"]]
     rng = random.Random(seed)
