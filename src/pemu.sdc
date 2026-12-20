@@ -90,8 +90,11 @@ set_false_path -through [get_pins -hierarchical *u_vmux*/X]
 
 #u_time.cal updates at most once per 16384 clocks (or a host spi write),
 #so the 192-tap mask decode from cal into each channel's code1 flop is
-#multi-cycle
+#multi-cycle. cal is kept in the vhdl so all 8 bits keep their names: the
+#bits that reset to 1 are flops storing the inverse, and before v3.4 their
+#nets lost the name and the multicycle with it
 set cal_nets [get_nets -quiet *u_time.cal*]
+puts "\[INFO] u_time.cal multicycle through [llength $cal_nets] nets"
 set code1_nets [get_nets -quiet *u_time.ch_g*code1*]
 if { [llength $cal_nets] > 0 && [llength $code1_nets] > 0 } {
     set code1_cells [get_cells -quiet -of_objects [get_pins -quiet -of_objects $code1_nets -filter "direction==output"]]

@@ -69,8 +69,10 @@ package pemu_pkg is
     function ks_add(a, b : u32; cin : std_logic) return unsigned;
     constant SYNC       : natural := 1;
     constant ST_DBG_BITS : natural := 500;  --an engine's state flattened
-    constant HW_REV     : std_logic_vector(15 downto 0) := x"0330";
+    constant HW_REV     : std_logic_vector(15 downto 0) := x"0340";
     constant CAP_MASK   : std_logic_vector(11 downto 0) := x"fff";
+    --spi frame tmr, control tmr, fault pin, ring count, tmr bist fault injector
+    constant CAP2_MASK  : std_logic_vector(7 downto 0) := x"1f";
 end package;
 
 package body pemu_pkg is

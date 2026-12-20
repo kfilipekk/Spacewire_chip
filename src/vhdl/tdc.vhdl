@@ -116,7 +116,9 @@ end architecture;
 --  +15 dtc code 7:0. ch0 input 9:8: 0 pps, 1 ring, 2 test pulse. writing
 --      15 set flips the test pulse, read back on 15. auto 10,
 --      tdc_interleave 11 (ch2 takes ch1 delayed by half a tap),
---      bg_cal 12 (ch2 ring calibrates when ch1 is not on the ring)
+--      bg_cal 12 (ch2 ring calibrates when ch1 is not on the ring),
+--      ring_run 13 (the ring runs for its count alone)
+--and the ring's edges, both ways, over each window, for 0x8008 in the core
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -139,7 +141,8 @@ entity time_unit is
         wdat  : in  std_logic_vector(15 downto 0);
         rdat  : out std_logic_vector(15 downto 0);
         hit, rise : out std_logic_vector(NCH - 1 downto 0);
-        stamp : out u32_arr(0 to NCH - 1)
+        stamp : out u32_arr(0 to NCH - 1);
+        ring_cnt : out unsigned(13 downto 0)  --the ring's edges in the last window
     );
 end entity;
 
@@ -202,6 +205,9 @@ architecture rtl of time_unit is
     signal dfq      : unsigned(7 downto 0); --engine 0's code, a clock late
     signal c0       : unsigned(1 downto 0);
     signal cal      : unsigned(7 downto 0);
+    --kept by name, so the multicycle in pemu.sdc finds every bit of it
+    attribute keep : boolean;
+    attribute keep of cal : signal is true;
     signal recip    : unsigned(10 downto 0);
     signal win      : unsigned(13 downto 0);
     signal mx       : unsigned(7 downto 0);
@@ -212,6 +218,9 @@ architecture rtl of time_unit is
     signal hits     : cnt_arr;
     signal hold     : std_logic_vector(15 downto 0);
     signal mask     : std_logic_vector(TAPS - 1 downto 0);
+    signal ring_run : std_logic;
+    signal ro_s     : std_logic_vector(2 downto 0);  --the ring's output, synchronised
+    signal ro_cnt, ro_val : unsigned(13 downto 0);
 begin
     --taps up to one past a clock's worth, shared by the channels
     mask_g : for i in 0 to TAPS - 1 generate
@@ -223,7 +232,7 @@ begin
     cal_en   <= ring1 or ring2;
     cal_hit  <= hit_v(1) when ring1 = '1' else hit_v(2);
     cal_code <= code(1) when ring1 = '1' else code(2);
-    ring_on  <= '1' when ring1 = '1' or (interleave = '0' and sel(2) = 31) or c0 = 1 else '0';
+    ring_on  <= '1' when ring1 = '1' or (interleave = '0' and sel(2) = 31) or c0 = 1 or ring_run = '1' else '0';
     u_ring : ring port map (rst_n => rst_n, en => ring_on, q => ring_q);
     src    <= ring_q & pulse & dq & pad(28 downto 0);
     din(0) <= ring_q when c0 = 1 else pulse when c0 = 2 else pad(18);
@@ -257,6 +266,16 @@ begin
     hit   <= hit_v;
     rise  <= rise_v;
     stamp <= stamp_v;
+    ring_cnt <= ro_val;
+
+    --proved by formal/top.sby: the ring's count holds between windows, takes
+    --each edge once, and is what the window saw
+    --psl default clock is rising_edge(clk);
+    --psl ring_runs : assert always ring_run = '1' -> ring_on = '1';
+    --psl ring_cnt_holds : assert always (rst_n = '1' and win /= 0) -> next (rst_n = '0' or ro_val = prev(ro_val));
+    --psl ring_cnt_edge : assert always (rst_n = '1' and win /= 0 and ro_s(2) /= ro_s(1)) -> next (rst_n = '0' or ro_cnt = prev(ro_cnt) + 1);
+    --psl ring_cnt_still : assert always (rst_n = '1' and win /= 0 and ro_s(2) = ro_s(1)) -> next (rst_n = '0' or ro_cnt = prev(ro_cnt));
+    --psl ring_cnt_window : assert always (rst_n = '1' and win = 0 and ro_s(2) = ro_s(1)) -> next (rst_n = '0' or (ro_val = prev(ro_cnt) and ro_cnt = 0));
 
     process (clk, rst_n)
         variable r  : unsigned(8 downto 0);
@@ -264,6 +283,7 @@ begin
         variable qb : std_logic;
         variable k  : natural range 0 to 3;
         variable dp : unsigned(15 downto 0);
+        variable rc : unsigned(13 downto 0);
     begin
         if rst_n = '0' then
             sel     <= (others => (others => '0'));
@@ -285,6 +305,10 @@ begin
             dfq     <= (others => '0');
             c0      <= (others => '0');
             pulse   <= '0';
+            ring_run <= '0';
+            ro_s    <= (others => '1');  --the divider's output from reset
+            ro_cnt  <= (others => '0');
+            ro_val  <= (others => '0');
         elsif rising_edge(clk) then
             for c in 0 to NCH - 1 loop
                 if hit_v(c) = '1' then
@@ -313,6 +337,19 @@ begin
                     cal <= mx;
                 end if;
                 mx <= (others => '0');
+            end if;
+            --the ring's rate: its edges either way in the same window. a
+            --ring slow enough to sample has under 2^14 of them
+            ro_s <= ro_s(1 downto 0) & ring_q;
+            rc   := ro_cnt;
+            if ro_s(2) /= ro_s(1) then
+                rc := rc + 1;
+            end if;
+            if win = 0 then
+                ro_val <= rc;
+                ro_cnt <= (others => '0');
+            else
+                ro_cnt <= rc;
             end if;
 
             --2^16 / cal, one quotient bit a clock, over and over
@@ -357,6 +394,7 @@ begin
                         dauto      <= wdat(10);
                         interleave <= wdat(11);
                         bg_cal     <= wdat(12);
+                        ring_run   <= wdat(13);
                         c0         <= unsigned(wdat(9 downto 8));
                         --the test pulse, one edge a write, a flop's delay
                         --after the clock on every line it is picked on
@@ -383,7 +421,7 @@ begin
                         when 13 => rdat <= "000" & std_logic_vector(sel(2)) & "000"
                                            & std_logic_vector(sel(1));
                         when 14 => rdat <= "00000" & std_logic_vector(recip);
-                        when 15 => rdat <= pulse & "00" & bg_cal & interleave & dauto
+                        when 15 => rdat <= pulse & "0" & ring_run & bg_cal & interleave & dauto
                                            & std_logic_vector(c0) & std_logic_vector(dval);
                         when others => null;
                     end case;

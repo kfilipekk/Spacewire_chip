@@ -5,22 +5,28 @@
 --ui[2:0] and uo[0] are reserved for a wrapper's host bus, ui[3] the pps,
 --host_irq (also uo[1]) is high while any engine has something in its rx fifo,
 --in tmr mode an engine is named in the fault register, or a breakpoint hit.
+--with fault_pin set, uo[6] is high only while an engine is named, in tmr mode.
 --pin 4 leaves on uo[2] through the time unit's dtc, a delay of a fraction of
 --a clock; pin 9 leaves on uo[7], or the 1-bit sigma-delta dac when enabled.
 --
 --host map, 16 bit words:
 --  0x0000-0x00ff  program, bank b at 64 * b
---  0x8000 id, 0x8001 scratch, 0x8002 rev (0x0330), 0x8003 cap
+--  0x8000 id, 0x8001 scratch, 0x8002 rev (0x0340), 0x8003 cap
 --  0x8004 spi_cfg: 0 crc_en, 1 crc_err (w1c), 15:8 crc_cnt
 --  0x8005 wdt_load (r: wdt_cnt), 0x8006 wdt_ctrl: 0 en, 1 mode, 2 auto,
 --         5:4 presc, 8 fired (w1c), 9 safe, 15 kick
 --  0x8007 wr_cnt: host words written, 7:0, wraps, read only
+--  0x8008 ring_cnt: the ring's edges either way in the last 16384 clocks,
+--         13:0, read only
+--  0x8009 cap2: v3.4 feature bits, read only
 --  0x8020-0x802f time unit, see tdc.vhdl
 --  0x8010/11 pin out, 0x8012/13 pin dirs, 0x8014/15 open drain, lo/hi
 --  0x8016 engine enables, one bit each, so engines start on one clock
 --  0x8017 pin 19 is pin 4:0 xor (bit 15=0) or and (bit 15=1) pin 12:8
---  0x8018 tmr: 0 tmr mode. reads 6:4 the engines named off the vote,
---         8 the write lock open
+--  0x8018 tmr: 0 tmr mode, 1 fault_pin (uo[6] shows the fault),
+--         13:12 fault_inj (write only: 1/2/3 flips copy 0/1/2 pin 4 while
+--         tmr stays on and no fault is active).
+--         reads 6:4 the engines named off the vote, 8 the write lock open
 --  0x8019 resync: all three restart on one clock at pc 13:8, fifos
 --         emptied, fault cleared, 0 runs them
 --  0x801a seu count, engines newly named off the vote, saturating
@@ -165,6 +171,7 @@ architecture rtl of pemu_core is
     signal t_stamp       : u32_arr(0 to NCH - 1);
     signal t_dat         : std_logic_vector(15 downto 0);
     signal t_sel, t_rd   : std_logic;
+    signal ring_cnt      : unsigned(13 downto 0);
     --uo[2]'s dtc: the host's code or engine 0's fraction of t, loaded into
     --dsel only on the clock the pin changes, never mid edge
     signal dsel, dnext   : unsigned(7 downto 0);
@@ -176,6 +183,7 @@ architecture rtl of pemu_core is
     --make of its copy of the pins, and the engines off the vote
     signal tgt           : std_logic_vector(ENGINES_N - 1 downto 0);
     signal tmr, quiet    : std_logic;
+    signal fault_pin     : std_logic;  --uo[6] shows the fault instead of pin 8
     signal n_o, n_d      : u32_arr(0 to ENGINES_N - 1);
     signal odd, tmr_fault : std_logic_vector(ENGINES_N - 1 downto 0);
     signal seu_cnt       : unsigned(15 downto 0);
@@ -198,8 +206,20 @@ architecture rtl of pemu_core is
     signal cfg_we        : std_logic_vector(ENGINES_N - 1 downto 0);
     signal rq            : std_logic_vector(1 downto 0);
     signal irq_any       : std_logic;
+    --the flops that alone can stop or unvote the pads, three kept copies
+    --each, voted, all taking the next value of the vote
+    signal ctl_n, ctl_v  : std_logic_vector(3 downto 0);
 
     component pin_copies is
+        generic (W : natural);
+        port (
+            clk, rst_n : in std_logic;
+            d : in  std_logic_vector(W - 1 downto 0);
+            q : out std_logic_vector(W - 1 downto 0)
+        );
+    end component;
+
+    component tmr_copies is
         generic (W : natural);
         port (
             clk, rst_n : in std_logic;
@@ -416,7 +436,7 @@ begin
             ch2_trim => ch2_trim,
             dout => dtc_q, a => addr(3 downto 0),
             we => we and t_sel, re => re and t_sel, wdat => wdat, rdat => t_dat,
-            hit => t_hit, rise => t_rise, stamp => t_stamp
+            hit => t_hit, rise => t_rise, stamp => t_stamp, ring_cnt => ring_cnt
         );
 
     u_uo3_trim : vernier_trim
@@ -511,6 +531,16 @@ begin
             dc(c)  := host_pin(dc(c), addr, 16#8012#, we, unsigned(wdat));
             odc(c) := host_pin(odc(c), addr, 16#8014#, we, unsigned(wdat));
         end loop;
+        --bist fault injector: 0x8018 bits 13:12 (1/2/3 -> copy 0/1/2) flips
+        --pin 4 of one copy only while tmr stays on and no fault is active
+        if we = '1' and addr = x"8018" and tmr = '1' and wdat(0) = '1'
+           and odd = (odd'range => '0') and tmr_fault = (tmr_fault'range => '0') then
+            for c in 0 to ENGINES_N - 1 loop
+                if unsigned(wdat(13 downto 12)) = c + 1 then
+                    oc(c)(4) := not oc(c)(4);
+                end if;
+            end loop;
+        end if;
         oc_n <= oc; dc_n <= dc; od_n <= odc;
     end process;
 
@@ -525,6 +555,38 @@ begin
     u_pins : pin_copies
         generic map (W => 30 * ENGINES_N)
         port map (clk => clk, rst_n => rst, d => cp_d, q => cp_q);
+
+    --the next value of each voted control flop, from the vote
+    ctl_p : process (all)
+        variable sf, tm, lo, fp : std_logic;
+    begin
+        sf := wdt_safe; tm := tmr; lo := lk_open; fp := fault_pin;
+        if wdt_exp = '1' and wdt_mode = '0' then
+            sf := '1';
+        end if;
+        --two consecutive writes open the lock, an engine running shuts it
+        if we = '1' and addr = x"801b" and lk_arm = '1' and wdat = x"005a" then
+            lo := '1';
+        end if;
+        if (or enable) = '1' then
+            lo := '0';
+        end if;
+        if we = '1' and addr = x"8006" and (wdat(0) = '0' or wdat(15) = '1') then
+            sf := '0';
+        end if;
+        if we = '1' and addr = x"8018" then
+            tm := wdat(0);
+            fp := wdat(1);
+        end if;
+        ctl_n <= fp & lo & tm & sf;
+    end process;
+    u_ctl : tmr_copies
+        generic map (W => 4)
+        port map (clk => clk, rst_n => rst, d => ctl_n, q => ctl_v);
+    wdt_safe  <= ctl_v(0);
+    tmr       <= ctl_v(1);
+    lk_open   <= ctl_v(2);
+    fault_pin <= ctl_v(3);
 
     main : process (clk, rst)
         variable nv : u32;
@@ -562,7 +624,6 @@ begin
             wdt_auto  <= '0';
             wdt_presc <= "00";
             wdt_fired <= '0';
-            wdt_safe  <= '0';
             ch2_trim  <= to_unsigned(1, 4);
             uo3_trim  <= (others => '0');
             dac_val <= (others => '0');
@@ -572,12 +633,10 @@ begin
             dac_out <= '0';
             rst_eng <= (others => '0');
             flush   <= '0';
-            tmr     <= '0';
             quiet   <= '0';
             tmr_fault <= (others => '0');
             seu_cnt <= (others => '0');
             lk_arm  <= '0';
-            lk_open <= '0';
             rq      <= "00";
             ew      <= (others => (others => '0'));
             ew_on   <= (others => '0');
@@ -625,7 +684,6 @@ begin
                         wdt_fired <= '1';
                         wdt_cnt   <= wdt_load;
                         if wdt_mode = '0' then
-                            wdt_safe <= '1';
                             enable   <= (others => '0');
                             en_q     <= (others => '0');
                         else
@@ -681,15 +739,8 @@ begin
                     seu_cnt <= seu_cnt + 1;
                 end if;
             end if;
-            --two consecutive writes open the lock, an engine running shuts it
             if we = '1' then
                 lk_arm <= to_std(addr = x"801b" and wdat = x"00a5");
-                if addr = x"801b" and lk_arm = '1' and wdat = x"005a" then
-                    lk_open <= '1';
-                end if;
-            end if;
-            if (or enable) = '1' then
-                lk_open <= '0';
             end if;
             if re = '1' then
                 e := eng_of(addr);
@@ -716,15 +767,11 @@ begin
                         wdt_mode  <= wdat(1);
                         wdt_auto  <= wdat(2);
                         wdt_presc <= w(5 downto 4);
-                        if wdat(0) = '0' then
-                            wdt_safe <= '0';
-                        end if;
                         if wdat(8) = '1' then
                             wdt_fired <= '0';
                         end if;
                         if wdat(15) = '1' then
                             wdt_cnt   <= wdt_load;
-                            wdt_safe  <= '0';
                             wdt_fired <= '0';
                         end if;
                     when 16#8016# =>
@@ -734,7 +781,6 @@ begin
                         xa    <= w(4 downto 0);
                         xb    <= w(12 downto 8);
                         x_and <= wdat(15);
-                    when 16#8018# => tmr <= wdat(0);
                     when 16#8019# =>
                         enable   <= (others => wdat(0));
                         start_pc <= (others => w(13 downto 8));
@@ -791,6 +837,8 @@ begin
                     when 16#8004# => reg_dat <= std_logic_vector(spi_crc_cnt) & "000000" & spi_crc_err & spi_crc_en;
                     when 16#8005# => reg_dat <= x"00" & std_logic_vector(wdt_cnt);
                     when 16#8007# => reg_dat <= x"00" & std_logic_vector(wr_cnt);
+                    when 16#8008# => reg_dat <= "00" & std_logic_vector(ring_cnt);
+                    when 16#8009# => reg_dat <= x"00" & CAP2_MASK;
                     when 16#8006# => reg_dat <= "000000" & wdt_safe & wdt_fired & "00" & std_logic_vector(wdt_presc) & "0" & wdt_auto & wdt_mode & wdt_en;
                     when 16#8010# => reg_dat <= std_logic_vector(pin_out(15 downto 0));
                     when 16#8011# => reg_dat <= "00000000000000" & std_logic_vector(pin_out(17 downto 16));
@@ -798,7 +846,7 @@ begin
                     when 16#8013# => reg_dat <= "00000000000000" & std_logic_vector(pin_dir(17 downto 16));
                     when 16#8016# => reg_dat <= std_logic_vector(resize(unsigned(enable), 16));
                     when 16#8017# => reg_dat <= x_and & "00" & std_logic_vector(xb) & "000" & std_logic_vector(xa);
-                    when 16#8018# => reg_dat <= "0000000" & lk_open & "0" & std_logic_vector(resize(unsigned(tmr_fault), 3)) & "000" & tmr;
+                    when 16#8018# => reg_dat <= "0000000" & lk_open & "0" & std_logic_vector(resize(unsigned(tmr_fault), 3)) & "00" & fault_pin & tmr;
                     when 16#801a# => reg_dat <= std_logic_vector(seu_cnt);
                     when 16#801c# => reg_dat <= std_logic_vector(dac_val);
                     when 16#801d# => reg_dat <= "00000000000000" & dac_auto & dac_en;
@@ -871,7 +919,9 @@ begin
     pin_dir <= (maj3(dir_c) and VOTE_D) or (dir_c(0) and not VOTE_D);
     pin_od  <= (maj3(od_c) and VOTE_D) or (od_c(0) and not VOTE_D);
     uo_out(3) <= uo3_q;
-    uo_out(6 downto 4) <= (others => '0') when wdt_safe = '1' else std_logic_vector(pin_out(8 downto 6));
+    uo_out(5 downto 4) <= "00" when wdt_safe = '1' else std_logic_vector(pin_out(7 downto 6));
+    --with fault_pin set uo[6] is high while an engine is named off the vote
+    uo_out(6) <= '0' when wdt_safe = '1' else (tmr and (or tmr_fault)) when fault_pin = '1' else pin_out(8);
     uo_out(7) <= '0' when wdt_safe = '1' else dac_out when dac_en = '1' else pin_out(9);
     uio_out <= pad_out(pin_out, pin_od);
     uio_oe  <= (others => '0') when wdt_safe = '1' else pad_oe(pin_out, pin_dir, pin_od);
@@ -891,6 +941,12 @@ begin
     --psl wr_cnt_up : assert always (rst = '1' and we = '1') -> next (rst = '0' or wr_cnt = prev(wr_cnt) + 1);
     --psl wr_cnt_holds : assert always (rst = '1' and we = '0') -> next (rst = '0' or wr_cnt = prev(wr_cnt));
     --psl crc_bad_sets_err : assert always (rst = '1' and crc_bad = '1' and we = '0') -> next (rst = '0' or (spi_crc_err = '1' and host_irq = '1'));
+    --v3.4: the voted control flops reset to 0, so the fault pin is off by
+    --default, and take the host's writes (the vote is formal/tmr.sby's)
+    --psl ctl_reset : assert always rst = '0' -> (wdt_safe = '0' and tmr = '0' and lk_open = '0' and fault_pin = '0');
+    --psl tmr_write : assert always (rst = '1' and we = '1' and addr = x"8018") -> next (rst = '0' or (tmr = prev(wdat(0)) and fault_pin = prev(wdat(1))));
+    --psl fault_pin_off : assert always fault_pin = '0' -> uo_out(6) = (pin_out(8) and not wdt_safe);
+    --psl fault_pin_shows : assert always (fault_pin = '1' and tmr = '1' and wdt_safe = '0') -> uo_out(6) = to_std(tmr_fault /= "000");
 
     --tmr, also formal/top.sby: two engines that agree, with their copies,
     --set the pins that reach a pad whatever the third does, and the fault
@@ -907,12 +963,21 @@ begin
         --the copies: two that agree are the pads whatever the third holds, in
         --either mode. in tmr mode a copy off the vote names its engine, and
         --with tmr off copies that agree stay together
-        --psl pad_pair_01 : assert always (wdt_safe = '0' and ((out_c(0) xor out_c(1)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(1)) and VOTE_D) = 0 and ((od_c(0) xor od_c(1)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(0)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
-        --psl pad_pair_02 : assert always (wdt_safe = '0' and ((out_c(0) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(0) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(0)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
-        --psl pad_pair_12 : assert always (wdt_safe = '0' and ((out_c(1) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(1) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(1) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(6 downto 3) = std_logic_vector(out_c(1)(8 downto 5)) and (dac_en = '1' or uo_out(7) = out_c(1)(9)) and pin_out(9 downto 4) = out_c(1)(9 downto 4) and uio_out = pad_out(out_c(1), od_c(1)) and uio_oe = pad_oe(out_c(1), dir_c(1), od_c(1)));
+        --psl pad_pair_01 : assert always (wdt_safe = '0' and ((out_c(0) xor out_c(1)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(1)) and VOTE_D) = 0 and ((od_c(0) xor od_c(1)) and VOTE_D) = 0) -> (uo_out(5 downto 3) = std_logic_vector(out_c(0)(7 downto 5)) and (fault_pin = '1' or uo_out(6) = out_c(0)(8)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
+        --psl pad_pair_02 : assert always (wdt_safe = '0' and ((out_c(0) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(0) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(0) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(5 downto 3) = std_logic_vector(out_c(0)(7 downto 5)) and (fault_pin = '1' or uo_out(6) = out_c(0)(8)) and (dac_en = '1' or uo_out(7) = out_c(0)(9)) and pin_out(9 downto 4) = out_c(0)(9 downto 4) and uio_out = pad_out(out_c(0), od_c(0)) and uio_oe = pad_oe(out_c(0), dir_c(0), od_c(0)));
+        --psl pad_pair_12 : assert always (wdt_safe = '0' and ((out_c(1) xor out_c(2)) and VOTE_O) = 0 and ((dir_c(1) xor dir_c(2)) and VOTE_D) = 0 and ((od_c(1) xor od_c(2)) and VOTE_D) = 0) -> (uo_out(5 downto 3) = std_logic_vector(out_c(1)(7 downto 5)) and (fault_pin = '1' or uo_out(6) = out_c(1)(8)) and (dac_en = '1' or uo_out(7) = out_c(1)(9)) and pin_out(9 downto 4) = out_c(1)(9 downto 4) and uio_out = pad_out(out_c(1), od_c(1)) and uio_oe = pad_oe(out_c(1), dir_c(1), od_c(1)));
         --psl copy_names_0 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(0) xor pin_out) and VOTE_O) /= 0 or ((dir_c(0) xor pin_dir) and VOTE_D) /= 0 or ((od_c(0) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(0) = '1');
         --psl copy_names_1 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(1) xor pin_out) and VOTE_O) /= 0 or ((dir_c(1) xor pin_dir) and VOTE_D) /= 0 or ((od_c(1) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(1) = '1');
         --psl copy_names_2 : assert always (tmr = '1' and quiet = '0' and rst_eng = "000" and (((out_c(2) xor pin_out) and VOTE_O) /= 0 or ((dir_c(2) xor pin_dir) and VOTE_D) /= 0 or ((od_c(2) xor pin_od) and VOTE_D) /= 0)) -> next (rst = '0' or tmr_fault(2) = '1');
+        --psl fault_pin_names : assert always (fault_pin = '1' and tmr = '1' and quiet = '0' and rst_eng = "000" and odd /= "000" and we = '0') -> next (rst = '0' or wdt_safe = '1' or uo_out(6) = '1');
+        --bist fault injector: single-copy flip leaves voted output unchanged,
+        --names the chosen copy on the next clock, and is blocked while a fault
+        --is already active
+        --psl bist_pad_clean : assert always (we = '1' and addr = x"8018" and tmr = '1' and wdat(0) = '1' and odd = "000" and tmr_fault = "000" and rst_eng = "000") -> ((maj3(oc_n) xor maj3(n_o)) and VOTE_O) = 0;
+        --psl bist_flips_0 : assert always (rst = '1' and we = '1' and addr = x"8018" and tmr = '1' and wdat(0) = '1' and odd = "000" and tmr_fault = "000" and rst_eng = "000" and wdat(13 downto 12) = "01") -> next (rst = '0' or ((out_c(0) xor pin_out) and VOTE_O) /= 0);
+        --psl bist_flips_1 : assert always (rst = '1' and we = '1' and addr = x"8018" and tmr = '1' and wdat(0) = '1' and odd = "000" and tmr_fault = "000" and rst_eng = "000" and wdat(13 downto 12) = "10") -> next (rst = '0' or ((out_c(1) xor pin_out) and VOTE_O) /= 0);
+        --psl bist_flips_2 : assert always (rst = '1' and we = '1' and addr = x"8018" and tmr = '1' and wdat(0) = '1' and odd = "000" and tmr_fault = "000" and rst_eng = "000" and wdat(13 downto 12) = "11") -> next (rst = '0' or ((out_c(2) xor pin_out) and VOTE_O) /= 0);
+        --psl bist_blocked_when_fault : assert always (rst = '1' and we = '1' and addr = x"8018" and tmr = '1' and tmr_fault /= "000" and rst_eng = "000" and ((n_o(0) xor n_o(1)) and VOTE_O) = 0) -> next (rst = '0' or ((out_c(0) xor out_c(1)) and VOTE_O) = 0);
         --psl copies_stay_equal : assert always (tmr = '0' and out_c(0) = out_c(1) and out_c(1) = out_c(2) and dir_c(0) = dir_c(1) and dir_c(1) = dir_c(2) and od_c(0) = od_c(1) and od_c(1) = od_c(2)) -> next (out_c(0) = out_c(1) and out_c(1) = out_c(2) and dir_c(0) = dir_c(1) and dir_c(1) = dir_c(2) and od_c(0) = od_c(1) and od_c(1) = od_c(2));
         --and no latch is written with the lock shut or an engine running
         --psl lock_shuts_latches : assert always (lk_open = '0' or enable /= "000") -> (prog_we = '0' and cfg_we = "000");
