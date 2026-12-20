@@ -159,6 +159,7 @@ def collect():
              ("REV", r"(0x[0-9a-f]+) rev\b"), ("CAP", r"(0x[0-9a-f]+) cap\b"),
              ("SPI_CFG", r"(0x[0-9a-f]+) spi_cfg:"), ("WDT_LOAD", r"(0x[0-9a-f]+) wdt_load"),
              ("WDT_CTRL", r"(0x[0-9a-f]+) wdt_ctrl:"), ("WR_CNT", r"(0x[0-9a-f]+) wr_cnt:"),
+             ("RING_CNT", r"(0x[0-9a-f]+) ring_cnt:"), ("CAP2", r"(0x[0-9a-f]+) cap2:"),
              ("PIN_OUT", r"(0x[0-9a-f]+)/\w+ pin out"), ("PIN_DIR", r"(0x[0-9a-f]+)/\w+ pin dirs"),
              ("OPEN_DRAIN", r"(0x[0-9a-f]+)/\w+ open drain"), ("ENABLE", r"(0x[0-9a-f]+) engine enables"),
              ("XOR", r"(0x[0-9a-f]+) pin 19 is"), ("TMR", r"(0x[0-9a-f]+) tmr:"),
@@ -170,7 +171,7 @@ def collect():
     addr = {}
     for name, rx in named:
         addr[name] = int(re.search(rx, topt).group(1), 16)
-    for name in ("REV", "CAP", "SPI_CFG", "WDT_LOAD", "WDT_CTRL", "WR_CNT",
+    for name in ("REV", "CAP", "SPI_CFG", "WDT_LOAD", "WDT_CTRL", "WR_CNT", "RING_CNT", "CAP2",
                  "TMR", "RESYNC", "SEU", "LOCK", "DAC_VAL", "DAC_CTRL", "DBG_STEP", "TRIM"):
         agree(name, addr[name], P[name])
     agree("tdc_cal trim", addr["TRIM"], T["TRIM_REG"])
@@ -181,6 +182,12 @@ def collect():
     rev_val = int(re.search(r'constant HW_REV\s*:[^=]+:=\s*x"([0-9a-fA-F]+)"', pkg_src).group(1), 16)
     cap_mask = int(re.search(r'constant CAP_MASK\s*:[^=]+:=\s*x"([0-9a-fA-F]+)"', pkg_src).group(1), 16)
     cap_val = (sizes["ENGINES"] << 12) | cap_mask
+    cap2_val = int(re.search(r'constant CAP2_MASK\s*:[^=]+:=\s*x"([0-9a-fA-F]+)"', pkg_src).group(1), 16)
+    agree("cap2", cap2_val, pemu.Pemu(Bus(cap2_val).xfer).cap2())
+    m = re.search(r"ring_cnt: .*?16384 clocks,\s+(\d+):(\d+)", topt, re.S)
+    ring_bits = (int(m.group(2)), int(m.group(1)))
+    agree("ring count window", 16384, P["RING_WIN"])
+    agree("ring count", pemu.Pemu(Bus(0xFFFF).xfer).ring_count(), (1 << (ring_bits[1] + 1)) - 1)
 
     #0x8017 pin 19 xor/and
     m = re.search(r"pin 19 is pin (\d+:\d+) xor \(bit (\d+)=0\) or and \(bit (\d+)=1\) pin (\d+:\d+)", topt)
@@ -206,6 +213,14 @@ def collect():
     agree("tmr fault bits", bits(m.group(1)), fault)
     agree("tmr lock bit", int(m.group(2)), lock_open[0])
     tmr_on = int(re.search(r"tmr: (\d+) tmr mode", topt).group(1))
+    fault_pin = agree("fault pin", int(re.search(r"tmr: \d+ tmr mode, (\d+) fault_pin", topt).group(1)),
+                      lowbit(P["FAULT_PIN"]))
+    agree("fault pin read", probe_status("tmr_status", "fault_pin"), (fault_pin, fault_pin))
+    fault_inj = bits(re.search(r"(\d+:\d+) fault_inj", topt).group(1))
+    agree("fault inj shift", fault_inj[0], P["FAULT_INJ_SHIFT"])
+    bus = Bus(1)
+    pemu.Pemu(bus.xfer).inject_fault(0)
+    agree("fault inj write", bus.writes[0], (addr["TMR"], [1 | (1 << fault_inj[0])]))
     bus = Bus()
     pemu.Pemu(bus.xfer).resync(1, True)
     rs = bus.writes[0][1][0]
@@ -389,6 +404,8 @@ def collect():
     tu["BG_CAL_BIT"] = agree("bg_cal",
                              int(re.search(r"bg_cal (\d+)", tu_text).group(1)),
                              lowbit(T["BG_CAL_BIT"]))
+    tu["RING_RUN_BIT"] = agree("ring_run", int(re.search(r"ring_run (\d+)", tu_text).group(1)),
+                               lowbit(P["RING_RUN"]))
     tu["DTC_PIN"] = D["PIN"]
     tu["PPS_PIN"] = agree("pps", P["PPS_PIN"], isa.PPS)
 
@@ -407,11 +424,13 @@ def collect():
         "id_val": id_val,
         "rev_val": rev_val,
         "cap_val": cap_val,
+        "cap2_val": cap2_val,
+        "ring_bits": ring_bits,
         "spi_cfg": spi_cfg_bits,
         "wdt": wdt_bits,
         "trim": trim_bits,
         "pin19": pin19,
-        "tmr": {"on": tmr_on, "fault": fault, "open": lock_open[0]},
+        "tmr": {"on": tmr_on, "fault": fault, "open": lock_open[0], "pin": fault_pin, "inj": fault_inj},
         "resync": {"run": lowbit(rs & 1), "pc": (pc_lo, pc_hi)},
         "lock": keys,
         "dac": {"en": dac_en, "auto": dac_auto},
@@ -463,6 +482,8 @@ def build(spec=None):
     d("ID_VALUE", s["id_val"])
     d("REV_VALUE", s["rev_val"])
     d("CAP_VALUE", s["cap_val"])
+    d("CAP2_VALUE", s["cap2_val"])
+    d("RING_CNT_MASK", (1 << (s["ring_bits"][1] + 1)) - 1)
     put("")
 
     #0x8004 spi_cfg, 0x8005/06 wdt, 0x801f trim
@@ -500,9 +521,12 @@ def build(spec=None):
     tmr, rs = s["tmr"], s["resync"]
     put("//0x%04x tmr, 0x%04x resync, 0x%04x write lock" % (addr["TMR"], addr["RESYNC"], addr["LOCK"]))
     n("TMR_MODE_BIT", tmr["on"])
+    n("TMR_FAULT_PIN_BIT", tmr["pin"])
     n("TMR_FAULT_SHIFT", tmr["fault"][0])
     d("TMR_FAULT_MASK", (1 << (tmr["fault"][1] - tmr["fault"][0] + 1)) - 1)
     n("TMR_OPEN_BIT", tmr["open"])
+    n("TMR_FAULT_INJ_SHIFT", tmr["inj"][0])
+    d("TMR_FAULT_INJ_MASK", (1 << (tmr["inj"][1] - tmr["inj"][0] + 1)) - 1)
     n("RESYNC_RUN_BIT", rs["run"])
     n("RESYNC_PC_SHIFT", rs["pc"][0])
     d("LOCK_KEY1", s["lock"][0])
@@ -570,6 +594,7 @@ def build(spec=None):
     n("TU_DTC_AUTO_BIT", tu["DTC_AUTO_BIT"])
     n("TU_TDC_INTERLEAVE_BIT", tu["TDC_INTERLEAVE_BIT"])
     n("TU_BG_CAL_BIT", tu["BG_CAL_BIT"])
+    n("TU_RING_RUN_BIT", tu["RING_RUN_BIT"])
     n("DTC_BITS", tu["DTC_BITS"])
     n("DTC_PIN", tu["DTC_PIN"])
     n("PPS_PIN", tu["PPS_PIN"])
@@ -659,6 +684,12 @@ def build_rdl(spec=None):
     _rdl_reg(out, 4, "cap", 2 * addr["CAP"],
              [("val", 0, 15, "r", s["cap_val"])],
              "spi 0x%04x engine count and capability bitmask" % addr["CAP"])
+    _rdl_reg(out, 4, "cap2", 2 * addr["CAP2"],
+             [("val", 0, 15, "r", s["cap2_val"])],
+             "spi 0x%04x v3.4 capability bitmask" % addr["CAP2"])
+    _rdl_reg(out, 4, "ring_cnt", 2 * addr["RING_CNT"],
+             [("count", s["ring_bits"][0], s["ring_bits"][1], "r", 0)],
+             "spi 0x%04x ring edges over the last 16384 clocks" % addr["RING_CNT"])
     _rdl_reg(out, 4, "spi_cfg", 2 * addr["SPI_CFG"], [
         ("crc_en", 0, 0, "rw", 0),
         ("crc_err", 1, 1, "rw", 0),
@@ -704,8 +735,10 @@ def build_rdl(spec=None):
     ], "spi 0x%04x pin 19 xor or and coincidence" % addr["XOR"])
     _rdl_reg(out, 4, "tmr", 2 * addr["TMR"], [
         ("mode", tmr["on"], tmr["on"], "rw", 0),
+        ("fault_pin", tmr["pin"], tmr["pin"], "rw", 0),
         ("fault", tmr["fault"][0], tmr["fault"][1], "r", 0),
         ("lock_open", tmr["open"], tmr["open"], "r", 0),
+        ("fault_inj", tmr["inj"][0], tmr["inj"][1], "w", 0),
     ], "spi 0x%04x tmr control and status" % addr["TMR"])
     _rdl_reg(out, 4, "resync", 2 * addr["RESYNC"], [
         ("run", rs["run"], rs["run"], "w", 0),
@@ -770,6 +803,7 @@ def build_rdl(spec=None):
         ("auto", tu["DTC_AUTO_BIT"], tu["DTC_AUTO_BIT"], "rw", 0),
         ("tdc_interleave", tu["TDC_INTERLEAVE_BIT"], tu["TDC_INTERLEAVE_BIT"], "rw", 0),
         ("bg_cal", tu["BG_CAL_BIT"], tu["BG_CAL_BIT"], "rw", 0),
+        ("ring_run", tu["RING_RUN_BIT"], tu["RING_RUN_BIT"], "rw", 0),
         ("pulse", tu["PULSE_BIT"], tu["PULSE_BIT"], "rw", 0),
     ], "spi 0x%04x dtc and tdc mode control" % (addr["TIME"] + tu["DTC"]))
     out.append("    } time_unit @ 0x%x;" % (2 * addr["TIME"]))
@@ -892,6 +926,8 @@ def build_ipxact(spec=None):
         ("scratch", addr["SCRATCH"], [("val", 0, 15, "rw", 0)], "scratch", 0),
         ("rev", addr["REV"], [("val", 0, 15, "r", s["rev_val"])], "silicon rev", s["rev_val"]),
         ("cap", addr["CAP"], [("val", 0, 15, "r", s["cap_val"])], "engines and cap mask", s["cap_val"]),
+        ("cap2", addr["CAP2"], [("val", 0, 15, "r", s["cap2_val"])], "v3.4 cap mask", s["cap2_val"]),
+        ("ring_cnt", addr["RING_CNT"], [("count", s["ring_bits"][0], s["ring_bits"][1], "r", 0)], "ring edges a window", 0),
         ("spi_cfg", addr["SPI_CFG"], [("crc_en", 0, 0, "rw", 0), ("crc_err", 1, 1, "rw", 0), ("crc_cnt", 8, 15, "r", 0)], "spi crc-8", 0),
         ("wdt_load", addr["WDT_LOAD"], [("val", 0, 7, "rw", 0xFF)], "wdt 8-bit reload/cnt", 0xFF),
         ("wdt_ctrl", addr["WDT_CTRL"], [("en", 0, 0, "rw", 0), ("mode", 1, 1, "rw", 0), ("auto_kick", 2, 2, "rw", 0),
@@ -905,8 +941,10 @@ def build_ipxact(spec=None):
         ("enable", addr["ENABLE"], [("en", 0, neng - 1, "rw", 0)], "engine enables", 0),
         ("pin_xor", addr["XOR"], [("pin_a", p19["a"][0], p19["a"][1], "rw", 0), ("pin_b", p19["b"][0], p19["b"][1], "rw", 0),
                                   ("mode_and", p19["and_bit"], p19["and_bit"], "rw", 0)], "pin 19 xor/and", 0),
-        ("tmr", addr["TMR"], [("mode", tmr["on"], tmr["on"], "rw", 0), ("fault", tmr["fault"][0], tmr["fault"][1], "r", 0),
-                              ("lock_open", tmr["open"], tmr["open"], "r", 0)], "tmr control", 0),
+        ("tmr", addr["TMR"], [("mode", tmr["on"], tmr["on"], "rw", 0), ("fault_pin", tmr["pin"], tmr["pin"], "rw", 0),
+                              ("fault", tmr["fault"][0], tmr["fault"][1], "r", 0),
+                              ("lock_open", tmr["open"], tmr["open"], "r", 0),
+                              ("fault_inj", tmr["inj"][0], tmr["inj"][1], "w", 0)], "tmr control", 0),
         ("resync", addr["RESYNC"], [("run", rs["run"], rs["run"], "w", 0), ("pc", rs["pc"][0], rs["pc"][1], "w", 0)], "tmr resync", 0),
         ("seu", addr["SEU"], [("count", 0, 15, "r", 0)], "saturating seu count", 0),
         ("lock", addr["LOCK"], [("key", 0, 15, "w", 0)], "latch write lock", 0),
@@ -946,6 +984,7 @@ def build_ipxact(spec=None):
         ("auto", tu["DTC_AUTO_BIT"], tu["DTC_AUTO_BIT"], "rw", 0),
         ("tdc_interleave", tu["TDC_INTERLEAVE_BIT"], tu["TDC_INTERLEAVE_BIT"], "rw", 0),
         ("bg_cal", tu["BG_CAL_BIT"], tu["BG_CAL_BIT"], "rw", 0),
+        ("ring_run", tu["RING_RUN_BIT"], tu["RING_RUN_BIT"], "rw", 0),
         ("pulse", tu["PULSE_BIT"], tu["PULSE_BIT"], "rw", 0),
     ], "dtc and tdc control", 0)
     out.append('      </ipxact:addressBlock>')

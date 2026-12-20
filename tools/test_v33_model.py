@@ -14,7 +14,7 @@ from iss import Chip  # noqa: E402
 
 def test_model_rev_cap_and_count():
     c = Chip()
-    assert c.host_read(0x8002) == 0x0330
+    assert c.host_read(0x8002) == 0x0340
     assert c.host_read(0x8003) == 0x3FFF
     assert c.host_read(0x8007) == 0
     for k in range(300):

@@ -31,6 +31,8 @@
 #define PEMU_WDT_LOAD                     0x8005
 #define PEMU_WDT_CTRL                     0x8006
 #define PEMU_WR_CNT                       0x8007
+#define PEMU_RING_CNT                     0x8008
+#define PEMU_CAP2                         0x8009
 #define PEMU_PIN_OUT                      0x8010
 #define PEMU_PIN_DIR                      0x8012
 #define PEMU_OPEN_DRAIN                   0x8014
@@ -47,8 +49,10 @@
 #define PEMU_TRIM                         0x801f
 #define PEMU_TIME                         0x8020
 #define PEMU_ID_VALUE                     0xc10c
-#define PEMU_REV_VALUE                    0x0330
+#define PEMU_REV_VALUE                    0x0340
 #define PEMU_CAP_VALUE                    0x3fff
+#define PEMU_CAP2_VALUE                   0x001f
+#define PEMU_RING_CNT_MASK                0x3fff
 
 //0x8004 spi_cfg, 0x8005 wdt_load, 0x8006 wdt_ctrl, 0x801f trim
 #define PEMU_SPI_CRC_EN_BIT               0
@@ -76,9 +80,12 @@
 
 //0x8018 tmr, 0x8019 resync, 0x801b write lock
 #define PEMU_TMR_MODE_BIT                 0
+#define PEMU_TMR_FAULT_PIN_BIT            1
 #define PEMU_TMR_FAULT_SHIFT              4
 #define PEMU_TMR_FAULT_MASK               0x0007
 #define PEMU_TMR_OPEN_BIT                 8
+#define PEMU_TMR_FAULT_INJ_SHIFT          12
+#define PEMU_TMR_FAULT_INJ_MASK           0x0003
 #define PEMU_RESYNC_RUN_BIT               0
 #define PEMU_RESYNC_PC_SHIFT              8
 #define PEMU_LOCK_KEY1                    0x00a5
@@ -244,6 +251,7 @@
 #define PEMU_TU_DTC_AUTO_BIT              10
 #define PEMU_TU_TDC_INTERLEAVE_BIT        11
 #define PEMU_TU_BG_CAL_BIT                12
+#define PEMU_TU_RING_RUN_BIT              13
 #define PEMU_DTC_BITS                     8
 #define PEMU_DTC_PIN                      4
 #define PEMU_PPS_PIN                      18

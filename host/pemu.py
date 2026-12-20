@@ -11,7 +11,13 @@ PPS_PIN = 18
 RING = 31  #channel 1 on pin 31 runs the ring oscillator
 ENGINES = 3
 REV, CAP, SPI_CFG, WDT_LOAD, WDT_CTRL = 0x8002, 0x8003, 0x8004, 0x8005, 0x8006
-WR_CNT = 0x8007
+WR_CNT, RING_CNT, CAP2 = 0x8007, 0x8008, 0x8009
+#0x8018 bit 1 puts the tmr fault on uo[6], 13:12 bist fault inject;
+#0x802f bit 13 runs the ring alone
+FAULT_PIN = 1 << 1
+FAULT_INJ_SHIFT = 12
+RING_RUN = 1 << 13
+RING_WIN, RING_DIV = 16384, 16  #clocks a count window, ring periods an edge
 TMR, RESYNC, SEU, LOCK = 0x8018, 0x8019, 0x801A, 0x801B
 DAC_VAL, DAC_CTRL, DBG_STEP, TRIM = 0x801C, 0x801D, 0x801E, 0x801F
 #command byte modes: HOLD keeps the address, FLIP alternates lo and hi of a
@@ -71,6 +77,7 @@ class Pemu:
         self.clock_hz = clock_hz
         self.enabled = 0
         self.crc_en = False
+        self.fpin = False
 
     #bus
     def write(self, addr, words, mode=0):
@@ -100,6 +107,11 @@ class Pemu:
 
     def cap(self):
         return self.read(CAP, 1)[0]
+
+    def cap2(self):
+        #v3.4 feature bits: 0 spi frame tmr, 1 control tmr, 2 fault pin,
+        #3 ring count, 4 tmr bist fault inject
+        return self.read(CAP2, 1)[0]
 
     #spi write crc-8 (ecss 0x07)
     def spi_crc(self, on=True, clear=False):
@@ -206,7 +218,7 @@ class Pemu:
         #tmr on, the program into all three banks, the configuration once
         #(in tmr mode it reaches all three), then all three started
         self.stop()
-        self.write(TMR, [1])
+        self.write(TMR, [1 | (FAULT_PIN if self.fpin else 0)])
         self.program(0, words, **cfg)
         for e in range(1, ENGINES):
             self.write(64 * e, list(words[:32]))
@@ -221,7 +233,23 @@ class Pemu:
         #the engines named off the vote since the last resync, the upsets
         #counted, and whether the write lock is open
         st, _, seu = self.read(TMR, 3)
-        return dict(fault=(st >> 4) & 7, seu=seu, open=(st >> 8) & 1)
+        return dict(fault=(st >> 4) & 7, seu=seu, open=(st >> 8) & 1,
+                    fault_pin=(st >> 1) & 1)
+
+    def fault_pin(self, on=True):
+        #uo[6] high while an engine is named off the vote, in tmr mode, in
+        #place of pin 8. tmr mode as it was
+        self.fpin = bool(on)
+        tmr = self.read(TMR, 1)[0] & 1
+        self.write(TMR, [tmr | (FAULT_PIN if on else 0)])
+
+    def inject_fault(self, copy):
+        #bist: flip pin 4 of copy 0..2 while keeping tmr and fault_pin as set;
+        #hardware ignores it if tmr is off or a fault is already active
+        if not 0 <= copy < ENGINES:
+            raise ValueError(copy)
+        st = self.read(TMR, 1)[0] & (1 | FAULT_PIN)
+        self.write(TMR, [st | ((copy + 1) << FAULT_INJ_SHIFT)])
 
     #pins the host drives itself, and open drain
     def pins(self, out=0, dirs=0, od=0):
@@ -269,6 +297,22 @@ class Pemu:
         codes = collect(self.read, n)
         self.tdc_pins(pin1, pin2)
         return codes
+
+    #the ring's rate on its own, no channel taken: its edges either way over
+    #each 16384 clock window
+    def ring_run(self, on=True):
+        #the test pulse reads back on 15 and a 1 there flips it, so not that
+        v = self.read(TIME_BASE + 15, 1)[0] & ~(0x8000 | RING_RUN)
+        self.write(TIME_BASE + 15, [v | (RING_RUN if on else 0)])
+
+    def ring_count(self):
+        return self.read(RING_CNT, 1)[0] & 0x3FFF
+
+    def ring_period_ps(self, count=None):
+        #an edge is half the divider's period, 16 ring periods. none while
+        #the ring is off or has not had a whole window yet
+        n = self.ring_count() if count is None else count
+        return RING_WIN * 1e12 / self.clock_hz / (RING_DIV * n) if n else None
 
     def last_stamp(self, ch):
         #the channel's last stamp in clocks, its edge and how many so far

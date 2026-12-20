@@ -56,7 +56,7 @@
           <ipxact:addressOffset>0x4</ipxact:addressOffset>
           <ipxact:size>16</ipxact:size>
           <ipxact:access>read-only</ipxact:access>
-          <ipxact:reset><ipxact:value>0x0330</ipxact:value></ipxact:reset>
+          <ipxact:reset><ipxact:value>0x0340</ipxact:value></ipxact:reset>
           <ipxact:field>
             <ipxact:name>val</ipxact:name>
             <ipxact:bitOffset>0</ipxact:bitOffset>
@@ -75,6 +75,34 @@
             <ipxact:name>val</ipxact:name>
             <ipxact:bitOffset>0</ipxact:bitOffset>
             <ipxact:bitWidth>16</ipxact:bitWidth>
+            <ipxact:access>read-only</ipxact:access>
+          </ipxact:field>
+        </ipxact:register>
+        <ipxact:register>
+          <ipxact:name>cap2</ipxact:name>
+          <ipxact:description>v3.4 cap mask</ipxact:description>
+          <ipxact:addressOffset>0x12</ipxact:addressOffset>
+          <ipxact:size>16</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:reset><ipxact:value>0x001f</ipxact:value></ipxact:reset>
+          <ipxact:field>
+            <ipxact:name>val</ipxact:name>
+            <ipxact:bitOffset>0</ipxact:bitOffset>
+            <ipxact:bitWidth>16</ipxact:bitWidth>
+            <ipxact:access>read-only</ipxact:access>
+          </ipxact:field>
+        </ipxact:register>
+        <ipxact:register>
+          <ipxact:name>ring_cnt</ipxact:name>
+          <ipxact:description>ring edges a window</ipxact:description>
+          <ipxact:addressOffset>0x10</ipxact:addressOffset>
+          <ipxact:size>16</ipxact:size>
+          <ipxact:access>read-only</ipxact:access>
+          <ipxact:reset><ipxact:value>0x0000</ipxact:value></ipxact:reset>
+          <ipxact:field>
+            <ipxact:name>count</ipxact:name>
+            <ipxact:bitOffset>0</ipxact:bitOffset>
+            <ipxact:bitWidth>14</ipxact:bitWidth>
             <ipxact:access>read-only</ipxact:access>
           </ipxact:field>
         </ipxact:register>
@@ -306,6 +334,12 @@
             <ipxact:access>read-write</ipxact:access>
           </ipxact:field>
           <ipxact:field>
+            <ipxact:name>fault_pin</ipxact:name>
+            <ipxact:bitOffset>1</ipxact:bitOffset>
+            <ipxact:bitWidth>1</ipxact:bitWidth>
+            <ipxact:access>read-write</ipxact:access>
+          </ipxact:field>
+          <ipxact:field>
             <ipxact:name>fault</ipxact:name>
             <ipxact:bitOffset>4</ipxact:bitOffset>
             <ipxact:bitWidth>3</ipxact:bitWidth>
@@ -316,6 +350,12 @@
             <ipxact:bitOffset>8</ipxact:bitOffset>
             <ipxact:bitWidth>1</ipxact:bitWidth>
             <ipxact:access>read-only</ipxact:access>
+          </ipxact:field>
+          <ipxact:field>
+            <ipxact:name>fault_inj</ipxact:name>
+            <ipxact:bitOffset>12</ipxact:bitOffset>
+            <ipxact:bitWidth>2</ipxact:bitWidth>
+            <ipxact:access>write-only</ipxact:access>
           </ipxact:field>
         </ipxact:register>
         <ipxact:register>
@@ -709,6 +749,12 @@
           <ipxact:field>
             <ipxact:name>bg_cal</ipxact:name>
             <ipxact:bitOffset>12</ipxact:bitOffset>
+            <ipxact:bitWidth>1</ipxact:bitWidth>
+            <ipxact:access>read-write</ipxact:access>
+          </ipxact:field>
+          <ipxact:field>
+            <ipxact:name>ring_run</ipxact:name>
+            <ipxact:bitOffset>13</ipxact:bitOffset>
             <ipxact:bitWidth>1</ipxact:bitWidth>
             <ipxact:access>read-write</ipxact:access>
           </ipxact:field>

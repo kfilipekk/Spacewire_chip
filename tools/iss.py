@@ -194,6 +194,7 @@ class Chip:
         self.irq = 0
         self.pend = [[] for _ in range(NENG)]  #each engine's pin writes, a clock on the way
         self.tmr = False
+        self.fault_pin = False  #uo[6] shows the fault instead of pin 8
         self.fault = 0     #engines off the vote, sticky
         self.seu = 0       #engines newly named, saturating at 16 bits
         self.quiet = False
@@ -230,6 +231,10 @@ class Chip:
         self.pulse = 0
         self.pulse_edges = []            #(ps, level)
         self.ring_ps = None              #when the ring started, ps from clock 0
+        self.ring_run = False            #the ring on for its count alone
+        self.ro_s = [1, 1, 1]            #the ring's output, synchronised, newest first
+        self.ro_cnt = 0                  #its edges so far in this window
+        self.ro_val = 0                  #and in the last one, as 0x8008 reads
         self.hw = []                     #host writes landing at the end of this clock
         self.hist = []
         self.trace = []
@@ -273,6 +278,13 @@ class Chip:
     def host_irq(self):
         return int(any(e.rx for e in self.eng) or (self.tmr and bool(self.fault))
                    or bool(self.bp_hits()) or self.spi_crc_err or self.wdt_fired)
+
+    def uo6(self):
+        if self.wdt_safe:
+            return 0
+        if self.fault_pin:
+            return int(self.tmr and bool(self.fault))
+        return (self.out >> 8) & 1
 
     def uo7(self):
         if self.wdt_safe:
@@ -402,9 +414,9 @@ class Chip:
     def _ring_on(self):
         return (self.tdc_pin[1] == SRC_RING
                 or (not self.tdc_interleave and self.tdc_pin[2] == SRC_RING)
-                or self.ch0 == 1)
+                or self.ch0 == 1 or self.ring_run)
 
-    def _host_land(self, addr, w, en_was=None):
+    def _host_land(self, addr, w, en_was=None, tmr_was=False, odd_was=0, fault_was=0):
         if addr == 0x8004:
             self.spi_crc_en = bool(w & 1)
             if w >> 1 & 1:
@@ -428,6 +440,12 @@ class Chip:
                 self.wdt_fired = False
         elif addr == 0x8010:
             self.out_c = [(o & ~0xFFFF) | w for o in self.out_c]
+        elif addr == 0x8018:
+            inj = (w >> 12) & 3
+            if inj and tmr_was and (w & 1) and not odd_was and not fault_was and inj <= NENG:
+                self.out_c[inj - 1] ^= 1 << 4
+            self.tmr = bool(w & 1)
+            self.fault_pin = bool(w >> 1 & 1)
         elif addr == 0x8016:
             for e in self.eng:
                 e.enabled = bool(w >> e.idx & 1)
@@ -436,9 +454,7 @@ class Chip:
             self.xor_pins = (w & 31, (w >> 8) & 31)
             self.x_and = bool(w >> 15 & 1)
         elif addr == 0x8019:
-            for e in self.eng:
-                e.enabled = bool(w & 1)
-                e.bp_hit = False
+            self.resync((w >> 8) & 63, bool(w & 1))
         elif addr == 0x801C:
             self.dac_val = w & 0xFFFF
         elif addr == 0x801D:
@@ -480,6 +496,7 @@ class Chip:
             self.dtc_auto = bool(w >> 10 & 1)
             self.tdc_interleave = bool(w >> 11 & 1)
             self.bg_cal = bool(w >> 12 & 1)
+            self.ring_run = bool(w >> 13 & 1)
             if self.ring_ps is None and self._ring_on():
                 self.ring_ps = (self.n + 1) * PERIOD_PS
 
@@ -488,11 +505,17 @@ class Chip:
         if addr == 0x8000:
             return 0xC10C
         if addr == 0x8002:
-            return 0x0330
+            return 0x0340
         if addr == 0x8003:
             return (NENG << 12) | 0x0FFF
         if addr == 0x8007:
             return self.wr_cnt
+        if addr == 0x8008:
+            return self.ro_val
+        if addr == 0x8009:
+            return 0x001F
+        if addr == 0x8018:
+            return int(self.tmr) | (int(self.fault_pin) << 1) | (self.fault << 4)
         if addr == 0x8004:
             return (self.spi_crc_cnt << 8) | (int(self.spi_crc_err) << 1) | int(self.spi_crc_en)
         if addr == 0x8005:
@@ -524,7 +547,7 @@ class Chip:
                 14: self.recip,
                 15: self.dtc | (self.ch0 << 8) | (self.dtc_auto << 10)
                     | (self.tdc_interleave << 11) | (self.bg_cal << 12)
-                    | (self.pulse << 15)}[a]
+                    | (self.ring_run << 13) | (self.pulse << 15)}[a]
 
     def tb24(self):
         return (((self.n + self.tb0) & 0xFFFFFF) << isa.STAMP_FRAC) & M32
@@ -643,14 +666,16 @@ class Chip:
                             e.bp_hit = False
         was = self.out
         was_safe = self.wdt_safe
+        tmr_was = self.tmr
+        fault_was = self.fault
         #engine 0 moving pin 4 through its output register
         fw = any(not d and m >> DTC_PIN & 1 for m, v, d in writes[0])
-        self._pins(writes, req)
+        odd_was = self._pins(writes, req)
         code = self.dfq if self.dtc_auto and fw else self.dtc
         self.dfq = dfq
         for addr, w in self.hw:
             if addr == 0x8010:
-                self._host_land(addr, w, en_was)
+                self._host_land(addr, w, en_was, tmr_was, odd_was, fault_was)
         #the dtc takes its code on the clock pin 4 changes, the edge leaves
         #with the clock's end
         if (self.out ^ was) >> DTC_PIN & 1:
@@ -665,7 +690,7 @@ class Chip:
                                    now_u3, self.uo3_trim))
         for addr, w in self.hw:
             if addr != 0x8010:
-                self._host_land(addr, w, en_was)
+                self._host_land(addr, w, en_was, tmr_was, odd_was, fault_was)
         self.hw = []
         self.irq = (self.irq | irq_set) & ~irq_clr & 0xFF
         if req:
@@ -730,6 +755,7 @@ class Chip:
                 self.seu += 1
             self.fault |= odd
         self.quiet = bool(req)
+        return odd
 
     def _restart(self, e, pc, fifos):
         #state as at reset, the fifos as they were before this clock unless
@@ -764,6 +790,15 @@ class Chip:
             return (self.wave.init >> pin) & 1, None
         return lst[i - 1][1], int(lst[i - 1][0] * PERIOD_PS)
 
+    def _ring_q(self, t_ps):
+        #the divider's output just before t_ps, as a flop on the clock takes
+        #it: high from reset, falling first, the ring running on from when
+        #it first started
+        if self.ring_ps is None:
+            return 1
+        m = (t_ps - 1 - self.ring_ps) // (32 * RING_HALF_PS)
+        return 1 if m < 1 else 1 - m % 2
+
     def _tdc(self, n, advance=True):
         #the delay lines as the sims run them: an edge at whole picoseconds,
         #each tap tap_ps on. an edge shows once it is through the first tap,
@@ -797,6 +832,14 @@ class Chip:
                 if cal_en and self.cal_mx >= 32:
                     self._cal = self.cal_mx
                 self.cal_mx = 0
+            #the ring's edges either way over the same window, off its
+            #output synchronised at each clock edge
+            self.ro_s = [self._ring_q(now_ps)] + self.ro_s[:2]
+            rc = self.ro_cnt + (self.ro_s[1] ^ self.ro_s[2])
+            if self.cal_win == 0:
+                self.ro_val, self.ro_cnt = rc & 0x3FFF, 0
+            else:
+                self.ro_cnt = rc
             self.cal_win = (self.cal_win + 1) & 0x3FFF
             #2^16 / cal, one quotient bit a clock, over and over
             if self.div_step == 0:

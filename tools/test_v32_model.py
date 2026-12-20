@@ -15,7 +15,7 @@ PROG = os.path.join(os.path.dirname(__file__), "..", "programs")
 def test_rev_cap_and_trim_regs():
     c = iss.Chip()
     assert c.host_read(0x8000) == 0xC10C
-    assert c.host_read(0x8002) == 0x0330
+    assert c.host_read(0x8002) == 0x0340
     assert c.host_read(0x8003) == 0x3FFF
     assert c.host_read(0x801F) == 0x0001  #ch2_trim reset 1, uo3_trim reset 0
     c.host_write(0x801F, 0x00A5)

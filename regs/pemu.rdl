@@ -28,12 +28,20 @@ addrmap pemu {
     } scratch @ 0x10002;
     reg {
         desc = "spi 0x8002 silicon revision";
-        field { sw = r; } val[15:0] = 0x330;
+        field { sw = r; } val[15:0] = 0x340;
     } rev @ 0x10004;
     reg {
         desc = "spi 0x8003 engine count and capability bitmask";
         field { sw = r; } val[15:0] = 0x3fff;
     } cap @ 0x10006;
+    reg {
+        desc = "spi 0x8009 v3.4 capability bitmask";
+        field { sw = r; } val[15:0] = 0x1f;
+    } cap2 @ 0x10012;
+    reg {
+        desc = "spi 0x8008 ring edges over the last 16384 clocks";
+        field { sw = r; } count[13:0] = 0;
+    } ring_cnt @ 0x10010;
     reg {
         desc = "spi 0x8004 spi write crc-8 control and status";
         field { sw = rw; } crc_en[0:0] = 0;
@@ -91,8 +99,10 @@ addrmap pemu {
     reg {
         desc = "spi 0x8018 tmr control and status";
         field { sw = rw; } mode[0:0] = 0;
+        field { sw = rw; } fault_pin[1:1] = 0;
         field { sw = r; } fault[6:4] = 0;
         field { sw = r; } lock_open[8:8] = 0;
+        field { sw = w; } fault_inj[13:12] = 0;
     } tmr @ 0x10030;
     reg {
         desc = "spi 0x8019 tmr resync";
@@ -175,6 +185,7 @@ addrmap pemu {
             field { sw = rw; } auto[10:10] = 0;
             field { sw = rw; } tdc_interleave[11:11] = 0;
             field { sw = rw; } bg_cal[12:12] = 0;
+            field { sw = rw; } ring_run[13:13] = 0;
             field { sw = rw; } pulse[15:15] = 0;
         } dtc @ 0x1e;
     } time_unit @ 0x10040;
