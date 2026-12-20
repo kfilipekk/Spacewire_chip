@@ -30,6 +30,15 @@ makes over a window of 16384 clocks is the taps a clock, and the chip keeps
 2^16 over that for scaling. The host runs it now and then, or writes the
 number itself.
 
+Ring count (v3.4): the ring's own rate, without a channel. With 0x802f
+bit 13 set the ring runs on its own, and 0x8008 holds the edges of its
+divided output, rising and falling, over the last window of 16384 clocks,
+taken through a two flop synchroniser. An edge is 16 ring periods, so the
+ring's period is 16384 clocks over 16 times the count (`ring_period_ps` in
+`host/pemu.py`), a reading every 273 us at 60 MHz for heat, dose and
+ageing that leaves channel 0 on the PPS. The count is good while each half
+of the divided output lasts over a clock.
+
 Taps are uneven, so the host can also calibrate per tap (`host/tdc_cal.py`):
 ring codes fall in each code as often as its tap is wide, the running share
 is the code's time, and a stamp's fraction gives its code back exactly. On
@@ -62,7 +71,7 @@ Time unit registers, 16 bit words:
 | 0x802c | taps a clock, `cal`; the ring on channel 1 overwrites it every window |
 | 0x802d | channel 1 input 4:0, channel 2 input 12:8: a pin, or 29 the DTC's output, 30 the test pulse, 31 the ring |
 | 0x802e | reads 2^16 / cal; writes set `dtc_cal`, the DTC's units a clock for auto, 7:0 (93 from reset), which does not read back |
-| 0x802f | DTC code 7:0; channel 0 input 9:8: 0 the PPS, 1 the ring, 2 the test pulse; auto 10; `tdc_interleave` 11 (routes channel 1 through `half_tap` into channel 2); `bg_cal` 12 (channel 2 ring updates `cal` when channel 1 is not on the ring); writing bit 15 set flips the test pulse, which reads back on 15 |
+| 0x802f | DTC code 7:0; channel 0 input 9:8: 0 the PPS, 1 the ring, 2 the test pulse; auto 10; `tdc_interleave` 11 (routes channel 1 through `half_tap` into channel 2); `bg_cal` 12 (channel 2 ring updates `cal` when channel 1 is not on the ring); `ring_run` 13 (v3.4, the ring runs for the count at 0x8008 with no channel on it); writing bit 15 set flips the test pulse, which reads back on 15 |
 
 ## Registers
 
@@ -133,9 +142,11 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x0000-0x00ff | program memory, bank b at 64 * b, 32 words each |
 | 0x8000 | id, 0xc10c |
 | 0x8001 | scratch |
-| 0x8002 | silicon revision, read only, 0x0330 (v3.3) |
+| 0x8002 | silicon revision, read only, 0x0340 (v3.4) |
 | 0x8003 | capability, read only: 15:12 engine count, 11:0 feature bits (auto DTC, ch2 Vernier, background cal, uo[3] trim, FIFO join, DAC, debugger, pin 19 AND, TMR pins, SPI CRC-8, watchdog, write count); 0x3fff on the Tiny Tapeout build |
 | 0x8007 | write count, read only: 7:0 the host write words the SPI port took, wrapping. A frame cut short or turned away by the CRC never counts, so a host that reads it before and after a batch (`write_checked` in `host/pemu.py`) sees a write that went missing |
+| 0x8008 | ring count, read only (v3.4): 13:0 the ring's divided output edges, both ways, over the last 16384 clock window; 0 while it is off. 0x802f bit 13 runs the ring for it alone |
+| 0x8009 | capability 2, read only (v3.4): 0 SPI frame state TMR, 1 control flop TMR, 2 fault pin, 3 ring count, 4 TMR BIST fault injector; 0x001f |
 | 0x8004 | SPI write CRC-8. Write: 0 `crc_en`, 1 clears `crc_err` and the count. Read: 0 `crc_en`, 1 `crc_err` (sticky, raises uo[1]), 15:8 count of rejected frames, saturating |
 | 0x8005 | watchdog reload, 7:0. Write sets the reload value and the count; read gives the count |
 | 0x8006 | watchdog control. 0 enable, 1 mode (0 safe state, 1 TMR resync), 2 auto kick on any bus access, 5:4 prescaler (/16, /1024, /65536, /4194304 clocks a count), 15 kick (write only). Read: 8 `wdt_fired` (write 1 clears), 9 `wdt_safe` |
@@ -144,7 +155,7 @@ modes). Engine registers sit at 0x8100 + 0x20 * e.
 | 0x8014, 0x8015 | open drain |
 | 0x8016 | engine enables, one bit each |
 | 0x8017 | pin 19 coincidence: pin 4:0 xor pin 12:8 when bit 15 is 0, pin 4:0 and pin 12:8 when bit 15 is 1 |
-| 0x8018 | TMR. Write: 0 TMR mode. Read: 0 TMR mode, 6:4 engines named off the vote since the last resync, by their pins or their copy of the pin registers, 8 write lock open |
+| 0x8018 | TMR. Write: 0 TMR mode, 1 `fault_pin` (v3.4), 13:12 `fault_inj` (v3.4, write only: 1/2/3 flips pin 4 of copy 0/1/2 for live voter BIST while TMR stays on and no fault is active). Read: 0 TMR mode, 1 `fault_pin`, 6:4 engines named off the vote since the last resync, by their pins or their copy of the pin registers, 8 write lock open. With `fault_pin` set, uo[6] is high while TMR mode is on and an engine is named, and low otherwise, in place of pin 8; it is 0 from reset, so uo[6] is pin 8 unless the host asks |
 | 0x8019 | resync, write only: all three engines restart on one clock at PC 13:8 with empty FIFOs and the fault cleared; bit 0 runs them, 0 leaves them stopped |
 | 0x801a | upset count, read only: clocks on which an engine was newly named off the vote, 16 bits, stops at 0xffff, cleared by reset |
 | 0x801b | write lock, write only: 0xa5 then 0x5a on two consecutive bus writes opens it; it shuts when any engine is enabled |

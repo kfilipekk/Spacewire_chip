@@ -439,13 +439,39 @@ copy. What all three share is not voted:
   DTC's change detect can sample it on a clock edge
 - the logic into the copies is per copy, but each engine's pin registers
   and the host's write data fan out to all three
-- the clock, the reset and its synchroniser, the host SPI port and the host
-  registers (enables, TMR bit, fault, count)
+- the clock, the reset and its synchroniser, the host SPI port's shift
+  registers, strobes and CRC, and the host registers (enables, fault,
+  count), apart from what v3.4 votes, below
 - the input synchroniser, the timebase and the time unit, which all three
   engines read: an upset there reaches all three alike and is not seen
 - the eight IRQ flags, set and cleared by any engine
 - RX words, which come from the engine addressed, not a vote
 - pins that never reach a pad (outputs 0 to 3, directions 0 to 9)
+
+**Host port frame state and control flops (v3.4).** The gate level campaign
+found the TMR escapes left in the single copy SPI port's frame state and in
+three control flops. The port's bit count, read flag, address mode, word
+address and read fetch pipeline (27 bits) and the core's `wdt_safe`, `tmr`,
+`lk_open` and the new `fault_pin` (4 bits) are each three kept flops with
+a 2 of 3 vote on their outputs, `tmr_copies` in `src/pin_copies.v`, kept
+cells like the pin copies so yosys cannot merge them. The next state logic is one
+copy and reads the vote, and all three copies take its value, so an upset
+in one copy is outvoted on the clock it happens and written over on the
+next. With all three equal the vote is the one flop it replaced, so every
+plain mode and TMR test passes unchanged; `formal/tmr.sby` proves, from
+any copies, that two agreeing copies are the value whatever the third
+holds, that a clock later all three agree and that the vote is the last
+value in. In `formal/top.sby` the copies start equal and stay so, which
+is why the vote is proved on its own. The CRC register is
+left single: an upset there fails a frame's check, which is turned away and
+counted, not lost silently. With `fault_pin` (0x8018 bit 1) set, uo[6]
+carries the sticky fault, high while TMR mode is on and an engine is
+named, for a supervisor or a beam test logger that should not poll; one pin
+keeps pins 6 and 7 for programs, and one read of 0x8018 names the engine.
+Writing 1, 2 or 3 to `0x8018` bits 13:12 while TMR stays on and no fault is
+active flips pin 4 in copy 0, 1 or 2 for live voter BIST without disturbing
+the voted pad output, and further injections are blocked until a resync
+clears `tmr_fault`.
 
 **Write lock.** Program and configuration latches only take writes while
 the lock is open and every engine is stopped. Writing 0xa5 then 0x5a to
