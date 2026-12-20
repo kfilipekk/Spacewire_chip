@@ -254,6 +254,10 @@ def labels():
             lab[inst] = {"region": region_of_state(inst, st[inst]), "what": st[inst]["what"]}
         elif inst.startswith(("u_pins", "u_core_u_pins")):
             lab[inst] = {"region": "pins", "what": inst}
+        elif inst.startswith(("u_ctl", "u_core_u_ctl")):
+            lab[inst] = {"region": "tmr", "what": inst}
+        elif inst.startswith(("u_host_u_fs", "u_core_u_host_u_fs")):
+            lab[inst] = {"region": "host", "what": inst}
         elif "lgcp" in typ or "dlhrq" in typ:
             lab[inst] = {"region": region_of_state(inst, {"prefix": "", "name": ""}), "what": inst}
         elif "dfrbpq" in typ:

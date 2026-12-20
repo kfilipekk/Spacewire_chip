@@ -56,6 +56,9 @@ def hier(name):
         return "dac"
     if re.match(r"(?:bp_(?:pc|en|hit|eq|match)|dbg_step)(?:\[\d+\])?$", name):
         return "dbg"
+    #the voted wdt safe state, with tmr, the lock and the fault pin
+    if name.startswith("u_ctl."):
+        return "wdt"
     if re.match(r"wdt_(?:load|cnt|en|mode|auto|presc|fired|safe|tick|kick|exp|rs)(?:\[\d+\])?$", name):
         return "wdt"
     if name.startswith("u_host.") or re.match(r"(?:addr|bus_wdat|spi_crc_\w+)(?:\[\d+\])?$|(?:bus_we|re|take|miso|crc_en|crc_bad)$", name):
