@@ -1,0 +1,17 @@
+#the voted copies leaf of src/pin_copies.v alone, every copy and input free
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc bitwuzla
+
+[script]
+read_verilog cells.v
+read_verilog -formal pin_copies.v
+chparam -set W 4 tmr_copies
+prep -top tmr_copies
+
+[files]
+../src/pin_copies.v
+../test/cells.v
