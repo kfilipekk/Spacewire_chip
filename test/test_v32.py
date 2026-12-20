@@ -36,7 +36,7 @@ async def rev_cap_and_prog_readback(dut):
     #verify v3.2 rev/cap constants and zero-flop u_eng.ir program readback
     h = await boot(dut)
     assert (await h.read(0x8000, 1))[0] == 0xC10C
-    assert (await h.read(0x8002, 1))[0] == 0x0330
+    assert (await h.read(0x8002, 1))[0] == 0x0340
     assert (await h.read(0x8003, 1))[0] == 0x3FFF
     assert (await h.read(0x801F, 1))[0] == 0x0001
     await h.unlock()

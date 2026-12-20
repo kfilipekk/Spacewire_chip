@@ -34,7 +34,7 @@ async def count(h):
 @cocotb.test()
 async def write_count_takes_every_word(dut):
     h = await boot(dut)
-    assert (await h.read(0x8002, 1))[0] == 0x0330
+    assert (await h.read(0x8002, 1))[0] == 0x0340
     assert (await h.read(0x8003, 1))[0] == 0x3FFF
     assert await count(h) == 0
     await h.write(SCRATCH, [0x1234])
