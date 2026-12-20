@@ -103,7 +103,7 @@ begin
     --psl crc_good_commits_write : assert always (rst_n = '1' and cs_s(1) = '0' and sck_s(2) = '0' and sck_s(1) = '1' and rd = '0' and crc_en = '1' and bits = 47 and crc8_bit(crc, mosi_s(1)) = x"00") -> next (we = '1' and cbad = '0');
     --v3.4: whatever the copies held, the frame state is the next value a
     --clock on (the vote itself is proved in formal/tmr.sby)
-    --psl fs_takes_next : assert always {true} |=> {fs_v = prev(fs_d)};
+    --psl fs_takes_next : assert always rst_n = '1' -> next (rst_n = '0' or fs_v = prev(fs_d));
 
     nx : process (all)
         variable rise, fall : boolean;
@@ -196,7 +196,7 @@ begin
     fs_d <= std_logic_vector(bits_n) & rd_n & md_n & std_logic_vector(addr_n) & fetch_n;
     u_fs : tmr_copies
         generic map (W => FW)
-        port map (clk => clk, rst_n => '1', d => fs_d, q => fs_v);
+        port map (clk => clk, rst_n => rst_n, d => fs_d, q => fs_v);
     bits  <= unsigned(fs_v(26 downto 21));
     rd    <= fs_v(20);
     md    <= fs_v(19 downto 18);

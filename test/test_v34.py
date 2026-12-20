@@ -62,7 +62,7 @@ async def frame_with(dut, h, coro, clocks, cells):
     await up
 
 
-@cocotb.test(skip=GL)
+@cocotb.test()
 async def rev_cap2_and_plain_pins(dut):
     h = await boot(dut)
     assert (await h.read(0x8002, 1))[0] == 0x0340
@@ -232,7 +232,7 @@ async def fault_pin_on_uo6(dut):
     assert uo6() == 1
 
 
-@cocotb.test(skip=GL)
+@cocotb.test()
 async def bist_fault_injector_live(dut):
     #0x8018 bits 13:12 flip copy 0/1/2 pin 4 without glitching uo[2],
     #raise uo[6] and seu_cnt, and block a second injection until resync
