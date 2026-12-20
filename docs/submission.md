@@ -229,7 +229,7 @@ the [programs tables](../README.md#programs), [space.md](space.md),
 [heldout/results.md](../heldout/results.md). The RTL test names behind
 LOCKSTEP are in `test/test_lockstep.py`, `test/test_spwtime.py`,
 `test/test_i2cdoc.py`, `test/test_v31.py`, `test/test_v32.py` and
-`test/test_heldout_*.py`.
+`test/test_ho_*.py`.
 
 Against the brief: UART, SPI and I2C run in both roles where the bus has
 two, and low speed USB runs as host packets and as a device answering a

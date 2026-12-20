@@ -10,7 +10,7 @@ Model tests (`tools/test_heldout_ps2_device.py`): 11 passed. Rates tested on the
 Host model got 1c a5 00 ff; pre-frame inhibit worked; aborts after 4 and 9 bits resent the byte whole with no bad frames.
 Sigrok `ps2` decoded 1c a5 00 ff with parity OK. One flipped data bit decoded as 14 with parity error.
 Changing one program word (`set x, 19` to `set x, 18`) gave different decoded bytes.
-RTL lockstep (`test/test_heldout_ps2_device.py`): passed, 56000 clocks, RTL matched the model every clock.
+RTL lockstep (`test/test_ho_ps2_device.py`): passed, 56000 clocks, RTL matched the model every clock.
 Host pulled CLK low at clock 3000.37 and released at 9000.37; byte 1c aborted after one start clock and was resent whole.
 The RTL test is `@cocotb.test(skip=GL)` and runs only at 15 kHz.
 Limits: the 64 word program fills an engine pair (engine 0 runs, engine 1 bank borrowed).
