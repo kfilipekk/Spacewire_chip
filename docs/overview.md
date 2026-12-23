@@ -142,6 +142,7 @@ is compared with it on every clock of every test
 | Held out | six drawn protocols on the model, a stock sigrok decoder and RTL lockstep | 6 of 6 pass; none run at gate level or on silicon |
 | Gate level | routed v3.4 netlist (`eng25b`), functional and with SDF delays | 9 pass (including live BIST), 80 RTL-only tests skipped; SDF 1/1 |
 | Equivalence | unsynthesized `src/` RTL against routed `eng25b` `final/nl` (`formal/lec.py`) | Stage 2 `cec` equivalent (`0.44 s`), Stage 1 direct `dsec`/`fraig`/`dprove` `UNSATISFIABLE`, 1-gate `--neg-test` caught by both |
+| Mutation | 100-site VHDL RTL mutation sample against cocotb (`tools/mutate.py`, 0 timeouts) | 76/90 (`84.4%`) raw; 76/84 (`90.5%`) non-equivalent; 78/84 (`92.9%`) with formal ([mutation.md](mutation.md)) |
 | Layout | OpenSTA on SPEF at three corners (`eng25b`), PSP 103.6 on extracted RC, PDNSim IR drop (`0.276 mV`) | `docs/verification.md` |
 | Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`), v3.2 (`eng23c`), v3.3 (`eng24`) and v3.4 (`eng25b`) |
 

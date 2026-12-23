@@ -319,6 +319,21 @@ SPOF measured on v3.3 and adds live voter BIST without hurting timing:
   `s_d_2566`) and Stage 1 direct `dsec` caught it in 79.94 s
   (`Networks are NOT EQUIVALENT after simulation.`), overall `neg-test PASS`.
 
+## RTL mutation campaign
+
+`tools/mutate.py` injects single-point textual mutations across the four core
+VHDL files (1,121 sites on v3.4), synthesizes each mutant with GHDL, and runs
+the cocotb regression in fail-fast stages. On a 100-mutant sample (`--seed 1`,
+90 compiled, 10 `not_compiled`, 0 `timeout`), the cocotb suite killed **76/90
+(84.4%, 95% CI 75.6-90.5%)** raw: `engine.vhdl` 25/27 (92.6%), `host_spi.vhdl`
+5/5 (100.0%), `pemu_core.vhdl` 32/40 (80.0%), and `tdc.vhdl` 14/18 (77.8%).
+Manual triage of all 14 survivors finds 6 provably equivalent mutants, 2
+already killed by `formal/top.sby` (`bp_eq_tracks`), and 6 genuine cocotb test
+gaps (watchdog auto-kick idle expiry, WDT safe-state `enable` check, WDT bit-8
+W1C alone, cycle-0 `hr_rd` reset, ch1 tap-mask swap, and 7-cycle reset ring
+holdoff), giving **76/84 (90.5%)** non-equivalent killed by cocotb and
+**78/84 (92.9%)** with formal (`docs/mutation.md`).
+
 ## Against sigrok's decoders
 
 `tools/test_sigrok.py` runs the same scenarios as the device model tests,
