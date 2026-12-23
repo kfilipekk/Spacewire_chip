@@ -73,15 +73,16 @@ functions, which return their value.
 
 | Area | Calls | From |
 | --- | --- | --- |
-| bus | `pemu_write`, `pemu_read` with the counting, hold and flip address modes, `pemu_write1`, `pemu_read1`, `pemu_id` | `Pemu.write`, `Pemu.read`, `Pemu.id` |
+| bus | `pemu_write`, `pemu_read` with the counting, hold and flip address modes, `pemu_write1`, `pemu_read1`, `pemu_id`, `pemu_rev`, `pemu_cap`, `pemu_cap2` | `Pemu.write`, `Pemu.read`, `Pemu.id`, `rev`, `cap`, `cap2` |
 | write lock | `pemu_unlock`, the two keys on one held address | `Pemu.unlock` |
-| engines | `pemu_cfg_default`, `pemu_cfg_regs`, `pemu_nco_inc`, `pemu_program` (one bank or a pair), `pemu_start`, `pemu_stop`, `pemu_restart`, `pemu_status` | `DEFAULTS`, `cfg_regs`, `nco_inc`, `Pemu.program` and the rest |
+| integrity and WDT | `pemu_spi_crc8`, `pemu_spi_crc`, `pemu_spi_crc_status`, `pemu_write_count`, `pemu_write_checked`, `pemu_wdt_config`, `pemu_wdt_kick`, `pemu_wdt_status`, `pemu_set_trim`, `pemu_get_trim` | `Pemu.spi_crc`, `write_count`, `write_checked`, `wdt_*`, `set_trim`, `get_trim` |
+| engines | `pemu_cfg_default`, `pemu_cfg_regs` (including `fjoin_tx`/`fjoin_rx`), `pemu_nco_inc`, `pemu_program` (one bank or a pair), `pemu_start`, `pemu_stop`, `pemu_restart`, `pemu_status` | `DEFAULTS`, `cfg_regs`, `nco_inc`, `Pemu.program` and the rest |
 | FIFOs | `pemu_push` (any number of words in one flipped frame), `pemu_pop`, `pemu_pop_all` | `Pemu.push`, `pop`, `pop_all` |
-| TMR | `pemu_tmr_mode`, `pemu_program_tmr`, `pemu_resync`, `pemu_tmr_status`, `pemu_upsets` | `Pemu.program_tmr`, `resync`, `tmr_status` |
+| TMR | `pemu_tmr_mode`, `pemu_program_tmr`, `pemu_resync`, `pemu_tmr_status`, `pemu_upsets`, `pemu_fault_pin`, `pemu_inject_fault` | `Pemu.program_tmr`, `resync`, `tmr_status`, `fault_pin`, `inject_fault` |
 | pins | `pemu_pins`, `pemu_pin19` (XOR or AND coincidence on pin 19) | `Pemu.pins`, `Pemu.pin19` |
 | DAC | `pemu_dac_set`, `pemu_dac_ctrl` (1-bit sigma-delta VCXO DAC on `uo[7]`) | `Pemu.dac_set`, `Pemu.dac_ctrl` |
 | debugger | `pemu_step`, `pemu_bp_hits`, `pemu_breakpoint` (single-step and 6-bit PC breakpoints) | `Pemu.step`, `Pemu.bp_hits`, `Pemu.breakpoint` |
-| time unit | `pemu_tdc_pins`, `pemu_tdc_interleave`, `pemu_tdc_bg_cal`, `pemu_taps`, `pemu_recip`, `pemu_calibrate`, `pemu_last_stamp`, `pemu_tdc_collect`, `pemu_ring_codes` | `Pemu.tdc_pins`, `calibrate`, `last_stamp`, `ring_codes`, `tdc_cal.interleave`, `background_cal`, `collect` |
+| time unit | `pemu_tdc_pins`, `pemu_tdc_interleave`, `pemu_tdc_bg_cal`, `pemu_ring_run`, `pemu_ring_count`, `pemu_taps`, `pemu_recip`, `pemu_calibrate`, `pemu_last_stamp`, `pemu_tdc_collect`, `pemu_ring_codes` | `Pemu.tdc_pins`, `ring_run`, `ring_count`, `calibrate`, `last_stamp`, `ring_codes`, `tdc_cal.interleave`, `background_cal`, `collect` |
 | DTC | `pemu_dtc_write`, `pemu_dtc_burst`, `pemu_dtc_measure` (the eight bursts), `pemu_dtc_weights`, `pemu_dtc_delay`, `pemu_dtc_best`, `pemu_dtc_skew`, `pemu_circ_mean`, `pemu_linear_fs` | `dtc_cal.burst`, `measure`, `DtcCal`, `skew`, `circ_mean`, `linear` |
 | MIL-STD-1553B | `pemu_m1553_parity`, `pemu_m1553_status`, `pemu_m1553_data`, `pemu_m1553_rt_define` | `m1553_*` |
 | RMAP | `pemu_rmap_crc8` | `rmap.crc8` |

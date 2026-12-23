@@ -49,6 +49,7 @@ class Spi:
     #on a read, then words, the address counting up, held or flipping
     def __init__(self):
         self.f = []
+        self.crc_en = False
 
     def at(self, k):
         cmd, addr = self.f[0], (self.f[1] << 8) | self.f[2]
@@ -72,6 +73,14 @@ class Spi:
                 self.cur = self.get(self.at((i - 4) // 2))
                 return self.cur >> 8
             return self.cur & 0xFF
+        if self.crc_en:
+            off = i - 3
+            if off % 3 == 2:
+                k = off // 3
+                want = pemu.crc8(f[:5] if k == 0 else f[i - 2:i])
+                assert b == want, "spi crc mismatch: got %02x want %02x" % (b, want)
+                self.put(self.at(k), (f[i - 2] << 8) | f[i - 1])
+            return 0
         if (i - 3) % 2:
             self.put(self.at((i - 3) // 2), (f[i - 1] << 8) | b)
         return 0
@@ -100,15 +109,22 @@ class Fake(Spi):
     #fifo and hit counters that always move, codes that change
     def __init__(self):
         super().__init__()
-        self.mem = {0x8000: 0xC10C}
+        self.mem = {0x8000: 0xC10C, 0x8002: 0x0340, 0x8003: 0x3FFF,
+                    0x8008: 1234, 0x8009: 0x001F}
         self.n = 0
+        self.wr_cnt = 0
         self.frames = []
 
     def put(self, addr, w):
         self.mem[addr] = w
+        self.wr_cnt = (self.wr_cnt + 1) & 0xFF
+        if addr == pemu.SPI_CFG:
+            self.crc_en = bool(w & 1)
 
     def get(self, addr):
         self.n += 1
+        if addr == pemu.WR_CNT:
+            return self.wr_cnt
         e, r = divmod(addr - pemu.ENG_BASE, 0x20)
         if 0 <= e < 3 and r == 12:
             return (2 << 4) | (1 << 8) | (5 << 10) | 1
@@ -180,7 +196,8 @@ def program_words():
 
 CFG = dict(in_base=3, out_base=4, out_count=2, set_base=5, set_count=3, side_base=6, side_n=1,
            side_opt=True, jmp_pin=7, wrap_top=11, wrap_bottom=2, in_right=False, out_right=True,
-           push_thresh=8, pull_thresh=16, nco_inc=pemu.nco_inc(60_000_000, 115200),
+           push_thresh=8, pull_thresh=16, fjoin_tx=True, fjoin_rx=False,
+           nco_inc=pemu.nco_inc(60_000_000, 115200),
            lc_poly=0x4599 << 17, lc_msb=True, lc_out=True, lc_in=True, lc_nrzi=True,
            lc_diff=True, lc_ones=True, lc_stuff=5, pll_on=True, pll_p=2, pll_i=8)
 
@@ -189,6 +206,7 @@ def seq(p, words):
     #sdk_test.c's seq(), the calls of host/pemu.py in the same order
     r = {}
     r["id"] = [[p.id()]]
+    r["rev"] = [[p.rev(), p.cap(), p.cap2()]]
     p.unlock()
     p.program(0, words, **CFG)
     n = len(words)
@@ -206,11 +224,14 @@ def seq(p, words):
     r["status"] = [[st["tx"], st["rx"], st["f"], st["pc"]]]
     p.stop(7)
     p.write(pemu.TMR, [1])
+    p.fault_pin(True)
     p.program_tmr(words, pc=2)
+    p.inject_fault(1)
     t = p.tmr_status()
-    r["tmr"] = [[t["fault"], t["seu"], t["open"]]]
+    r["tmr"] = [[t["fault"], t["seu"], t["open"], t["fault_pin"]]]
     r["seu"] = [p.read(pemu.SEU, 1)]
     p.resync(5, run=False)
+    p.fault_pin(False)
     p.write(pemu.TMR, [0])
     p.pins(0x3FFF0, 0x3FC00, 0x30000)
     r["taps"] = [[p.calibrate(lambda: None, 2, 3)]]
@@ -237,6 +258,26 @@ def seq(p, words):
     p.write(dtc_cal.DTC, [0x8D2A])
     tdc_cal.background_cal(p, True)
     tdc_cal.background_cal(p, False)
+    p.set_trim(5, 9)
+    r["trim"] = [list(p.get_trim())]
+    p.wdt_config(42, True, False, True, 2)
+    p.wdt_kick()
+    wdt = p.wdt_status()
+    r["wdt"] = [[wdt["cnt"], wdt["en"], wdt["mode"], wdt["auto"],
+                 wdt["presc"], wdt["fired"], wdt["safe"]]]
+    p.wdt_config(0, False, False, False, 0)
+    p.write(dtc_cal.DTC, [0x852A])
+    p.ring_run(True)
+    r["ring_cnt"] = [[p.ring_count()]]
+    p.ring_run(False)
+    chk = [0x1234, 0x5678, 0x9ABC]
+    p.write_checked(0x8001, chk, pemu.HOLD)
+    r["wr_cnt"] = [[p.write_count()]]
+    p.spi_crc(True, clear=True)
+    p.write_checked(0x8001, chk, pemu.HOLD)
+    cs = p.spi_crc_status()
+    r["spi_crc"] = [[cs["en"], cs["err"], cs["cnt"]]]
+    p.spi_crc(False, clear=False)
     return r
 
 

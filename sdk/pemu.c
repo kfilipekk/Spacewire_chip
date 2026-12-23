@@ -15,37 +15,77 @@ void pemu_init(pemu_t *p, pemu_xfer_fn xfer, void *user, uint32_t clock_hz)
     p->clock_hz = clock_hz;
     p->poll_max = PEMU_POLL_MAX;
     p->enabled = 0;
+    p->crc_en = 0;
+    p->fpin = 0;
 }
 
 //bus
 
+static uint8_t crc8_step(uint8_t crc, uint8_t byte)
+{
+    unsigned b;
+    crc ^= byte;
+    for (b = 0; b < 8; b++)
+        crc = (uint8_t)((crc & 0x80u) ? (((unsigned)crc << 1) ^ 0x07u) : ((unsigned)crc << 1));
+    return crc;
+}
+
+uint8_t pemu_spi_crc8(const uint8_t *d, size_t n, uint8_t crc)
+{
+    //ecss 0x07 crc-8 matching host_spi.vhdl
+    size_t i;
+    for (i = 0; i < n; i++)
+        crc = crc8_step(crc, d[i]);
+    return crc;
+}
+
 //one frame: the command, the address, a dummy byte on a read, then n
 //words out of w16 or w32 (lo then hi) and, on a read, into r16 or r32.
-//built PEMU_CHUNK bytes at a time with cs held low between them
+//when crc_en is set, each write word is followed by its ecss 0x07 crc-8
+//(over hdr+word for word 0, over word alone after). built PEMU_CHUNK
+//bytes at a time with cs held low between them
 static int frame(pemu_t *p, uint8_t cmd, uint16_t addr, const uint16_t *w16,
                  const uint32_t *w32, uint16_t *r16, uint32_t *r32, size_t n)
 {
-    size_t hdr = (cmd & PEMU_CMD_READ) ? 4 : 3;
-    size_t total = hdr + 2 * n, g = 0, fill = 0, i;
+    int is_read = (cmd & PEMU_CMD_READ) != 0;
+    int with_crc = !is_read && p->crc_en;
+    size_t hdr = is_read ? 4 : 3;
+    size_t stride = with_crc ? 3 : 2;
+    size_t total = hdr + stride * n, g = 0, fill = 0, i;
+    uint8_t crc = 0;
     while (g < total) {
         uint8_t b = 0;
         if (g == 0) {
             b = cmd;
+            if (with_crc)
+                crc = crc8_step(crc, b);
         } else if (g == 1) {
             b = (uint8_t)(addr >> 8);
+            if (with_crc)
+                crc = crc8_step(crc, b);
         } else if (g == 2) {
             b = (uint8_t)addr;
-        } else if (g >= hdr && !(cmd & PEMU_CMD_READ)) {
-            size_t k = (g - hdr) / 2;
-            uint16_t w = w16 ? w16[k] : (uint16_t)((k & 1) ? w32[k / 2] >> 16 : w32[k / 2]);
-            b = ((g - hdr) & 1) ? (uint8_t)w : (uint8_t)(w >> 8);
+            if (with_crc)
+                crc = crc8_step(crc, b);
+        } else if (g >= hdr && !is_read) {
+            size_t off = g - hdr;
+            size_t k = off / stride, pos = off % stride;
+            if (pos == 2) {
+                b = crc;
+                crc = 0;
+            } else {
+                uint16_t w = w16 ? w16[k] : (uint16_t)((k & 1) ? w32[k / 2] >> 16 : w32[k / 2]);
+                b = pos ? (uint8_t)w : (uint8_t)(w >> 8);
+                if (with_crc)
+                    crc = crc8_step(crc, b);
+            }
         }
         p->tx[fill++] = b;
         g++;
         if (fill == PEMU_CHUNK || g == total) {
             if (p->xfer(p->user, p->tx, p->rx, fill, g == total))
                 return PEMU_EIO;
-            for (i = 0; i < fill && (cmd & PEMU_CMD_READ); i++) {
+            for (i = 0; i < fill && is_read; i++) {
                 size_t at = g - fill + i, k;
                 unsigned sh;
                 if (at < hdr)
@@ -98,6 +138,119 @@ int pemu_id(pemu_t *p, uint16_t *id)
     return pemu_read1(p, PEMU_ID, id);
 }
 
+int pemu_rev(pemu_t *p, uint16_t *rev)
+{
+    return pemu_read1(p, PEMU_REV, rev);
+}
+
+int pemu_cap(pemu_t *p, uint16_t *cap)
+{
+    return pemu_read1(p, PEMU_CAP, cap);
+}
+
+int pemu_cap2(pemu_t *p, uint16_t *cap2)
+{
+    return pemu_read1(p, PEMU_CAP2, cap2);
+}
+
+int pemu_spi_crc(pemu_t *p, int on, int clear)
+{
+    uint16_t v = (uint16_t)(((on ? 1u : 0u) << PEMU_SPI_CRC_EN_BIT) |
+                            ((clear ? 1u : 0u) << PEMU_SPI_CRC_ERR_BIT));
+    int err = pemu_write1(p, PEMU_SPI_CFG, v);
+    if (!err)
+        p->crc_en = on ? 1u : 0u;
+    return err;
+}
+
+int pemu_spi_crc_status(pemu_t *p, pemu_crc_status_t *st)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_SPI_CFG, &v)))
+        return err;
+    st->en = (uint8_t)((v >> PEMU_SPI_CRC_EN_BIT) & 1u);
+    st->err = (uint8_t)((v >> PEMU_SPI_CRC_ERR_BIT) & 1u);
+    st->cnt = (uint8_t)GET(v, SPI_CRC_CNT);
+    return PEMU_OK;
+}
+
+int pemu_write_count(pemu_t *p, uint8_t *cnt)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_WR_CNT, &v)))
+        return err;
+    *cnt = (uint8_t)(v & 0xffu);
+    return PEMU_OK;
+}
+
+int pemu_write_checked(pemu_t *p, uint16_t addr, const uint16_t *w, size_t n, uint8_t mode)
+{
+    uint8_t c0, c1;
+    int err;
+    if ((err = pemu_write_count(p, &c0)) || (err = pemu_write(p, addr, w, n, mode)) ||
+        (err = pemu_write_count(p, &c1)))
+        return err;
+    return ((uint8_t)(c1 - c0) == (uint8_t)(n & 0xffu)) ? PEMU_OK : PEMU_EIO;
+}
+
+int pemu_wdt_config(pemu_t *p, uint8_t load, int en, int mode_resync, int auto_kick,
+                    unsigned presc)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_write1(p, PEMU_WDT_LOAD, (uint16_t)load)))
+        return err;
+    v = (uint16_t)(((en ? 1u : 0u) << PEMU_WDT_EN_BIT) |
+                   ((mode_resync ? 1u : 0u) << PEMU_WDT_MODE_BIT) |
+                   ((auto_kick ? 1u : 0u) << PEMU_WDT_AUTO_BIT) |
+                   FIELD(presc, WDT_PRESC));
+    return pemu_write1(p, PEMU_WDT_CTRL, v);
+}
+
+int pemu_wdt_kick(pemu_t *p)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_WDT_CTRL, &v)))
+        return err;
+    return pemu_write1(p, PEMU_WDT_CTRL, (uint16_t)((v & 0x3fu) | (1u << PEMU_WDT_KICK_BIT)));
+}
+
+int pemu_wdt_status(pemu_t *p, pemu_wdt_t *st)
+{
+    uint16_t w[2];
+    int err;
+    if ((err = pemu_read(p, PEMU_WDT_LOAD, w, 2, 0)))
+        return err;
+    st->cnt = w[0];
+    st->en = (uint8_t)((w[1] >> PEMU_WDT_EN_BIT) & 1u);
+    st->mode = (uint8_t)((w[1] >> PEMU_WDT_MODE_BIT) & 1u);
+    st->auto_kick = (uint8_t)((w[1] >> PEMU_WDT_AUTO_BIT) & 1u);
+    st->presc = (uint8_t)GET(w[1], WDT_PRESC);
+    st->fired = (uint8_t)((w[1] >> PEMU_WDT_FIRED_BIT) & 1u);
+    st->safe = (uint8_t)((w[1] >> PEMU_WDT_SAFE_BIT) & 1u);
+    return PEMU_OK;
+}
+
+int pemu_set_trim(pemu_t *p, unsigned ch2, unsigned uo3)
+{
+    uint16_t v = (uint16_t)(FIELD(ch2, TRIM_CH2) | FIELD(uo3, TRIM_UO3));
+    return pemu_write1(p, PEMU_TRIM, v);
+}
+
+int pemu_get_trim(pemu_t *p, uint8_t *ch2, uint8_t *uo3)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_TRIM, &v)))
+        return err;
+    *ch2 = (uint8_t)GET(v, TRIM_CH2);
+    *uo3 = (uint8_t)GET(v, TRIM_UO3);
+    return PEMU_OK;
+}
+
 //engines
 
 void pemu_cfg_default(pemu_cfg_t *c)
@@ -106,6 +259,7 @@ void pemu_cfg_default(pemu_cfg_t *c)
         0, 0, 1, 0, 1,
         0, 0, 0, 0, 31, 0,
         1, 1, 32, 32, 0,
+        0, 0,
         0, 0,
         0, 0, 0, 0, 0, 0, 0,
         0, 0, 0};
@@ -129,6 +283,8 @@ void pemu_cfg_regs(const pemu_cfg_t *c, uint16_t r[17])
     r[PEMU_OUT_RIGHT_REG] |= FIELD(!!c->out_right, OUT_RIGHT);
     r[PEMU_PAIR_REG] |= FIELD(!!c->pair, PAIR);
     r[PEMU_JMP_PIN_REG] |= FIELD(c->jmp_pin, JMP_PIN);
+    r[PEMU_FJOIN_TX_REG] |= FIELD(!!c->fjoin_tx, FJOIN_TX);
+    r[PEMU_FJOIN_RX_REG] |= FIELD(!!c->fjoin_rx, FJOIN_RX);
     r[PEMU_WRAP_BOTTOM_REG] |= FIELD(c->wrap_bottom, WRAP_BOTTOM);
     r[PEMU_WRAP_TOP_REG] |= FIELD(c->wrap_top, WRAP_TOP);
     r[PEMU_PUSH_THRESH_REG] |= FIELD(c->push_thresh, PUSH_THRESH);
@@ -294,7 +450,9 @@ int pemu_pop_all(pemu_t *p, unsigned e, uint32_t *v, size_t max)
 
 int pemu_tmr_mode(pemu_t *p, int on)
 {
-    return pemu_write1(p, PEMU_TMR, (uint16_t)((on ? 1u : 0u) << PEMU_TMR_MODE_BIT));
+    uint16_t v = (uint16_t)(((on ? 1u : 0u) << PEMU_TMR_MODE_BIT) |
+                            (p->fpin ? (1u << PEMU_TMR_FAULT_PIN_BIT) : 0u));
+    return pemu_write1(p, PEMU_TMR, v);
 }
 
 int pemu_program_tmr(pemu_t *p, const uint16_t *words, size_t n, unsigned pc, const pemu_cfg_t *c)
@@ -331,6 +489,7 @@ int pemu_tmr_status(pemu_t *p, pemu_tmr_t *t)
         return err;
     t->fault = (uint8_t)GET(w[0], TMR_FAULT);
     t->open = (uint8_t)((w[0] >> PEMU_TMR_OPEN_BIT) & 1u);
+    t->fault_pin = (uint8_t)((w[0] >> PEMU_TMR_FAULT_PIN_BIT) & 1u);
     t->seu = w[PEMU_SEU - PEMU_TMR];
     return PEMU_OK;
 }
@@ -338,6 +497,31 @@ int pemu_tmr_status(pemu_t *p, pemu_tmr_t *t)
 int pemu_upsets(pemu_t *p, uint16_t *seu)
 {
     return pemu_read1(p, PEMU_SEU, seu);
+}
+
+int pemu_fault_pin(pemu_t *p, int on)
+{
+    uint16_t st;
+    int err;
+    p->fpin = on ? 1u : 0u;
+    if ((err = pemu_read1(p, PEMU_TMR, &st)))
+        return err;
+    return pemu_write1(p, PEMU_TMR,
+                       (uint16_t)((st & (1u << PEMU_TMR_MODE_BIT)) |
+                                  (on ? (1u << PEMU_TMR_FAULT_PIN_BIT) : 0u)));
+}
+
+int pemu_inject_fault(pemu_t *p, unsigned copy)
+{
+    //bist: flip pin 4 of copy 0..2 while keeping tmr and fault_pin as set
+    uint16_t st;
+    int err;
+    if (copy >= PEMU_ENGINES)
+        return PEMU_EINVAL;
+    if ((err = pemu_read1(p, PEMU_TMR, &st)))
+        return err;
+    st = (uint16_t)(st & ((1u << PEMU_TMR_MODE_BIT) | (1u << PEMU_TMR_FAULT_PIN_BIT)));
+    return pemu_write1(p, PEMU_TMR, (uint16_t)(st | FIELD(copy + 1u, TMR_FAULT_INJ)));
 }
 
 int pemu_pins(pemu_t *p, uint32_t out, uint32_t dirs, uint32_t od)
@@ -444,6 +628,29 @@ int pemu_tdc_bg_cal(pemu_t *p, int on)
     else
         ctrl = (uint16_t)(ctrl & ~(1u << PEMU_TU_BG_CAL_BIT));
     return pemu_write1(p, TU(PEMU_TU_DTC), ctrl);
+}
+
+int pemu_ring_run(pemu_t *p, int on)
+{
+    //mask bit 15 so a read-modify-write never toggles the test pulse
+    uint16_t ctrl;
+    int err;
+    if ((err = pemu_read1(p, TU(PEMU_TU_DTC), &ctrl)))
+        return err;
+    ctrl = (uint16_t)(ctrl & ~((1u << PEMU_TU_PULSE_BIT) | (1u << PEMU_TU_RING_RUN_BIT)));
+    if (on)
+        ctrl = (uint16_t)(ctrl | (1u << PEMU_TU_RING_RUN_BIT));
+    return pemu_write1(p, TU(PEMU_TU_DTC), ctrl);
+}
+
+int pemu_ring_count(pemu_t *p, uint16_t *cnt)
+{
+    uint16_t v;
+    int err;
+    if ((err = pemu_read1(p, PEMU_RING_CNT, &v)))
+        return err;
+    *cnt = (uint16_t)(v & PEMU_RING_CNT_MASK);
+    return PEMU_OK;
 }
 
 int pemu_taps(pemu_t *p, uint16_t *cal)

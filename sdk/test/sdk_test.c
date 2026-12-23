@@ -41,20 +41,27 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     pemu_status_t st;
     pemu_tmr_t t;
     pemu_stamp_t s;
+    pemu_crc_status_t cs;
+    pemu_wdt_t wdt;
     uint32_t v[40], got[8];
-    uint16_t id, taps, seu, two[64];
-    uint8_t rise[6], fall[6], hits;
+    uint16_t id, rev, cap, cap2, taps, seu, rcnt, two[64], chk[3];
+    uint8_t rise[6], fall[6], hits, wcnt, tch2, tuo3;
     size_t nr, nf, i;
     int k;
 
     CHECK(pemu_id(p, &id));
     printf("r id %u\n", id);
+    CHECK(pemu_rev(p, &rev));
+    CHECK(pemu_cap(p, &cap));
+    CHECK(pemu_cap2(p, &cap2));
+    printf("r rev %u %u %u\n", rev, cap, cap2);
     CHECK(pemu_unlock(p));
     pemu_cfg_default(&c);
     c.in_base = 3; c.out_base = 4; c.out_count = 2; c.set_base = 5; c.set_count = 3;
     c.side_base = 6; c.side_n = 1; c.side_opt = 1; c.jmp_pin = 7; c.wrap_top = 11;
     c.wrap_bottom = 2; c.in_right = 0; c.out_right = 1; c.push_thresh = 8;
-    c.pull_thresh = 16; c.nco_inc = pemu_nco_inc(60000000, 115200);
+    c.pull_thresh = 16; c.fjoin_tx = 1; c.fjoin_rx = 0;
+    c.nco_inc = pemu_nco_inc(60000000, 115200);
     c.lc_poly = 0x4599u << 17; c.lc_msb = 1; c.lc_out = 1; c.lc_in = 1; c.lc_nrzi = 1;
     c.lc_diff = 1; c.lc_ones = 1; c.lc_stuff = 5; c.pll_on = 1; c.pll_p = 2; c.pll_i = 8;
     CHECK(pemu_program(p, 0, prog, n, &c));
@@ -83,12 +90,15 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     printf("r status %u %u %u %u\n", st.tx, st.rx, st.f, st.pc);
     CHECK(pemu_stop(p, 0x7));
     CHECK(pemu_tmr_mode(p, 1));
+    CHECK(pemu_fault_pin(p, 1));
     CHECK(pemu_program_tmr(p, prog, n, 2, 0));
+    CHECK(pemu_inject_fault(p, 1));
     CHECK(pemu_tmr_status(p, &t));
-    printf("r tmr %u %u %u\n", t.fault, t.seu, t.open);
+    printf("r tmr %u %u %u %u\n", t.fault, t.seu, t.open, t.fault_pin);
     CHECK(pemu_upsets(p, &seu));
     printf("r seu %u\n", seu);
     CHECK(pemu_resync(p, 5, 0));
+    CHECK(pemu_fault_pin(p, 0));
     CHECK(pemu_tmr_mode(p, 0));
     CHECK(pemu_pins(p, 0x3fff0u, 0x3fc00u, 0x30000u));
     CHECK(pemu_calibrate(p, nowait, 0, 2, 3, &taps));
@@ -124,6 +134,30 @@ static int seq(pemu_t *p, const uint16_t *prog, size_t n)
     CHECK(pemu_write1(p, (uint16_t)(PEMU_TIME + PEMU_TU_DTC), 0x8d2au));
     CHECK(pemu_tdc_bg_cal(p, 1));
     CHECK(pemu_tdc_bg_cal(p, 0));
+    //v3.2-v3.4: trim, watchdog, ring_run/ring_count, write_checked, spi crc-8
+    CHECK(pemu_set_trim(p, 5, 9));
+    CHECK(pemu_get_trim(p, &tch2, &tuo3));
+    printf("r trim %u %u\n", tch2, tuo3);
+    CHECK(pemu_wdt_config(p, 42, 1, 0, 1, 2));
+    CHECK(pemu_wdt_kick(p));
+    CHECK(pemu_wdt_status(p, &wdt));
+    printf("r wdt %u %u %u %u %u %u %u\n", wdt.cnt, wdt.en, wdt.mode, wdt.auto_kick,
+           wdt.presc, wdt.fired, wdt.safe);
+    CHECK(pemu_wdt_config(p, 0, 0, 0, 0, 0));
+    CHECK(pemu_write1(p, (uint16_t)(PEMU_TIME + PEMU_TU_DTC), 0x852au));
+    CHECK(pemu_ring_run(p, 1));
+    CHECK(pemu_ring_count(p, &rcnt));
+    printf("r ring_cnt %u\n", rcnt);
+    CHECK(pemu_ring_run(p, 0));
+    chk[0] = 0x1234u; chk[1] = 0x5678u; chk[2] = 0x9abcu;
+    CHECK(pemu_write_checked(p, PEMU_SCRATCH, chk, 3, PEMU_CMD_HOLD));
+    CHECK(pemu_write_count(p, &wcnt));
+    printf("r wr_cnt %u\n", wcnt);
+    CHECK(pemu_spi_crc(p, 1, 1));
+    CHECK(pemu_write_checked(p, PEMU_SCRATCH, chk, 3, PEMU_CMD_HOLD));
+    CHECK(pemu_spi_crc_status(p, &cs));
+    printf("r spi_crc %u %u %u\n", cs.en, cs.err, cs.cnt);
+    CHECK(pemu_spi_crc(p, 0, 0));
     return 0;
 }
 

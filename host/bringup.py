@@ -30,6 +30,11 @@ except:
 #registers and pins
 _ID = 0x8000
 _SCR = 0x8001
+_REV = 0x8002
+_CAP = 0x8003
+_WR_CNT = 0x8007
+_RING_CNT = 0x8008
+_CAP2 = 0x8009
 _CAL = 0x802c
 _SEL = 0x802d
 _REC = 0x802e
@@ -41,11 +46,15 @@ _PIN_XOR = 0x8017
 _DAC_VAL = 0x801c
 _DAC_CTRL = 0x801d
 _DBG_STEP = 0x801e
+_TRIM = 0x801f
 _ENG0_BP = 0x8111
 _RING = 31
 _LOOP = 29
 _PULSE = 30
 _IDWANT = 0xc10c
+_REVWANT = 0x0340
+_CAPWANT = 0x3fff
+_CAP2WANT = 0x001f
 _GAP = 8
 _CLOCK = 60000000
 
@@ -78,8 +87,6 @@ def _rw(chip):
                     out.append(_IDWANT)
                 elif a == _SCR:
                     out.append(int(getattr(chip, "_scr", 0)) & 0xffff)
-                elif a == _TMR:
-                    out.append((int(getattr(chip, "tmr", 0)) & 1) | ((int(getattr(chip, "fault", 0)) & 7) << 4))
                 elif a == _SEU:
                     out.append(int(getattr(chip, "seu", 0)) & 0xffff)
                 else:
@@ -97,16 +104,13 @@ def _rw(chip):
                 if a == _SCR:
                     try:
                         chip._scr = w
-                    except:
-                        pass
-                elif a == _TMR:
-                    try:
-                        chip.tmr = w & 1
+                        chip.wr_cnt = (int(getattr(chip, "wr_cnt", 0)) + 1) & 0xff
                     except:
                         pass
                 elif a == _RS:
                     try:
                         chip.resync((w >> 8) & 0x3f, bool(w & 1))
+                        chip.wr_cnt = (int(getattr(chip, "wr_cnt", 0)) + 1) & 0xff
                     except:
                         pass
                     try:
@@ -147,17 +151,20 @@ def _meanps(tc, period):
         s += tc.width[c]
     return s / max(1, tc.top - 1) * period
 
-#id and scratch patterns
+#id, rev, cap, cap2 and scratch patterns
 def _step_id(read, write):
     v = read(_ID, 1)[0]
-    ok = (v == _IDWANT)
+    rev = read(_REV, 1)[0]
+    cap = read(_CAP, 1)[0]
+    cap2 = read(_CAP2, 1)[0]
+    ok = (v == _IDWANT and rev == _REVWANT and cap == _CAPWANT and cap2 == _CAP2WANT)
     n = 0
     for p in (0x0000, 0xffff, 0xa5a5, 0x5a5a):
         write(_SCR, [p])
         if read(_SCR, 1)[0] == (p & 0xffff):
             n += 1
     good = ok and n == 4
-    return good, v, n
+    return good, v, rev, cap, cap2, n
 
 #spi rate sweep if the driver has an sck hook, else fixed
 def _step_spi(chip, read):
@@ -728,16 +735,61 @@ def _step_pin19(chip, read, write, ismodel):
         except:
             pass
 
+#v3.2-v3.4: vernier trims, host write count and live tmr bist fault injector
+def _step_v34(read, write):
+    tr0 = read(_TRIM, 1)[0]
+    tmr0 = read(_TMR, 1)[0]
+    try:
+        #trim write/readback
+        write(_TRIM, [0x95])
+        tr_ok = ((read(_TRIM, 1)[0] & 0xff) == 0x95)
+        write(_TRIM, [tr0 & 0xff])
+        #write counter increments by 2 across two scratch writes
+        c0 = read(_WR_CNT, 1)[0] & 0xff
+        write(_SCR, [0x1234])
+        write(_SCR, [0x5678])
+        c1 = read(_WR_CNT, 1)[0] & 0xff
+        wr_delta = (c1 - c0) & 0xff
+        wr_ok = (wr_delta == 2)
+        #live tmr bist injector: fault copy 1, confirm sticky fault & block on 2nd inject
+        write(_TMR, [3])  #tmr=1, fault_pin=1
+        write(_RS, [0])   #resync stopped to clear any stale fault
+        seu0 = read(_SEU, 1)[0]
+        write(_TMR, [3 | (2 << 12)])  #inject copy 1 (encoded 2)
+        st1 = read(_TMR, 1)[0]
+        seu1 = read(_SEU, 1)[0]
+        f1 = (st1 >> 4) & 7
+        #second inject while fault active must be ignored
+        write(_TMR, [3 | (1 << 12)])
+        f2 = (read(_TMR, 1)[0] >> 4) & 7
+        write(_RS, [0])
+        f3 = (read(_TMR, 1)[0] >> 4) & 7
+        bist_ok = (f1 == 2 and f2 == 2 and f3 == 0 and ((seu1 - seu0) & 0xffff) == 1
+                   and ((st1 >> 1) & 1) == 1)
+        ok = tr_ok and wr_ok and bist_ok
+        return ok, {"trim_ok": tr_ok, "wr_delta": wr_delta, "bist_fault": f1,
+                    "bist_blocked": (f2 == f1), "bist_cleared": (f3 == 0)}
+    finally:
+        try:
+            write(_TRIM, [tr0 & 0xff])
+        except:
+            pass
+        try:
+            write(_TMR, [tmr0 & 3])
+        except:
+            pass
+
 #run every step, never stopping on one failure
 def run(chip, report=None, clock_hz=_CLOCK, ncodes=200, nburst=2):
     if report is None or report is dict:
         report = {}
     steps = {}
     read, write, ismodel = _rw(chip)
-    #1 id and scratch
+    #1 id, rev, cap, cap2 and scratch
     try:
-        good, v, n = _step_id(read, write)
-        steps["id"] = {"result": "pass" if good else "fail", "id": v, "ok": n}
+        good, v, rev, cap, cap2, n = _step_id(read, write)
+        steps["id"] = {"result": "pass" if good else "fail", "id": v,
+                       "rev": rev, "cap": cap, "cap2": cap2, "ok": n}
     except Exception as e:
         steps["id"] = {"result": "fail", "error": str(e)}
     #2 spi
@@ -833,7 +885,15 @@ def run(chip, report=None, clock_hz=_CLOCK, ncodes=200, nburst=2):
         steps["pin19"] = d
     except Exception as e:
         steps["pin19"] = {"result": "fail", "error": str(e)}
-    #13 health
+    #13 v3.2-v3.4 trims, write counter and tmr bist
+    try:
+        ok, info = _step_v34(read, write)
+        d = {"result": "pass" if ok else "fail"}
+        d.update(info)
+        steps["v34"] = d
+    except Exception as e:
+        steps["v34"] = {"result": "fail", "error": str(e)}
+    #14 health
     try:
         r = _step_health(chip, clock_hz, 150, nburst)
         if r[0] is None:
@@ -862,14 +922,14 @@ def to_markdown(report):
     steps = report.get("steps", {})
     out = ["| step | result | key numbers |", "| --- | --- | --- |"]
     order = ["id", "spi", "ring", "tdc", "skew", "dtc", "proto",
-             "interleave", "bg_cal", "dac", "debug", "pin19", "health"]
+             "interleave", "bg_cal", "dac", "debug", "pin19", "v34", "health"]
     #fixed order, anything extra after
     keys = [k for k in order if k in steps] + [k for k in steps if k not in order]
     for k in keys:
         s = steps[k]
         r = str(s.get("result", "?"))
         if k == "id":
-            det = "id=0x%04x ok=%s" % (int(s.get("id", 0)), str(s.get("ok", "?")))
+            det = "id=0x%04x rev=0x%04x cap2=0x%04x ok=%s" % (int(s.get("id", 0)), int(s.get("rev", 0)), int(s.get("cap2", 0)), str(s.get("ok", "?")))
         elif k == "spi":
             det = "rate=%s" % str(s.get("rate", "?"))
         elif k == "ring":
@@ -878,7 +938,7 @@ def to_markdown(report):
             det = " ".join("ch%d=%.0fps/%.2f" % (c, float(s.get("ch%d_mean_ps" % c, 0)), float(s.get("ch%d_dnl" % c, 0))) for c in (0, 1, 2))
         elif k == "dtc":
             w = s.get("weights_ps", [])
-            det = "base=%.0f mono=%s w0=%.0f w6=%.0f" % (float(s.get("base_ps", 0)), str(s.get("monotonic", "?")), float(w[0]) if w else 0, float(w[-1]) if w else 0)
+            det = "base=%.0f mono=%s w0=%.0f w7=%.0f" % (float(s.get("base_ps", 0)), str(s.get("monotonic", "?")), float(w[0]) if w else 0, float(w[-1]) if w else 0)
         elif k == "skew":
             det = "max=%.1fps %s" % (float(s.get("max_ps", 0)), str(s.get("skew_ps", "?")))
         elif k == "proto":

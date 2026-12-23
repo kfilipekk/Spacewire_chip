@@ -23,10 +23,8 @@ class RegOnlyHost:
                 out.append(0xC10C)
             elif a == 0x8001:
                 out.append(self._scr)
-            elif a == 0x8018:
-                out.append(self._tmr & 1)
             elif a == 0x801A:
-                out.append(0)
+                out.append(self._c.seu & 0xFFFF)
             else:
                 self._c.run(8)
                 out.append(int(self._c.host_read(a)) & 0xFFFF)
@@ -38,8 +36,10 @@ class RegOnlyHost:
             w = int(w) & 0xFFFF
             if a == 0x8001:
                 self._scr = w
-            elif a == 0x8018:
-                self._tmr = w & 1
+                self._c.wr_cnt = (self._c.wr_cnt + 1) & 0xFF
+            elif a == 0x8019:
+                self._c.resync((w >> 8) & 0x3F, bool(w & 1))
+                self._c.wr_cnt = (self._c.wr_cnt + 1) & 0xFF
             else:
                 self._c.host_write(a, w)
                 self._c.step()
@@ -53,9 +53,11 @@ def test_bringup_passes():
     rep = run(chip)
     steps = rep.get("steps", {})
     for k in ("id", "spi", "ring", "tdc", "dtc", "skew", "proto",
-              "interleave", "bg_cal", "dac", "debug", "pin19", "health"):
+              "interleave", "bg_cal", "dac", "debug", "pin19", "v34", "health"):
         assert k in steps, (k, sorted(steps))
         assert steps[k].get("result") == "pass", (k, steps[k])
+    assert steps["id"]["rev"] == 0x0340 and steps["id"]["cap2"] == 0x001F
+    assert steps["v34"]["bist_fault"] == 2 and steps["v34"]["bist_blocked"] and steps["v34"]["bist_cleared"]
     #cal near the model's taps a clock
     cal = steps["ring"]["cal"]
     want = round(PERIOD_PS / TAP_PS)
@@ -106,7 +108,7 @@ def test_bringup_register_only_separation():
     steps = rep["steps"]
     assert steps["proto"]["result"] == "skip"
     for k in ("id", "spi", "ring", "tdc", "dtc", "skew",
-              "interleave", "bg_cal", "dac", "debug", "pin19"):
+              "interleave", "bg_cal", "dac", "debug", "pin19", "v34"):
         assert steps[k]["result"] == "pass", (k, steps[k])
     for k in ("interleave", "bg_cal", "dac", "debug", "pin19"):
         assert steps[k]["mode"] == "reg", (k, steps[k])

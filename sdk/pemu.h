@@ -42,6 +42,8 @@ typedef struct {
     uint32_t clock_hz;
     uint32_t poll_max;
     uint8_t enabled;     //the engine enables last written
+    uint8_t crc_en;      //spi write crc-8 enabled
+    uint8_t fpin;        //tmr fault routed to uo[6]
     uint8_t tx[PEMU_CHUNK];
     uint8_t rx[PEMU_CHUNK];
 } pemu_t;
@@ -51,6 +53,7 @@ typedef struct {
     uint8_t in_base, out_base, out_count, set_base, set_count;
     uint8_t side_base, side_n, side_opt, jmp_pin, wrap_top, wrap_bottom;
     uint8_t in_right, out_right, push_thresh, pull_thresh, pair;
+    uint8_t fjoin_tx, fjoin_rx;
     uint32_t nco_inc, lc_poly;
     uint8_t lc_msb, lc_out, lc_in, lc_nrzi, lc_diff, lc_ones, lc_stuff;
     uint8_t pll_on, pll_p, pll_i;
@@ -63,8 +66,18 @@ typedef struct {
 typedef struct {
     uint8_t fault;       //engines named off the vote since the last resync
     uint8_t open;        //the write lock
+    uint8_t fault_pin;   //uo[6] carries tmr fault
     uint16_t seu;        //upsets counted, saturating
 } pemu_tmr_t;
+
+typedef struct {
+    uint8_t en, err, cnt;
+} pemu_crc_status_t;
+
+typedef struct {
+    uint16_t cnt;
+    uint8_t en, mode, auto_kick, presc, fired, safe;
+} pemu_wdt_t;
 
 typedef struct {
     uint32_t stamp;      //24.8 clocks
@@ -81,6 +94,22 @@ int pemu_write1(pemu_t *p, uint16_t addr, uint16_t w);
 int pemu_read1(pemu_t *p, uint16_t addr, uint16_t *w);
 int pemu_unlock(pemu_t *p);
 int pemu_id(pemu_t *p, uint16_t *id);
+int pemu_rev(pemu_t *p, uint16_t *rev);
+int pemu_cap(pemu_t *p, uint16_t *cap);
+int pemu_cap2(pemu_t *p, uint16_t *cap2);
+
+//spi write crc-8 (ecss 0x07), write counter and watchdog
+uint8_t pemu_spi_crc8(const uint8_t *d, size_t n, uint8_t crc);
+int pemu_spi_crc(pemu_t *p, int on, int clear);
+int pemu_spi_crc_status(pemu_t *p, pemu_crc_status_t *st);
+int pemu_write_count(pemu_t *p, uint8_t *cnt);
+int pemu_write_checked(pemu_t *p, uint16_t addr, const uint16_t *w, size_t n, uint8_t mode);
+int pemu_wdt_config(pemu_t *p, uint8_t load, int en, int mode_resync, int auto_kick,
+                    unsigned presc);
+int pemu_wdt_kick(pemu_t *p);
+int pemu_wdt_status(pemu_t *p, pemu_wdt_t *st);
+int pemu_set_trim(pemu_t *p, unsigned ch2, unsigned uo3);
+int pemu_get_trim(pemu_t *p, uint8_t *ch2, uint8_t *uo3);
 
 //engines
 void pemu_cfg_default(pemu_cfg_t *c);
@@ -105,6 +134,8 @@ int pemu_program_tmr(pemu_t *p, const uint16_t *words, size_t n, unsigned pc, co
 int pemu_resync(pemu_t *p, unsigned pc, int run);
 int pemu_tmr_status(pemu_t *p, pemu_tmr_t *t);
 int pemu_upsets(pemu_t *p, uint16_t *seu);
+int pemu_fault_pin(pemu_t *p, int on);
+int pemu_inject_fault(pemu_t *p, unsigned copy);
 
 //pins the host drives itself
 int pemu_pins(pemu_t *p, uint32_t out, uint32_t dirs, uint32_t od);
@@ -123,6 +154,8 @@ int pemu_breakpoint(pemu_t *p, unsigned eng, unsigned pc, int en);
 int pemu_tdc_pins(pemu_t *p, unsigned pin1, unsigned pin2);
 int pemu_tdc_interleave(pemu_t *p, int on);
 int pemu_tdc_bg_cal(pemu_t *p, int on);
+int pemu_ring_run(pemu_t *p, int on);
+int pemu_ring_count(pemu_t *p, uint16_t *cnt);
 int pemu_taps(pemu_t *p, uint16_t *cal);
 int pemu_recip(pemu_t *p, uint16_t *recip);
 //the ring on channel 1, wait() for about a millisecond, taps a clock
