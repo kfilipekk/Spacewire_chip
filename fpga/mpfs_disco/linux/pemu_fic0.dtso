@@ -1,0 +1,25 @@
+//configfs device tree overlay exposing pemu_axil_top on polarfire soc mss fic_0
+//at 0x60020000 (256 kb window for 18-bit axi4-lite byte address = 16-bit word addr << 2)
+//with mss_int_f2m[16] mapped to plic irq 134 (118 + 16).
+//
+//on the discovery kit linux console (mmuart4, 115200 8n1):
+//  dtc -@ -O dtb -o pemu_fic0.dtbo pemu_fic0.dtso
+//  mkdir -p /sys/kernel/config/device-tree/overlays/pemu_fic0
+//  cat pemu_fic0.dtbo > /sys/kernel/config/device-tree/overlays/pemu_fic0/dtbo
+
+/dts-v1/;
+/plugin/;
+
+&{/fabric-bus@40000000} {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    pemu_coproc: uio@60020000 {
+        compatible = "generic-uio";
+        linux,uio-name = "pemu-axil";
+        reg = <0x0 0x60020000 0x0 0x40000>;
+        interrupt-parent = <&plic>;
+        interrupts = <134>;
+        status = "okay";
+    };
+};

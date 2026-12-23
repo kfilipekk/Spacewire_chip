@@ -1,0 +1,10 @@
+#optional floorplan pdc for locking the 3 ari1 tdc carry chains into straight
+#columns on mpfs095t (verified set_location syntax from reference design sw_pll.pdc).
+#leave commented for day-1 bring-up; after first placeroute, inspect the ari1
+#cluster coordinates in libero chip planner and uncomment/adjust columns if
+#code-density calibration shows column-jump bubbles.
+#
+#example (one vertical cluster column per channel, 12 le/cluster on polarfire):
+#set_location -inst_name u_chip/u_core/u_time/u_line0/g_ari1.g_tap[0].u_ari -fixed true -x 120 -y 60
+#set_location -inst_name u_chip/u_core/u_time/u_line1/g_ari1.g_tap[0].u_ari -fixed true -x 132 -y 60
+#set_location -inst_name u_chip/u_core/u_time/u_line2/g_ari1.g_tap[0].u_ari -fixed true -x 144 -y 60

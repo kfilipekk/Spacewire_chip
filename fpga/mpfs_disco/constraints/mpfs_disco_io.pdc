@@ -1,0 +1,55 @@
+#mpfs-disco-kit (mpfs095t-1fcsg325e) mode a i/o constraints
+#every pin verified against microchip rev 2.0 schematic sheets 7-10 and
+#polarfire-soc-discovery-kit-reference-design pdc files.
+
+#bank 0 (1.8v lvcmos18): 50 mhz osc x3, pushbuttons sw1/sw2, dip1, ft4232h ch d uart, leds 1..7
+set_io -port_name clk_50m      -pin_name R18  -fixed true -io_std LVCMOS18 -DIRECTION INPUT
+set_io -port_name sw2_rst_n    -pin_name U18  -fixed true -io_std LVCMOS18 -DIRECTION INPUT
+set_io -port_name sw1_fault_n  -pin_name T19  -fixed true -io_std LVCMOS18 -DIRECTION INPUT
+set_io -port_name dip1_ext_spi -pin_name U17  -fixed true -io_std LVCMOS18 -DIRECTION INPUT
+set_io -port_name uart_rx      -pin_name W21  -fixed true -io_std LVCMOS18 -DIRECTION INPUT
+set_io -port_name uart_tx      -pin_name Y21  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+
+set_io -port_name {led[0]}     -pin_name T18  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[1]}     -pin_name V17  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[2]}     -pin_name U20  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[3]}     -pin_name U21  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[4]}     -pin_name AA18 -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[5]}     -pin_name V16  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+set_io -port_name {led[6]}     -pin_name U15  -fixed true -io_std LVCMOS18 -DIRECTION OUTPUT
+
+#bank 1 (3.3v lvcmos33): external host spi on mikrobus j5 (selected when dip1 is on)
+set_io -port_name mbus_sck     -pin_name E17  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+set_io -port_name mbus_mosi    -pin_name E11  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+set_io -port_name mbus_miso    -pin_name A18  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name mbus_cs_n    -pin_name C16  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+
+#bank 1 (3.3v lvcmos33): pemu 18 user pins on raspberry pi 40-pin header j10
+#pps / tdc ch0 (pin 18): j10-7 rpi_gpio4 (clock-capable)
+set_io -port_name pps          -pin_name E12  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+
+#pin_in[3:0] (pins 0..3): j10-11, j10-12, j10-13, j10-15
+set_io -port_name {pin_in[0]}  -pin_name G18  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+set_io -port_name {pin_in[1]}  -pin_name E10  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+set_io -port_name {pin_in[2]}  -pin_name F21  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+set_io -port_name {pin_in[3]}  -pin_name F20  -fixed true -io_std LVCMOS33 -DIRECTION INPUT
+
+#pin_out[5:0] (uo[7:2], pins 4..9): j10-16(dtc), j10-18(uo3), j10-22, j10-29, j10-31(fault_pin), j10-32(dac)
+set_io -port_name {pin_out[0]} -pin_name E21  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name {pin_out[1]} -pin_name F19  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name {pin_out[2]} -pin_name A19  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name {pin_out[3]} -pin_name D17  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name {pin_out[4]} -pin_name D18  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+set_io -port_name {pin_out[5]} -pin_name B20  -fixed true -io_std LVCMOS33 -DIRECTION OUTPUT
+
+#pin_io[7:0] (uio[7:0], pins 10..17):
+#pin_io[0]=j10-3 sda (onboard 10k pull-up), pin_io[1]=j10-5 scl (onboard 10k pull-up)
+#pin_io[2..7]=j10-33, j10-35, j10-36, j10-37, j10-38, j10-40
+set_io -port_name {pin_io[0]}  -pin_name E18  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[1]}  -pin_name F18  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[2]}  -pin_name A15  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[3]}  -pin_name B19  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[4]}  -pin_name B15  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[5]}  -pin_name B17  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[6]}  -pin_name B14  -fixed true -io_std LVCMOS33 -DIRECTION INOUT
+set_io -port_name {pin_io[7]}  -pin_name E13  -fixed true -io_std LVCMOS33 -DIRECTION INOUT

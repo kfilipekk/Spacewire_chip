@@ -1,0 +1,14 @@
+#mpfs-disco-kit (mpfs095t-1fcsg325e) fabric bank voltages
+#verified against polarfire_soc_discovery_kit_rev2_sch_090423_01.pdf and
+#polarfire-soc-discovery-kit-reference-design mpfs_discovery_kit_bank_settings.pdc
+#bank 0 is fixed 1.8v; bank 1 is 3.3v with default jumpers j45 1-2, j46 1-2.
+
+set_iobank -bank_name Bank0 \
+    -vcci 1.80 \
+    -fixed true \
+    -update_iostd true
+
+set_iobank -bank_name Bank1 \
+    -vcci 3.30 \
+    -fixed true \
+    -update_iostd true
