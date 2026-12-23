@@ -12,7 +12,7 @@ checked.
 
 | Design | Programmable protocols | I/O timing resolution | Sub-clock capture / launch | Self calibration | Redundancy | Process / area |
 | --- | --- | --- | --- | --- | --- | --- |
-| This chip (v3.1) | yes: 3 engines of 32 instructions each, two pair for 64 | stamps in 1/256 of a clock (65 ps at 60 MHz); TDC taps 92 to 94 ps fast, 138 to 142 ps typical, 221 to 227 ps slow (routed `eng22e`, DNL -0.21..+1.09 LSB, INL <= 2.50 LSB); `half_tap` interleave into ch2 | capture on 3 TDC channels; launch on uo[2] via 8-bit x 4-inv DTC (85.5/128.5/203.2 ps/unit PEX, <=0.07% r/f asymmetry, host or engine 0 deadline fraction); 16-bit sigma-delta DAC on uo[7] | ring oscillator sets taps a clock on chip (with zero-downtime ch2 background cal); per-tap tables and 9-burst DTC weights via loopback | TMR mode: 3 engines + triplicated pin registers (`src/pin_copies.v`) voted 2-of-3 on pads, fault flag/count, resync, two-key latch write lock | IHP SG13CMOS5L 130 nm, 8x4 Tiny Tapeout tiles, 1724 x 711 um; 54,756 std cells, 62.24% util; 16.4/19.9/26.0 mW idle/1-eng/TMR at 60 MHz typ |
+| This chip (v3.4) | yes: 3 engines of 32 instructions each, two pair for 64; 4-deep joined FIFOs | stamps in 1/256 of a clock (65 ps at 60 MHz); TDC taps ~96 ps fast, ~143 ps typical, ~229 ps slow (`eng25b`, 0 out-of-order across all 3 lines & corners); 4-bit Vernier trim (`0.51` tap/unit) + `ch2-ch1` interleave (`3.5` ps r/f asym typ) | capture on 3 TDC channels; launch on uo[2] via 8-bit x 4-inv DTC (84.9/122.3/190.6 ps/unit OpenSTA `eng25b`, <=0.07% r/f asym PEX, host or engine 0 deadline fraction); 16-bit sigma-delta DAC on uo[7] | ring oscillator sets taps a clock on chip (zero-downtime ch2 background cal + standalone 14-bit ring counter); per-tap tables and 9-burst DTC weights via loopback | TMR mode: 3 engines + triplicated pin registers + triplicated 27-bit SPI frame & 4 control flops, 2-of-3 pad voter, `uo[6]` fault pin, 0-flop BIST injector, write count, SPI CRC-8, watchdog, two-key latch write lock | IHP SG13CMOS5L 130 nm, 8x4 Tiny Tapeout tiles, 1724 x 711 um; 56,196 std cells, 64.12% util; 16.98/20.43/26.55 mW idle/1-eng/TMR at 60 MHz typ; 0.276 mV VPWR IR drop |
 | Raspberry Pi RP2350 PIO [1] | yes: 3 PIO blocks of 4 state machines, 32 instructions a block shared by its 4 | one system clock, 6.67 ns at 150 MHz; every instruction one clock; a 16.8 fractional clock divider | no | n/a | none for PIO | not public |
 | TI PRU-ICSS, AM335x [2] | yes: two 32 bit RISC cores, 8 KB instruction RAM each | 5 ns, single cycle cores at 200 MHz | no | n/a | parity (single error detection) on instruction, data and shared RAM | not public |
 | XMOS xcore.ai, XU316 [3] | yes: software on 8 logical cores a tile | port counters on clock blocks, the reference clock 100 MHz by default (10 ns); ports sample an external clock up to 60 MHz | no | n/a | none stated | not public |
@@ -40,22 +40,21 @@ and on-die INL are unknown until tapeout returns. Only uo[2] has sub-clock
 launch. The other parts are qualified products, and nothing here has been to
 a beam (`docs/rha_fmeca.md`).
 
-## This chip, v1, v2 and v3.1
+## This chip, v1 through v3.4
 
-All v3.1 figures below come from the signed-off routed builds `eng22` (single
-routing pass, 3h 52m, 0 DRC, 0 LVS) and `eng22e` (1-round hold-safe
-post-route sizeup, 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0 antenna,
-10/10 Tiny Tapeout precheck green).
+All v3.4 figures below come from the signed-off submitted layout `eng25b`
+(1-round hold-safe post-route sizeup, 0 Magic DRC, 0 Netgen LVS, 0 routing
+DRC, 0/0 antenna, 0 power grid vio, Tiny Tapeout precheck 0 errors, full
+RTL-to-routed-netlist LEC proved).
 
-| | v1 (`eng19h` / CI) | v2 (`eng20` / `eng20d`) | v3.1 (`eng22` single pass / `eng22e` 1-round) |
-| --- | --- | --- | --- |
-| Standard cells / core util | ~47k cells, ~54% | 52,251 cells post-CTS | 54,756 std cells (3,420 flops, 1,974 latches), 61.95% / 62.24% util |
-| Power at 60 MHz typ (1.20 V, 25 C) | not extracted | not extracted | 16.42 mW idle / 19.86 mW active 1-eng / 25.97 mW active TMR (`scripts/sta_power.sh`, vectorless OpenSTA; fast 20.43/24.77/32.47 mW, slow 13.04/15.74/20.54 mW) |
-| Setup at 60 MHz, fast and typ | met | met | met (0.000 ns slack, 0 vio); hold met across all 3 corners (+0.106 / +0.285 / +0.603 ns, 0 vio) |
-| Setup at 60 MHz, slow (1.08 V, 125 C) | -1.72 ns CI (~54 MHz); -1.05 ns 2-round (~56 MHz) | -4.25 ns single pass (`eng20d`) | -7.363 ns single pass (41.6 MHz); -5.755 ns 1-round `eng22e` (44.6 MHz) |
-| TDC taps, fast / typ / slow | 92 / ~140 / 221 ps | 92 / 139 / 221 ps | 92.3-94.3 / 138.3-142.1 / 221.3-227.2 ps (`eng22e` SDF); 0 out-of-order taps; PEX `94.6/143.5/227.6 ps` rise |
-| Output DTC (uo[2]) | none | 7-bit x 6-inv host-only (16.7/24.2/37.8 ns) | 8-bit x 4-inv host + auto-deadline: OpenSTA 21.93/31.65/49.42 ns; PEX 21.79/32.77/51.81 ns, 0.03-0.07% r/f asym |
-| Gate-level SEU campaign (TMR seu wrong / unflagged) | none | 7,216 runs (`eng20`): 0.55% wrong, 0.55% unflagged (`pins`: 6/8 wrong) | 7,200 runs (`eng22`): 0.50% wrong, 0.50% unflagged, mostly lost host writes (`pins`: **0/14**; `engines`: 0/2,103) |
+| | v1 (`eng19h`) | v2 (`eng20`) | v3.1 (`eng22e`) | v3.3 (`eng24`) | v3.4 (`eng25b`, submitted) |
+| --- | --- | --- | --- | --- | --- |
+| Standard cells / core util | ~47k, ~54% | 52,251 post-CTS | 54,756, 62.24% | 55,323, 63.41% | 56,196 (3,579 FF, 1,980 latch), 64.12% |
+| Power at 60 MHz typ (idle / 1-eng / TMR) | not extracted | not extracted | 16.42 / 19.86 / 25.97 mW | 16.6 / 19.9 / 26.1 mW (`eng23c`) | 16.98 / 20.43 / 26.55 mW (0.033 mW leak; 0.276 mV VPWR IR drop) |
+| Setup at 60 MHz, fast and typ | met | met | met (0 vio) | met (0 vio, 74.26 MHz typ) | met (0 vio, 75.76 MHz typ Fmax); 0 hold vio all 3 corners |
+| Setup at 60 MHz, slow (1.08 V, 125 C) | -1.05 ns (~56 MHz) | -4.25 ns | -5.755 ns (44.6 MHz) | -4.6285 ns (46.96 MHz) | -4.4051 ns (47.46 MHz, +223 ps faster than v3.3) |
+| TDC / DTC / Vernier trims | TDC only | 7-bit host DTC | 8-bit auto-DTC + `half_tap` | + 4-bit Vernier trims, FIFO join, CRC-8, WDT, `wr_cnt` | + 0/192 OOO TDC all corners, 3.5 ps `ch2-ch1` asym typ, 14-bit `ring_cnt`, `uo[6]` fault pin, BIST |
+| Gate-level SEU (7,200 runs, TMR `seu` wrong) | none | 0.55% (`pins` 6/8) | 0.50% (`pins` 0/14) | 0.39% (0.00% w/ `wr_cnt`; 26 hidden in paired host) | 0.20% (2/1,024 in `tx_lo`; 0/50 host SEUs; paired host hidden 26 -> 9, 0/593 SEU w/ CRC) |
 
 ## Sources
 

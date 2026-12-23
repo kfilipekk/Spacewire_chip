@@ -226,19 +226,98 @@ silicon.
 
 The Tiny Tapeout `precheck` passes on `eng23c` (KLayout SG13CMOS5L DRC,
 pin label overlap, zero area, top cell name, forbidden layers, boundary, pins
-against the LEF and the 8x4 template, Verilog syntax: 0 errors). Not done
-for v3.2 yet: formal logic equivalence of the RTL against the post-route
-netlist, and the Verilator coverage run. The gate-level SEU campaign is in
-the next section.
+against the LEF and the 8x4 template, Verilog syntax: 0 errors). The
+gate-level SEU campaigns and RTL-to-netlist equivalence proof (completed on
+v3.4 `eng25b`) are below.
 
-v3.3 (`eng24`, the layout in `gds/`): 0 Magic DRC, 0 Netgen LVS, 0 routing
-DRC, 0/0 antenna; setup met at the fast and typical corners and -4.6285 ns
-at the slow one (46.96 MHz at 1.08 V and 125 C), 0 hold violations at all
-three; 63.41% utilisation, 55,323 cells. The Tiny Tapeout `precheck` passes
-with 0 errors; `make gl TAG=eng24` gives 7 passes (the 65 RTL only tests
-skip) and `make sdf TAG=eng24` 1 of 1. `make formal` proves 88 assertions
-(engine 8, engine_eq 40, host 3, top 37), the two write count properties
-among them, each failing on a deliberate mutation before it was reverted.
+v3.3 (`eng24`, archived on `v3.3-silicon`): 0 Magic DRC, 0 Netgen LVS, 0
+routing DRC, 0/0 antenna; setup met at the fast and typical corners and
+-4.6285 ns at the slow one (46.96 MHz at 1.08 V and 125 C), 0 hold violations
+at all three; 63.41% utilisation, 55,323 cells. The Tiny Tapeout `precheck`
+passes with 0 errors; `make gl TAG=eng24` gives 7 passes (the 65 RTL only
+tests skip) and `make sdf TAG=eng24` 1 of 1. `make formal` proves 88
+assertions (engine 8, engine_eq 40, host 3, top 37), the two write count
+properties among them, each failing on a deliberate mutation before it was
+reverted.
+
+### v3.4 (`eng25b`) additions
+
+v3.4 (`eng25b`, the submitted layout in `gds/`) closes the host-port address
+SPOF measured on v3.3 and adds live voter BIST without hurting timing:
+
+- **Host SPI frame state and control flop TMR (`tmr_copies`):** all 27 SPI
+  frame flops (`bits`, `rd`, `md`, `addr[15:0]`, `fetch`) and 4 control flops
+  (`tmr`, `lk_open`, `wdt_safe`, `fault_pin`) are triplicated with kept
+  `dfrbpq` cells and 2-of-3 voted (`formal/tmr.sby`, 5 assertions proving any
+  single-copy upset is masked and healed on the next clock).
+- **Hardware TMR fault pin (`0x8018[1]`) and 0-flop BIST injector
+  (`0x8018[13:12]`):** `uo[6]` outputs `tmr and or(tmr_fault)` when enabled
+  (forced low in `wdt_safe`). Writing `1`/`2`/`3` to `0x8018[13:12]` in TMR
+  mode when no fault is active inverts one bit of copy 0/1/2's pin-copy
+  register on that clock so the voter flags it, increments `seu_cnt` and
+  raises `uo[6]` with zero pad glitch; a second injection before resync is
+  blocked. Proved by 5 PSL assertions in `formal/top.sby` and verified in
+  gate-level simulation (`test_v34.bist_fault_injector_live`).
+- **Standalone 14-bit ring counter (`0x8008`, `0x802f[13]`)** and revision
+  registers (`0x8002 = 0x0340`, `0x8009 = 0x001f`).
+- **Signoff (`eng25b`):** 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0/0
+  antenna, 0 power grid violations, Tiny Tapeout `precheck` passed with 0
+  errors; 0 hold violations at all three corners (+0.0572 / +0.2630 / +0.5714
+  ns); 60 MHz met at fast and typical (75.76 MHz typical Fmax) and -4.4051 ns
+  at slow (47.46 MHz, 266 paths, +223 ps faster than `eng24`); 64.12%
+  utilisation, 56,196 standard cells (3,579 flops, 1,980 latches, 129 clock
+  gates); worst VPWR IR drop 0.276 mV (0.02% of 1.2 V).
+- **Routed timing and power (`eng25b`):** all three 192-tap TDC lines have 0
+  out-of-order taps across all three corners (`t_res >= 11.80 / 9.11 / 4.54`
+  ns fast/typ/slow); `vtrim_ch2` 49.4 / 73.5 / 117.8 ps/unit (`0.51` tap),
+  `vtrim_uo3` 46.4 / 68.6 / 108.9 ps/unit (`0.48` tap), `ch2-ch1` bypass skew
+  892.3 / 895.8 ps typ (3.5 ps / 0.02 taps r/f asymmetry); DTC stage 7
+  84.9 / 122.3 / 190.6 ps/unit rise (84.7 / 121.8 / 190.0 ps fall). OpenSTA
+  power at 60 MHz typ: 16.98 mW idle, 20.43 mW 1-engine, 26.55 mW active TMR
+  (0.033 mW leak); fast 21.12 / 25.47 / 33.19 mW; slow 13.49 / 16.20 / 21.00
+  mW.
+- **Counts on v3.4 (`eng25b`):** `make formal` 110 assertions across 5 tasks
+  (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53); `make ip` 4/4;
+  `make test` 89 cocotb tests (80 main + 9 held-out, `test_v34` 8/8);
+  `make gl TAG=eng25b` 9 pass (including live BIST on routed gates) and 80
+  RTL-only tests skipped; `make sdf TAG=eng25b` 1/1; `pytest -q tools` 361
+  tests (including 63 sigrok/held-out and C99 SDK parity).
+- **Bring-up errata (documented, no silicon change):** (1) hold `rst_n = 0`
+  for at least 4 clocks with `cs_n = 1` so the 2-FF reset sync and SPI
+  deselect settle; (2) wait at least 5 clocks after reset before reading TDC
+  `hits`; (3) wait at least 36 clocks after a manual write to `cal`
+  (`0x802C`) before reading `recip` (`0x802E`); (4) keep `clk >= 45` MHz at
+  the fast corner if reading the 14-bit `ring_cnt` (`0x8008`) so the
+  16,384-clock window does not saturate.
+
+## Logic equivalence (RTL to routed netlist)
+
+`formal/lec.py` proves logical equivalence between the unsynthesized RTL
+(`src/generated/pemu.v` and `src/*.v`) and the routed post-PnR netlist
+(`final/nl/tt_um_kfilipekk_pemu.nl.v`) using Yosys and Berkeley ABC in under
+5 GB RAM:
+
+- **Stage 2 (`06-yosys-synthesis` == `final/nl`, `abc cec`):** strips
+  non-logical decap/fill/antenna cells, breaks the ring oscillator loop at
+  `g[30].u_inv`, verifies all 5,688 state elements (3,579 flops, 1,980
+  latches, 129 clock gates) 1-to-1 by cell type and instance name, and checks
+  all 16,959 combinational output cones across 5,707 inputs unconditionally.
+  On `eng25b`: `Networks are equivalent.` in 0.44 s.
+- **Stage 1 (direct `src/` RTL == `final/nl`, `abc dsec` + `fraig` +
+  `dprove`):** matches 3,525 flops by signed buffer/inverter graph plus 37
+  reset-to-1 flops by AIGER fanin/fanout structural fingerprinting alongside
+  all 1,980 latches and 129 clock gates (5,671 total cutpoints -> 5,691 PIs,
+  16,834 POs), wraps the remaining merged reset synchronizers in an identical
+  1-cycle power-on reset, and solves sequentially. On `eng25b`: `dsec`
+  reduced 167,988 AIG nodes and 52 latches to 2 latches (4,778 nodes) in
+  149.8 s; `fraig -C 500000` reduced the residual miter to 2 AND gates
+  (`Proof = 41, Fail = 0, po0 -> 0`); `dprove` confirmed `UNSATISFIABLE` in
+  0.01 s.
+- **Non-vacuity negative test (`--neg-test`):** flips one real logic gate
+  (`sg13cmos5l_and2_1 -> sg13cmos5l_or2_1`) in a copy of `final/nl` and
+  requires both stages to reject it. Stage 2 `cec` caught it in 0.10 s (on
+  `s_d_2566`) and Stage 1 direct `dsec` caught it in 79.94 s
+  (`Networks are NOT EQUIVALENT after simulation.`), overall `neg-test PASS`.
 
 ## Against sigrok's decoders
 
@@ -383,11 +462,38 @@ synchronisers), and misses 26, writes that land and are counted but at the
 wrong address (upsets in `addr`, and pulses in the logic in front of it).
 Those need the address register itself voted.
 
+v3.4 (`eng25b`, `docs/seu_gl.csv` on this branch): triplicating the 27 host
+SPI frame flops and 4 control flops cuts total TMR failures from 17/3,864
+(`eng24`) to 12/3,860 (`eng25b`, 56,196 std cells, 55,366 labelled post-CTS
+cells, 7,200 runs, seed 2424, 78 controls all clean):
+
+| mode | fault | runs | wrong | unflagged | unflagged with the count checked |
+| --- | --- | --- | --- | --- | --- |
+| TMR | seu | 1024 | 0.20% (0.05-0.71) | 0.20% (0.05-0.71) | 0.20% (0.05-0.71) |
+| TMR | set | 810 | 0.25% (0.07-0.90) | 0.12% (0.02-0.70) | 0.12% (0.02-0.70) |
+| TMR | set_edge | 2026 | 0.39% (0.20-0.78) | 0.30% (0.14-0.64) | 0.20% (0.08-0.51) |
+| plain | seu | 1146 | 4.45% (3.40-5.80) | 4.45% (3.40-5.80) | 4.19% (3.17-5.51) |
+
+Host-port SEUs dropped to 0/50 in TMR mode (control flops 0/8, pin copies
+0/24, program/config latches 0/357, clock gates 0/25, inside the three
+engines 0/2,010). The only two TMR upsets that reached a pin (`tx_lo[33]`
+and `tx_lo[39]`) uncovered a pre-existing single-copy staging mux at
+`src/vhdl/pemu_core.vhdl:445`: although `tx_lo(0..2)` is written identically
+in TMR mode, `tx_word` muxes `tx_lo(0)` before broadcasting to all three TX
+FIFOs. The remaining 10 TMR failures are all 300 ps transients (3 flagged:
+clock buffer, `crc_en`, reset buffer; 7 unflagged: 1 `set` in the pad voter
+and 6 `set_edge` pulses in combinational host/reset logic, 2 of which the
+write count catches). In the paired host-port campaign (593 faults + 7 clean
+controls each, seed 77, 900-clock window), hidden failures after `wr_cnt`
+dropped from 26 (`eng24`) to 11 with CRC off (1 data-bit SEU + 10 `set_edge`)
+and to 9 with CRC on (0/593 flop SEUs, 9 `set_edge` pulses on combinational
+`addr_n`).
+
 What it leaves out: no delays, so no electrical masking of pulses;
 cells sampled uniformly, not by area; one workload; faults left latent at
 the end of a run are not counted, and a flip in a flop never yet written
-counts as masked. `docs/seu_gl.csv` has every v3.2 run (the v3.1 runs are
-on the `v3.1-silicon` branch), and
+counts as masked. `docs/seu_gl.csv` has every v3.4 (`eng25b`) run (earlier
+campaigns are archived on their version branches), and
 `python3 tools/seu_campaign.py report` rebuilds the tables.
 `tools/avf.py` splits them by region and element, and `docs/rha_fmeca.md`
 takes them into a single points list, a rate budget and an FMECA.
@@ -414,10 +520,11 @@ kept from the resizer, so the cells simulated are the cells placed.
 ## Running it
 
 ```sh
-python3 -m pytest -q tools      #model, assembler, wcet, sdk, programs, sigrok (261 + 25 in ci)
-make test                       #rtl: unit, lockstep, random, fault, v3.1, v3.2, i2c doctor, time codes (70 tests)
+python3 -m pytest -q tools      #model, assembler, wcet, sdk, programs, sigrok (361 tests in ci)
+make test                       #rtl: unit, lockstep, random, fault, v3.1-v3.4, i2c doctor, time codes, held-out (89 tests)
 RANDOM_SEEDS=200 make test      #more seeds
 RANDOM_ONLY=1003 make test      #replay one
-make formal                     #86 psl assertions across 4 tasks
+make formal                     #110 psl assertions across 5 tasks
+python3 formal/lec.py <build>   #rtl-to-routed-netlist lec (--neg-test for 1-gate planted fault)
 make ip                         #wishbone b4, axi4-lite and 2/32/4 param synth
 ```

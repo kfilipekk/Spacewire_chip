@@ -27,20 +27,23 @@ cycle exact model, the gate netlist or recorded data.
 | Result | How it is checked |
 | --- | --- |
 | **Time codes to tens of picoseconds.** SpaceWire time codes leave exactly 6 clocks after a deadline and are stamped on arrival: two chips agree to 37 ps rms per code (72 ps worst) over 1 to 100 ns cables, where stock time codes wander 7.5 to 15.7 bit periods | model with two chips, programs in RTL lockstep; one hop, no LVDS transceivers ([space.md](space.md#time-codes-on-a-deadline)) |
-| **A bus doctor with no extra parts.** The I2C bus capacitance from its rise time on the TDC: 20 to 400 pF within 1 pF or 1% with one reference capacitor, a 5 pF fingertip step seen, a jammed bus freed by the UM10204 clear and logged | model with an RC bus, RTL lockstep ([space.md](space.md#an-i2c-bus-doctor)) |
-| **Faults it cannot hide.** In TMR mode 0 of 2,093 faults injected into the engines reached a pin, and upsets reaching a pin fall from 2.94% on one engine to 0.47%; what remains, mostly host writes lost in the single copy SPI port, is unflagged, and v3.3 adds a write count the host checks to see it | 7,200 runs on the routed gate netlist ([verification.md](verification.md#faults-in-the-gate-netlist)) |
+| **A bus doctor with no external sensing parts.** The I2C bus capacitance from its rise time on the TDC: 20 to 400 pF within 1 pF or 1% after one-time calibration against a reference capacitor, a 5 pF fingertip step seen, a jammed bus freed by the UM10204 clear and logged | model with an RC bus, RTL lockstep ([space.md](space.md#an-i2c-bus-doctor)) |
+| **Faults it cannot hide.** In TMR mode on v3.4 (`eng25b`, 7,200 runs), upsets reaching a pin fall from 4.45% on one engine to 0.20% (2/1,024); triplicated host SPI frame state and control flops cut hidden host-port faults after the write count from 26 to 9 (0/593 flop SEUs with CRC on), and an on-chip BIST strobe tests the voter live | 7,200 runs on the routed v3.4 gate netlist, plus 593 paired host-port faults ([verification.md](verification.md#faults-in-the-gate-netlist)) |
 | **Protocols nobody chose.** Six protocols drawn by a drand beacon from a list sealed before the draw: 6 of 6 pass on the model, a stock sigrok decoder and the RTL | [heldout/results.md](../heldout/results.md) |
 
-On v3.3, the submitted layout, the write count shows every one of the
-four TMR upsets that reached a pin, so with the count checked no TMR upset
-went unflagged in 1,022 runs (0.00%, 0.00 to 0.37); pulses in the pad voter
-and host port logic still do (4.3).
+On v3.4 (`eng25b`, the submitted layout), triplicating the 27 host SPI frame
+flops and 4 control flops cuts TMR upsets reaching a pin in half against
+v3.3 (0.39% to 0.20%, 2/1,024) with 0/50 host-port SEUs, 0/357 latch SEUs
+and 0/24 pin-copy SEUs; the two remaining TMR upsets are honestly tracked
+to a pre-existing single-copy `tx_word` staging mux (`tx_lo`, section 4.3).
 
 The chip: 8x4 Tiny Tapeout tiles on IHP SG13CMOS5L at 60 MHz, three engines
 of 32 instruction words (64 when two pair), 48 protocol programs written
 before the held-out trial and 7 more for it, none of them protocol
-hardware. v3.3 is v3.2 with one register added: a count of the write words
-the host SPI port took, read at 0x8007 ([isa.md](isa.md)).
+hardware. v3.4 builds on v3.3's host write count (0x8007) by triplicating
+the SPI frame state and control flops, adding a live TMR voter fault pin
+(`uo[6]`), a 0-flop BIST fault-injection strobe (`0x8018[13:12]`), and a
+14-bit ring-oscillator counter (`0x8008`) ([isa.md](isa.md)).
 
 Further reading: [overview.md](overview.md) (a few pages), the claims table in
 [README.md](../README.md#claims-and-evidence), [isa.md](isa.md),
@@ -381,21 +384,20 @@ world, and show the RTL can never quietly disagree with the model.
 
 ### 4.2 Counts
 
-Counts are for v3.3 where it has its own run, otherwise for v3.2 and
-marked.
+Counts are for v3.4 (`eng25b`, the submitted layout) unless marked otherwise.
 
 | Level | What | Count | Source |
 | --- | --- | --- | --- |
-| Formal | engine against a second ISA statement, FIFOs, TMR vote and fault, write lock, debugger, SPI CRC, watchdog, write count | v3.3: 88 assertions (`engine` 8, `engine_eq` 40, `host` 3, `top` 37); each property broken on purpose, the v3.2 ones 5 of 5 caught and the two new write count properties mutation checked | [verification.md](verification.md#v32-additions), `make formal` |
+| Formal | engine against a second ISA statement, FIFOs, TMR vote and fault, `tmr_copies` voter, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST injector | 110 assertions across 5 tasks (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53); each v3.2/v3.3/v3.4 property broken on purpose and caught | [verification.md](verification.md#v34-eng25b-additions), `make formal` |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs | [overview.md](overview.md) |
-| RTL lockstep | RTL compared with the model every clock, protocol programs plus random programs | 70 cocotb tests, 32 random seeds a push; 9 more for the held-out protocols | [README.md](../README.md#claims-and-evidence), [heldout/results.md](../heldout/results.md) |
-| Model | protocols against independent device models, decoders and recorded audio | 261 pytest tests plus 25 against sigrok, in CI | [verification.md](verification.md#running-it) |
-| Outside decoder | sigrok-cli 0.7.2 on the model's pin trace, with a broken control per family | 25 cases in CI, plus the six held-out decoders; no program disagreed on content | [verification.md](verification.md#against-sigroks-decoders) |
-| Gate level | routed v3.3 netlist (`eng24`), functional and with SDF delays | 7 pass, the 65 RTL only tests skipped; SDF 1/1 | `eng24` build archive (gate level and SDF logs) |
-| Layout | OpenSTA on SPEF at three corners, PSP 103.6 on extracted RC, PDNSim IR drop (v3.1 and v3.2 layouts) | TDC line 0.9 to 1.7% between PEX and OpenSTA; worst IR drop 0.63 mV (v3.2) | [verification.md](verification.md#post-layout-rc-pex-ngspice--psp-1036) |
-| Faults | single upsets and 300 ps transients in the post-CTS gate netlist | 7,200 runs each on v3.1 (`eng22`), v3.2 (`eng23c`) and v3.3 (`eng24`); every control clean | [verification.md](verification.md#faults-in-the-gate-netlist) |
-| Equivalence | RTL against the routed netlist | (pending: RTL-to-netlist equivalence numbers) | |
-| Precheck | Tiny Tapeout precheck on the v3.3 GDS | passed, 0 errors | `eng24` build archive (precheck log) |
+| RTL lockstep | RTL compared with the model every clock, protocol programs plus random programs | 89 cocotb tests (80 main + 9 held-out), 32 random seeds a push | [README.md](../README.md#claims-and-evidence), [heldout/results.md](../heldout/results.md) |
+| Model | protocols against independent device models, decoders, C99 SDK parity and recorded audio | 361 pytest tests (298 model/SDK/program + 63 sigrok/held-out), all in CI | [verification.md](verification.md#running-it) |
+| Outside decoder | sigrok-cli 0.7.2 on the model's pin trace, with a broken control per family | 25 core + 38 held-out cases in CI; no program disagreed on content | [verification.md](verification.md#against-sigroks-decoders) |
+| Gate level | routed v3.4 netlist (`eng25b`), functional and with SDF delays | 9 pass (including live BIST fault injection on routed gates), 80 RTL-only tests skipped; SDF 1/1 | `eng25b` build archive (gate level and SDF logs) |
+| Equivalence | unsynthesized `src/` RTL against routed `eng25b` `final/nl` (`formal/lec.py`, Yosys + ABC) | Stage 2 (`06-yosys-synthesis` == `final/nl`, 5,688 state elements, 16,959 cones): equivalent (`0.44 s`); Stage 1 (direct `src/` == `final/nl`, 5,671 cutpoints + `dsec`/`fraig`/`dprove`): `UNSATISFIABLE`; 1-gate planted-fault `--neg-test` caught by both stages (`0.10 s` / `79.94 s`) | [verification.md](verification.md#logic-equivalence-rtl-to-routed-netlist), `formal/lec.py` |
+| Layout | OpenSTA on SPEF at three corners (`eng25b`), PSP 103.6 on extracted RC (`eng22e`/`eng23c`), PDNSim IR drop (`eng25b`) | 0/192 out-of-order TDC taps all 3 lines and corners; `ch2-ch1` bypass r/f asym 3.5 ps typ; worst VPWR IR drop 0.276 mV (`0.02%`) | [verification.md](verification.md#v34-eng25b-additions) |
+| Faults | single upsets and 300 ps transients in the post-CTS gate netlist | 7,200 runs each on v3.1 (`eng22`), v3.2 (`eng23c`), v3.3 (`eng24`) and v3.4 (`eng25b`), plus paired host-port runs; every control clean | [verification.md](verification.md#faults-in-the-gate-netlist) |
+| Precheck | Tiny Tapeout precheck on the v3.4 GDS (`eng25b`) | passed, 0 errors | `eng25b` build archive (precheck log) |
 
 ### 4.3 The fault campaign
 
@@ -406,61 +408,54 @@ four bytes, two pushed over SPI while it runs: a bit flip (`seu`), a 300 ps
 pulse (`set`) or a pulse across a clock edge (`set_edge`). Each run is
 compared with an undisturbed one on every output for 760 clocks. A run is
 unflagged when an output is wrong, the TMR fault flag never rose and the
-host port still answers. v3.2 (`eng23c`, 55,205 cells, 7,200 runs, 74
-controls), Wilson 95% intervals
+host port still answers.
+
+v3.4 (`eng25b`, 56,196 std cells, 55,366 labelled post-CTS cells, 7,200
+runs, seed 2424, 78 controls clean), Wilson 95% intervals
 ([verification.md](verification.md#faults-in-the-gate-netlist)):
 
-| Mode | Fault | Runs | Wrong | Unflagged |
-| --- | --- | --- | --- | --- |
-| TMR | seu | 1054 | 0.47% (0.20 to 1.11) | 0.47% (0.20 to 1.11) |
-| one engine | seu | 1088 | 2.94% (2.09 to 4.12) | 2.94% (2.09 to 4.12) |
-| TMR | set | 814 | 0.00% (0.00 to 0.47) | 0.00% (0.00 to 0.47) |
-| one engine | set | 942 | 0.32% (0.11 to 0.93) | 0.32% (0.11 to 0.93) |
-| TMR | set_edge | 2059 | 0.34% (0.16 to 0.70) | 0.29% (0.13 to 0.63) |
-| one engine | set_edge | 1169 | 1.63% (1.04 to 2.52) | 1.63% (1.04 to 2.52) |
+| Mode | Fault | Runs | Wrong | Unflagged | Unflagged with write count checked |
+| --- | --- | --- | --- | --- | --- |
+| TMR | seu | 1024 | 0.20% (0.05 to 0.71) | 0.20% (0.05 to 0.71) | 0.20% (0.05 to 0.71) |
+| one engine | seu | 1146 | 4.45% (3.40 to 5.80) | 4.45% (3.40 to 5.80) | 4.19% (3.17 to 5.51) |
+| TMR | set | 810 | 0.25% (0.07 to 0.90) | 0.12% (0.02 to 0.70) | 0.12% (0.02 to 0.70) |
+| one engine | set | 970 | 0.41% (0.16 to 1.06) | 0.41% (0.16 to 1.06) | 0.41% (0.16 to 1.06) |
+| TMR | set_edge | 2026 | 0.39% (0.20 to 0.78) | 0.30% (0.14 to 0.64) | 0.20% (0.08 to 0.51) |
+| one engine | set_edge | 1146 | 1.92% (1.27 to 2.89) | 1.92% (1.27 to 2.89) | 1.92% (1.27 to 2.89) |
 
 ![every fault injected in TMR mode at its cell's place on the die; red ones reached a pin](seu_map_tmr.svg)
 
-Every fault injected in TMR mode, at its cell's place on the routed die
-(`tools/plot_seu_map.py`). The engines are spread over the whole die,
-unfenced, and none of the red dots, the faults that reached a pin, is in
-one.
+Every fault injected in TMR mode, at its cell's place on the routed v3.4 die
+(`tools/plot_seu_map.py`): 12 of 3,860 TMR runs reached a pin (down from
+17 of 3,864 in v3.3 `eng24`). Inside the three engines, 0 of 2,010 engine
+faults, 0 of 357 program/config latch SEUs, 0 of 24 pin-copy faults, 0 of
+50 host-SPI SEUs and 0 of 8 control-flop SEUs escaped.
 
-What escapes. TMR masks and flags faults where there are three copies. It
-neither masks nor flags the single copy logic, and almost every TMR failure
-left is unflagged. In v3.2 the 12 TMR failures are the host SPI port 8 (7
-lost writes, 1 wrong data), voter gates 3 and the reset tree 1. The
-unflagged TMR upset rate did not move between v2, v3.1 and v3.2 within the
-intervals (0.55%, 0.50%, 0.47%). A paired run of 592 faults in the host
-port alone, with the SPI CRC-8 off and then on, gave 7.09% and 7.60%
-unflagged: CRC turns corrupted contents into flagged errors but cannot see
-a frame that ends early or late
-([verification.md](verification.md#faults-in-the-gate-netlist)).
+What still escapes. Across v2 -> v3.4 each round closed the top residual
+from the campaign before it:
 
-**v3.3: the write count.** The host port counts every write word it takes
-(0x8007, `write_checked` in `host/pemu.py`), so a host that reads it before
-and after a batch sees a write that went missing. The same campaign on the
-v3.3 netlist (`eng24`, 55,323 cells, 7,200 runs, 78 controls clean), with
-the testbench host reading the count after every run
-([verification.md](verification.md#faults-in-the-gate-netlist)):
-
-| Mode | Fault | Runs | Wrong | Unflagged | Unflagged with the count checked |
-| --- | --- | --- | --- | --- | --- |
-| TMR | seu | 1022 | 0.39% (0.15 to 1.00) | 0.39% (0.15 to 1.00) | 0.00% (0.00 to 0.37) |
-| TMR | set | 814 | 0.37% (0.13 to 1.08) | 0.12% (0.02 to 0.69) | 0.12% (0.02 to 0.69) |
-| TMR | set_edge | 2028 | 0.49% (0.27 to 0.91) | 0.35% (0.17 to 0.71) | 0.25% (0.11 to 0.58) |
-| one engine | seu | 1150 | 4.78% (3.69 to 6.17) | 4.70% (3.62 to 6.08) | 4.70% (3.62 to 6.08) |
-
-All four TMR upsets that reached a pin were dropped host writes, and the
-count shows each of them. The 0.12% (`set`) and 0.25% (`set_edge`) it
-leaves hidden are six pulses, not upsets: three in the pad voter, two in
-host port logic and one in logic the engines share. Engines in TMR mode: 0
-of 2,025 faults reached a pin. The paired host port runs (592 faults, TMR)
-say where the count stops: of 34 unflagged failures it shows 8, the
-dropped writes, and misses 26, writes that land and are counted but at the
-wrong address (upsets in the address register and pulses in the logic in
-front of it). Those need the address register itself voted, which v3.3
-does not do.
+- **v3.1** triplicated the 30 pad-facing pin registers (0/14 pin SEUs,
+  down from 6/8 in v2).
+- **v3.3** added the 8-bit host write counter (`0x8007`, `write_checked`),
+  catching dropped writes; paired host-port runs (592 faults, TMR) showed
+  26 hidden misdirected writes still escaped when the SPI address flop
+  flipped.
+- **v3.4** triplicated all 27 host SPI frame/address flops (`host_spi.vhdl`)
+  and 4 control flops (`tmr`, `lk_open`, `wdt_safe`, `fault_pin`). In the
+  paired host-port campaign (593 faults + 7 clean controls each, seed 77,
+  900-clock window), hidden failures after `wr_cnt` fell from 26 to 11
+  with CRC off (1 data-bit SEU + 10 combinational `set_edge` pulses) and to
+  **9 with CRC on (0/593 flop SEUs, 9 combinational `set_edge` pulses on
+  `addr_n`)**, a 2.9x reduction.
+- **Honest residual in v3.4:** The two TMR `seu` escapes in the 7,200-run
+  main campaign (`tx_lo[33]` and `tx_lo[39]`) uncovered a pre-existing
+  single-copy staging mux (`pemu_core.vhdl:445`): while `tx_lo(0..2)` is
+  written identically across all three engines in TMR mode, the TX push
+  staging word muxes `tx_lo(0)` before broadcasting to all three FIFOs. The
+  remaining 7 unflagged TMR failures are 300 ps transients (`set` in the
+  pad voter, `set_edge` in combinational host/reset logic), plus 3 flagged
+  transients (clock buffer, `crc_en`, reset buffer). Wiring `tx_lo(k)` per
+  engine is tracked as a post-tapeout v4 cleanup.
 
 Not modelled: cell delays (so no electrical masking of pulses), sampling by
 area rather than by cell, multiple bit upsets, other workloads, total dose
@@ -476,6 +471,7 @@ Commands run from the repo root after `. scripts/env.sh`
 | model, assembler and program tests | `make model` |
 | RTL lockstep, random, fault and feature tests | `make test`; `RANDOM_SEEDS=200 make test` for more seeds, `RANDOM_ONLY=<seed> make test` to replay one |
 | every proof | `make formal` |
+| RTL-to-routed-netlist LEC + 1-gate negative test | `python3 formal/lec.py <build dir>` and `--neg-test` |
 | sigrok as the outside decoder | `python3 -m pytest -q tools/test_sigrok.py` |
 | the held-out draw and its tests | `python3 tools/heldout.py`; commands per protocol in `heldout/results_<protocol>.md` |
 | gate level and SDF on a harden | `make gl`, `make sdf TAG=<build>` |
@@ -494,45 +490,50 @@ Commands run from the repo root after `. scripts/env.sh`
   ([benchmarks.md](benchmarks.md)).
 - The time code result has no LVDS transceivers, one hop and 10 Mbit/s; it
   is precision, not accuracy, until transceiver asymmetry is calibrated.
-- Setup closes 60 MHz at the typical and fast corners only. At 1.08 V and
-  125 C the v3.3 layout closes at 46.96 MHz (-4.6285 ns).
+- Setup closes 60 MHz at the typical and fast corners only (75.76 MHz
+  typical Fmax). At 1.08 V and 125 C the v3.4 layout (`eng25b`) closes at
+  47.46 MHz (-4.4051 ns).
 - A bank is 32 words, 64 paired, and programs reload each time the design
-  is selected. The FIFOs are 2 deep. Only `uo[2]` has the DTC.
-- In TMR mode the SPI port, clock, reset and pad voter are single points.
-  The v3.3 write count shows dropped host writes; writes landing at a wrong
-  address and pulses in the pad voter stay unflagged (4.3).
+  is selected. The FIFOs are 2 deep (4 deep unidirectional with FIFO join).
+  Only `uo[2]` has the DTC.
+- In TMR mode the combinational SPI input/address cones, clock, reset, pad
+  voter and the `tx_lo(0)` TX staging mux remain single points; `v3.4`
+  triplicates the 27 SPI frame flops and 4 control flops and keeps the
+  `0x8007` write count (4.3).
 - SpaceWire runs at 10 Mbit/s with credit counted by the host; RMAP and CSP
   are host software; the 1553B terminal takes mode codes as subaddresses
   and does not do RT to RT ([space.md](space.md)).
 - Power is vectorless OpenSTA, not from activity. Pad delays are not
   simulated.
-- No FPGA or board run of the design is reported. `fpga/` is a port, and
-  one engine is about 15k LUTs ([architecture.md](architecture.md#limits-and-trade-offs)).
+- No FPGA or silicon run of the design is reported yet. `fpga/` carries
+  portable and PolarFire SoC Discovery Kit (`fpga/mpfs_disco/`) targets
+  ready for bench bring-up ([architecture.md](architecture.md#limits-and-trade-offs)).
 - No radiation claim: no beam data exists for this process.
 
 ## 5. Use of area
 
-The design fills the 8x4 tile, 1724 x 711 um, with 55,323 cells in the
-routed v3.3 layout (`eng24`) at 63.41% utilisation
-([verification.md](verification.md#faults-in-the-gate-netlist), `eng24`
-build archive). A cmos5l tile routes signals on metal2 to metal4 only, with
+The design fills the 8x4 tile, 1724 x 711 um, with 56,196 standard cells in
+the routed v3.4 layout (`eng25b`) at 64.12% utilisation
+([verification.md](verification.md#v34-eng25b-additions), `eng25b` build
+archive). A cmos5l tile routes signals on metal2 to metal4 only, with
 metal3 the one horizontal layer, and v3.1 found a routing knee near 62.5%;
-v3.2 and v3.3 are past it and still route clean, with the slow corner as
-the cost ([architecture.md](architecture.md#physical-design)).
+v3.2, v3.3 and v3.4 are past it and still route clean with zero DRC, zero
+LVS and zero antenna violations, with the slow corner as the cost
+([architecture.md](architecture.md#physical-design)).
 
-Where the cells go (v3.1 `eng22`, shares of 54,487 cells,
-[rha_fmeca.md](rha_fmeca.md#2-architectural-vulnerability)):
+Where the cells go (v3.4 `eng25b`, shares of 55,366 labelled post-CTS
+cells, [rha_fmeca.md](rha_fmeca.md#2-architectural-vulnerability)):
 
 | Region | Share of cells |
 | --- | --- |
-| three engines, their program and configuration latches and FIFOs | 46.5% |
-| shared logic | 21.3% |
-| time unit: three TDCs, DTC, ring oscillator, calibration | 18.7% |
-| pad voter | 4.4% |
+| three engines, their program and configuration latches and FIFOs | 45.9% |
+| shared logic | 20.6% |
+| time unit: three TDCs, DTC, ring oscillator, calibration | 18.8% |
+| pad voter | 5.2% |
+| host SPI port (with triplicated 27-bit frame state) | 3.4% |
 | reset tree | 3.0% |
-| host SPI port | 2.8% |
 | clock tree | 1.9% |
-| everything else (pin copies, DAC, debugger, synchroniser, IRQs) | under 1% each |
+| everything else (pin copies, TMR/control copies, DAC, debugger, synchroniser, IRQs) | under 1% each |
 
 Choices that bought area back, from [architecture.md](architecture.md#physical-design):
 
@@ -547,13 +548,16 @@ Choices that bought area back, from [architecture.md](architecture.md#physical-d
 - v3.2 added the Vernier trims, FIFO join, SPI CRC-8, a watchdog and
   revision registers and still came out smaller than v3.1 in Yosys, 595.0k
   against 612.1k um2, after the join was rewritten as one shared write bus.
-  v3.3 adds an 8 bit counter: 55,323 cells routed against 55,205 in v3.2.
+  v3.3 added the 8-bit write counter (55,323 cells routed), and v3.4 added
+  triplicated host SPI frame flops, triplicated control flops, the `uo[6]`
+  fault pin, the 0-flop BIST injector and the 14-bit ring counter for
+  +1.00% Yosys area (601.6k um2, 56,196 routed standard cells).
 
 What the measurement and redundancy features cost: the DTC 5.5k um2 over a
 host only DTC, and the triplicated pin registers 8.7k um2, 1.6% of the
 Yosys estimate ([architecture.md](architecture.md#fault-tolerance)).
 Program latch fetch parity, about 3.1k um2, was rejected on the campaign's
-data: latch upsets already reached the pads 0 of 318 times in TMR mode
+data: latch upsets already reached the pads 0 of 357 times in TMR mode
 ([rha_fmeca.md](rha_fmeca.md#2-architectural-vulnerability)).
 
 The trade is deliberate: area went into three engines and the time unit
@@ -561,13 +565,15 @@ rather than program memory, so banks are 32 words. The held-out trial in
 1.3 tested whether that was enough: four of the six drawn protocols fit one
 bank, two needed a pair and the USB device all three engines.
 
-Signoff on v3.3 (`eng24`): 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0/0
-antenna, Tiny Tapeout precheck passed with 0 errors, 0 hold violations at
-all three corners, setup met at 60 MHz at the fast and typical corners, and
-46.96 MHz at the slow corner (1.08 V, 125 C, -4.6285 ns)
-(`eng24` build archive, [verification.md](verification.md)). Power, from
-v3.2 (`eng23c`), is 16.6 mW idle, 19.9 mW one engine and 26.1 mW in TMR at
-the typical corner, vectorless ([README.md](../README.md#claims-and-evidence)).
+Signoff on v3.4 (`eng25b`): 0 Magic DRC, 0 Netgen LVS, 0 routing DRC, 0/0
+antenna, 0 power grid violations, Tiny Tapeout precheck passed with 0
+errors, 0 hold violations at all three corners (+0.0572 / +0.2630 /
++0.5714 ns), setup met at 60 MHz at the fast and typical corners (75.76
+MHz typical Fmax), and 47.46 MHz at the slow corner (1.08 V, 125 C,
+-4.4051 ns, 223 ps faster than v3.3 `eng24`). Power on `eng25b` is 16.98 mW
+idle, 20.43 mW one engine and 26.55 mW in TMR at the typical corner
+(vectorless OpenSTA, 33 uW leakage), and worst VPWR IR drop is 0.276 mV
+(0.02% of 1.2 V) ([verification.md](verification.md)).
 The stock GitHub harden ran past the 6 hour limit, so the layout is built
 locally and submitted through Tiny Tapeout's custom GDS action
 ([gds/README.md](../gds/README.md)).

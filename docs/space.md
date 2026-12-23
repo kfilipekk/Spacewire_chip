@@ -10,8 +10,8 @@ layout; 180 ps in the behavioural RTL model):
    satellite is on from two antennas, GPS time, and CubeSat packets.
 2. spacecraft buses: SpaceWire at the 10 Mbit/s a link starts at with its
    data to strobe skew measured and RMAP over it, MIL-STD-1553B, CSP over
-   CAN, an I2C bus doctor, and two way time transfer to well under a
-   nanosecond.
+   CAN, an I2C bus doctor, and two way time transfer to tens of picoseconds
+   in the model (before board and transceiver asymmetry).
 
 Every number here comes from the cycle exact model (`tools/iss.py`), which
 the RTL matches clock for clock, and each piece has a lockstep test on the
@@ -585,7 +585,8 @@ takes every device on it down. `programs/i2c_doctor.pasm` (32 words, one
 bank) runs on the bus pins between transfers. Its `rise` op holds a line
 low, lets go 3 clocks after a `TB` read and stamps the pad crossing its
 input threshold on TDC channel 1, so the delay is those 3 clocks, the pads'
-own and `R * C * ln(1 / (1 - Vth))`: the bus capacitance, no extra parts.
+own and `R * C * ln(1 / (1 - Vth))`: the bus capacitance, no external
+sensing parts.
 `host/i2c_doctor.py` takes `R * ln(...)` from the pull-up and a guessed
 threshold, or from one reference capacitor added to the bus, which needs
 neither, and keeps a window's mean, spread and change on a baseline. The

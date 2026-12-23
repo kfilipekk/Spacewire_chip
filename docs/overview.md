@@ -107,21 +107,24 @@ and 300 ps pulses into the post-CTS netlist and reports what reaches a pin
   upsets reaching a pin fell from 2.94% on one engine to 0.47% in TMR mode.
   What got through was almost all unflagged, mostly host writes lost in the
   single copy SPI port, and the SPI CRC-8 does not catch it.
-- v3.3 adds a count of the host's write words at 0x8007. On its netlist,
-  7,200 runs: all 4 TMR upsets that reached a pin were dropped writes and
-  the count shows each, so unflagged TMR upsets with the count checked are
-  0.00% (0.00 to 0.37). Six pulses stay hidden (three in the pad voter, two
-  in host port logic, one in shared logic), and in 592 faults in the host
-  port the count misses 26 of 34 unflagged failures, writes that land at
-  the wrong address.
+- v3.3 added the host write count (`0x8007`); on `eng24` all 4 TMR upsets
+  that reached a pin were dropped writes, leaving 26 misdirected writes
+  hidden in the paired host-port campaign.
+- v3.4 (`eng25b`) triplicates all 27 host SPI frame/address flops and 4
+  control flops and adds a 0-flop BIST fault injector (`0x8018[13:12]`).
+  Across 7,200 runs, TMR upsets reaching a pin fall from 4.45% plain to
+  0.20% (2/1,024, both in the pre-existing single-copy `tx_lo(0)` staging
+  mux), with 0/50 host SEUs, 0/357 latch SEUs and 0/2,010 engine faults; in
+  the paired host-port runs, hidden failures after `wr_cnt` drop from 26 to
+  9 with CRC on (0/593 flop SEUs).
 
 ## Four results
 
 | Result | How it is checked |
 | --- | --- |
 | **Time codes to tens of picoseconds.** SpaceWire time codes leave exactly 6 clocks after a deadline and are stamped on arrival: two chips agree to 37 ps rms per code (72 ps worst) over 1 to 100 ns cables, where stock time codes wander 7.5 to 15.7 bit periods | model with two chips, programs in RTL lockstep; one hop, no LVDS transceivers ([space.md](space.md#time-codes-on-a-deadline)) |
-| **A bus doctor with no extra parts.** The I2C bus capacitance from its rise time on the TDC: 20 to 400 pF within 1 pF or 1% with one reference capacitor, a 5 pF fingertip step seen, a jammed bus freed by the UM10204 clear and logged | model with an RC bus, RTL lockstep ([space.md](space.md#an-i2c-bus-doctor)) |
-| **Faults it cannot hide.** In TMR mode 0 of 2,093 faults injected into the engines reached a pin, and upsets reaching a pin fall from 2.94% on one engine to 0.47%; what remains, mostly host writes lost in the single copy SPI port, is unflagged, and v3.3 adds a write count the host checks to see it | 7,200 runs on the routed gate netlist ([verification.md](verification.md#faults-in-the-gate-netlist)) |
+| **A bus doctor with no external sensing parts.** The I2C bus capacitance from its rise time on the TDC: 20 to 400 pF within 1 pF or 1% after one-time calibration against a reference capacitor, a 5 pF fingertip step seen, a jammed bus freed by the UM10204 clear and logged | model with an RC bus, RTL lockstep ([space.md](space.md#an-i2c-bus-doctor)) |
+| **Faults it cannot hide.** In TMR mode on v3.4 (`eng25b`), upsets reaching a pin fall from 4.45% on one engine to 0.20% (2/1,024), hidden host-port faults after the write count drop from 26 to 9 (0/593 flop SEUs with CRC on), and a live BIST strobe tests the voter on chip | 7,200 runs on the routed v3.4 gate netlist, plus 593 paired host-port faults ([verification.md](verification.md#faults-in-the-gate-netlist)) |
 | **Protocols nobody chose.** Six protocols drawn by a drand beacon from a list sealed before the draw: 6 of 6 pass on the model, a stock sigrok decoder and the RTL | [heldout/results.md](../heldout/results.md) |
 
 ## Checking
@@ -132,24 +135,27 @@ is compared with it on every clock of every test
 
 | Level | What | Count |
 | --- | --- | --- |
-| Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, write lock, debugger, SPI CRC, watchdog, write count | 88 assertions on v3.3 (`engine` 8, `engine_eq` 40, `host` 3, `top` 37), each property broken on purpose to see it fail |
+| Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, `tmr_copies`, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST | 110 assertions on v3.4 (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53), each property broken on purpose to see it fail |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs |
-| RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 70 cocotb tests, 32 random seeds a push in CI |
-| Model | protocols against independent device models and decoders, recorded SatNOGS audio | 261 pytest tests plus 25 against sigrok, in CI |
+| RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 89 cocotb tests (80 main + 9 held-out), 32 random seeds a push in CI |
+| Model | protocols against independent device models and decoders, C99 SDK parity, recorded SatNOGS audio | 361 pytest tests (including 63 sigrok/held-out), in CI |
 | Held out | six drawn protocols on the model, a stock sigrok decoder and RTL lockstep | 6 of 6 pass; none run at gate level or on silicon |
-| Gate level | routed v3.3 netlist (`eng24`), functional and with SDF delays | 7 pass, 65 RTL only tests skipped; SDF 1/1 |
-| Layout | OpenSTA on SPEF at three corners, PSP 103.6 on extracted RC, PDNSim IR drop | `docs/verification.md` |
-| Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`), v3.2 (`eng23c`) and v3.3 (`eng24`) |
+| Gate level | routed v3.4 netlist (`eng25b`), functional and with SDF delays | 9 pass (including live BIST), 80 RTL-only tests skipped; SDF 1/1 |
+| Equivalence | unsynthesized `src/` RTL against routed `eng25b` `final/nl` (`formal/lec.py`) | Stage 2 `cec` equivalent (`0.44 s`), Stage 1 direct `dsec`/`fraig`/`dprove` `UNSATISFIABLE`, 1-gate `--neg-test` caught by both |
+| Layout | OpenSTA on SPEF at three corners (`eng25b`), PSP 103.6 on extracted RC, PDNSim IR drop (`0.276 mV`) | `docs/verification.md` |
+| Faults | single event upsets and transients in the gate netlist, TMR against one engine | 7,200 runs each on v3.1 (`eng22`), v3.2 (`eng23c`), v3.3 (`eng24`) and v3.4 (`eng25b`) |
 
 ## Silicon, before silicon
 
-v3.3 (`eng24`) is the submitted layout (`gds/`): v3.2 with the write count added,
-55,323 cells at 63.41% utilisation. Its signoff: 0 Magic DRC, 0 LVS, 0
-routing DRC, 0/0 antenna, Tiny Tapeout precheck passed with 0 errors, 0
-hold violations at all three corners, 60 MHz met at the fast and typical
-corners, and 46.96 MHz at 1.08 V and 125 C (-4.6285 ns)
-([verification.md](verification.md)). Power, measured on v3.2 (`eng23c`), is 16.6 mW idle and 26.1 mW in TMR at the typical corner,
-vectorless, and the worst IR drop 0.63 mV
+v3.4 (`eng25b`) is the submitted layout (`gds/`): 56,196 standard cells at
+64.12% utilisation. Its signoff: 0 Magic DRC, 0 LVS, 0 routing DRC, 0/0
+antenna, 0 power grid violations, Tiny Tapeout precheck passed with 0
+errors, 0 hold violations at all three corners, 60 MHz met at the fast and
+typical corners (75.76 MHz typical Fmax), and 47.46 MHz at 1.08 V and 125 C
+(-4.4051 ns, 223 ps faster than v3.3 `eng24`)
+([verification.md](verification.md)). Power on `eng25b` is 16.98 mW idle,
+20.43 mW one engine and 26.55 mW in TMR at the typical corner, vectorless,
+and the worst VPWR IR drop is 0.276 mV
 ([physical design](architecture.md#physical-design)).
 
 ## Limits
@@ -159,8 +165,8 @@ on the model only, not the RTL or the chip, and say so in the
 [claims table](../README.md#claims-and-evidence). The time code result has
 no LVDS transceivers and one hop, so it is precision, not accuracy. The
 held-out programs were not run at gate level. The slow corner misses 60
-MHz. The FIFOs are 2 deep, only `uo[2]` has the DTC, and the SPI port,
-clock, reset and pad voter are single points in TMR mode; the write count
-does not see a write that lands at the wrong address. The chip makes no
-radiation hardness claim: there is no public beam data for this process
+MHz. The FIFOs are 2 deep (4 deep unidirectional with join), only `uo[2]`
+has the DTC, and combinational SPI/reset/clock/voter cones plus the
+`tx_lo(0)` TX staging mux remain single points in TMR mode. The chip makes
+no radiation hardness claim: there is no public beam data for this process
 ([radiation](architecture.md#radiation)).

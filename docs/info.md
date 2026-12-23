@@ -18,9 +18,10 @@ On top of that the chip measures time:
   interleaved 4-bit Vernier trimmer routes channel 1 into channel 2 (with
   the same trimmer on uo[3]), and a ring oscillator calibrates the delay
   lines (with zero-downtime background calibration on channel 2)
-- an 8-bit even-inverter output DTC on uo[2] (about 85.3/128.4/203.0 ps a unit
-  fast/typ/slow, 0.19 to 0.29% rise/fall asymmetry in post-layout PEX) that
-  can be driven by the host or directly from engine 0's deadline fraction
+- an 8-bit even-inverter output DTC on uo[2] (about 84.9/122.3/190.6 ps a
+  unit fast/typ/slow in `eng25b` OpenSTA, 0.03 to 0.07% rise/fall asymmetry
+  in post-layout PEX) that can be driven by the host or directly from engine
+  0's deadline fraction
 - a 48 bit timebase and a deadline per engine, so an output can change on
   an exact clock, or on an exact UTC second once the PPS is stamped
 - an NCO per engine for bit rates, which can lock to incoming data with a
@@ -30,14 +31,17 @@ On top of that the chip measures time:
   unidirectional bursts)
 - a 60 MHz 16-bit sigma-delta VCXO DAC on uo[7] (host or autonomous from
   engine 0), a hardware coincidence gate on pin 19 (XOR or AND), a per-engine
-  single-step and 6-bit PC breakpoint debugger, an optional SPI write CRC-8
-  and 8-bit watchdog safe state, and a TMR mode with triplicated pin registers
-  and a two-key latch write lock
+  single-step and 6-bit PC breakpoint debugger, an optional SPI write CRC-8,
+  a host write counter (0x8007), an 8-bit watchdog safe state, a standalone
+  14-bit ring counter (0x8008), and a TMR mode with triplicated pin
+  registers, triplicated 27-bit SPI frame state and 4 control flops, a
+  dedicated TMR fault pin on uo[6], a live 0-flop BIST fault injector
+  (0x8018[13:12]) and a two-key latch write lock
 
-It closes timing at 60 MHz at the typical and fast corners with zero hold
-violations across all three corners. At the slow corner (1.08 V, 125 C) the
-routed v3.2 layout runs at about 47.1 MHz after one hold-safe post-route
-upsize pass (-4.55 ns; 44.2 MHz on a single pass, -5.94 ns).
+It closes timing at 60 MHz at the typical (75.76 MHz Fmax) and fast corners
+with zero hold violations across all three corners. At the slow corner
+(1.08 V, 125 C) the routed v3.4 layout (`eng25b`) runs at about 47.46 MHz
+after one hold-safe post-route upsize pass (-4.4051 ns).
 
 The host loads programs and talks to the engines over an SPI target on
 ui[2:0] and uo[0]. State is lost when the design is deselected, so the host
