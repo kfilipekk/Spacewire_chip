@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sigrok-cli
-          $(cocotb-config --python-bin) -m pytest -q tools/test_sigrok.py
+          $(cocotb-config --python-bin) -m pytest -q tools/test_sigrok.py tools/test_heldout_*.py
 
       - name: Generated verilog matches the vhdl
         run: ./scripts/vhdl.sh --check
