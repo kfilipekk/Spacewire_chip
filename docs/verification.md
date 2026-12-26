@@ -282,6 +282,15 @@ SPOF measured on v3.3 and adds live voter BIST without hurting timing:
   `make gl TAG=eng25b` 9 pass (including live BIST on routed gates) and 80
   RTL-only tests skipped; `make sdf TAG=eng25b` 1/1; `pytest -q tools` 361
   tests (including 63 sigrok/held-out and C99 SDK parity).
+- **v3.4 properties against hand mutants:** the vote, scrub, frame state,
+  control reset and write mutants each give a real counterexample. Eight
+  mutants of the fault pin and ring counter need a host write to reach,
+  which the depth 2 base case of `formal/top.sby` cannot do, so those fail
+  only the induction step and were run against `test_v34` instead: 7 of 8
+  fail it. The one left moves the ring counter's edge detect one
+  synchroniser stage earlier (`ro_s(1) /= ro_s(0)`); it counts the same
+  edges a clock sooner and costs only metastability margin, which no
+  simulation sees.
 - **Bring-up errata (documented, no silicon change):** (1) hold `rst_n = 0`
   for at least 4 clocks with `cs_n = 1` so the 2-FF reset sync and SPI
   deselect settle; (2) wait at least 5 clocks after reset before reading TDC

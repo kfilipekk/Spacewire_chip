@@ -388,7 +388,7 @@ Counts are for v3.4 (`eng25b`, the submitted layout) unless marked otherwise.
 
 | Level | What | Count | Source |
 | --- | --- | --- | --- |
-| Formal | engine against a second ISA statement, FIFOs, TMR vote and fault, `tmr_copies` voter, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST injector | 110 assertions across 5 tasks (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53); each v3.2/v3.3/v3.4 property broken on purpose and caught | [verification.md](verification.md#v34-eng25b-additions), `make formal` |
+| Formal | engine against a second ISA statement, FIFOs, TMR vote and fault, `tmr_copies` voter, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST injector | 110 assertions across 5 tasks (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53); each v3.2/v3.3/v3.4 property broken on purpose; the v3.4 ones a base case cannot reach checked by `test_v34` instead, one survivor only costs metastability margin | [verification.md](verification.md#v34-eng25b-additions), `make formal` |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs | [overview.md](overview.md) |
 | RTL lockstep | RTL compared with the model every clock, protocol programs plus random programs | 89 cocotb tests (80 main + 9 held-out), 32 random seeds a push | [README.md](../README.md#claims-and-evidence), [heldout/results.md](../heldout/results.md) |
 | Model | protocols against independent device models, decoders, C99 SDK parity and recorded audio | 361 pytest tests (298 model/SDK/program + 63 sigrok/held-out), all in CI | [verification.md](verification.md#running-it) |

@@ -135,7 +135,7 @@ is compared with it on every clock of every test
 
 | Level | What | Count |
 | --- | --- | --- |
-| Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, `tmr_copies`, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST | 110 assertions on v3.4 (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53), each property broken on purpose to see it fail |
+| Formal | engine against a second ISA statement (k-induction), FIFOs, TMR vote and fault, `tmr_copies`, write lock, debugger, SPI CRC, watchdog, write count, fault pin, live BIST | 110 assertions on v3.4 (`engine` 8, `engine_eq` 40, `host` 4, `tmr` 5, `top` 53), each property broken on purpose, see verification.md for the one v3.4 survivor |
 | Assembler | static cycle bounds on program paths | 34 assertions in 14 programs |
 | RTL lockstep | RTL compared with the model on every clock, protocol programs plus random programs | 89 cocotb tests (80 main + 9 held-out), 32 random seeds a push in CI |
 | Model | protocols against independent device models and decoders, C99 SDK parity, recorded SatNOGS audio | 361 pytest tests (including 63 sigrok/held-out), in CI |
